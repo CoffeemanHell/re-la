@@ -178,13 +178,14 @@ NowPlayingData {
                             id: queueList
                             anchors.fill: parent
                             clip: true; spacing: 2
-                            model: Player.queue
+                            // a new array would reset the list to the top: the model is set by hand and the scroll place kept
+                            property var songs: Player.queue
+                            onSongsChanged: { const y = contentY; model = songs; contentY = y }
                             delegate: SongRow { required property var modelData; song: modelData; inQueue: true }
                             ScrollBar.vertical: Scroll {}
-                            currentIndex: Player.index
-                            highlightFollowsCurrentItem: false
-                            onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
-                            Component.onCompleted: positionViewAtIndex(currentIndex, ListView.Center)
+                            Component.onCompleted: { model = songs; positionViewAtIndex(Player.index, ListView.Center) }
+                            property int playing: Player.index // its signal also fires for other state: the handler only on a real change
+                            onPlayingChanged: positionViewAtIndex(playing, ListView.Contain)
                         }
                         Plain {
                             anchors.centerIn: parent; visible: Player.queueLength === 0

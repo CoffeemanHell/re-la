@@ -112,6 +112,18 @@ Item {
             tryVerify(() => F.text(m.footer, "THE NEWS") && F.text(m.footer, "DEAD CONFEDERATE") && F.text(m.footer, "● CANLI"))
             verify(F.all(m.footer, it => it instanceof Image && it.source.toString() === Subwave.coverUrl).length > 0)
         }
+        function test_queue_keeps_its_place_when_songs_come() {
+            const q = []; for (let i = 0; i < 60; i++) q.push({ id: "s" + i, title: "S" + i, duration: 100 })
+            Player.queue = q; Player.index = 3
+            make(nowPlaying, { args: {} })
+            const ql = F.all(page, it => it instanceof ListView && it.count === 60)[0]
+            ql.contentY = 1200
+            Player.queue = q.concat([{ id: "n1", title: "N1" }]) // the DJ adds a song: a new array
+            compare(ql.count, 61)
+            compare(ql.contentY, 1200)
+            Player.index = 0 // the playing song still pulls the list to it
+            verify(ql.contentY < 1200)
+        }
         function test_subwave_nowplaying() {
             live({ show: "Gece" })
             make(nowPlaying, { args: {} })

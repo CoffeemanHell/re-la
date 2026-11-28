@@ -5,7 +5,7 @@
 //! wheel event.
 use crate::qtgui::{self, ffi as qt};
 use core::pin::Pin;
-use cxx_qt_lib::{QPointF, QVariant};
+use cxx_qt_lib::QVariant;
 use std::ffi::CStr;
 
 /// KDE's button-scrolling reaches Qt as a touchpad-type device with no gesture phase and small steps (angle 18 = 1.5 px
@@ -52,23 +52,17 @@ fn move_axis(o: Pin<&mut qt::QObject>, delta: f64, names: [&CStr; 6]) -> bool {
     true
 }
 
-/// The deepest item under the pointer, then up its parents to the first interactive Flickable that can move.
+/// From the item Qt delivers the wheel to (the topmost one under the pointer, popups included), up its parents to the
+/// first interactive Flickable that can move.
 ///
 /// # Safety
-/// The window's items must not be deleted during the call (true inside its own event dispatch).
-unsafe fn scroll(window: &qt::QQuickWindow, at: &QPointF, dx: f64, dy: f64) -> bool {
-    let mut chain = vec![];
-    let mut item = window.content_item();
+/// The item and its parents must not be deleted during the call (true inside the event's own delivery).
+unsafe fn scroll(mut item: *mut qt::QQuickItem, dx: f64, dy: f64) -> bool {
     while !item.is_null() {
-        chain.push(item);
-        // SAFETY: not null (the loop checks) and alive for the call (see # Safety)
-        let it = unsafe { &*item };
-        let p = it.map_from_scene(at);
-        item = it.child_at(p.x(), p.y());
-    }
-    for item in chain.into_iter().rev() {
         // SAFETY: a live item (see # Safety); QQuickItem's first base is QObject, at the same address
         let o = unsafe { &mut *(item as *mut qt::QObject) };
+        // SAFETY: not null (the loop checks) and alive for the call
+        item = unsafe { &*item }.parent_item();
         // SAFETY: a nul-terminated literal
         if !unsafe { o.inherits(c(b"QQuickFlickable\0").as_ptr()) } {
             continue;
@@ -132,8 +126,11 @@ impl ffi::WheelBoost {
         let watched = watched as *mut qt::QObject; // the same ::QObject, bound in qtgui
         // SAFETY: Qt passes both valid for the call
         let (w, e) = unsafe { (&*watched, &*event) };
-        if e.event_type() != qtgui::WHEEL || !w.is_window_type() {
-            return false; // the window's copy only
+        // the copy Qt Quick sends to an item: it picked the topmost one under the pointer (z order, popups), the
+        // window's own copy only gets that far
+        // SAFETY: a nul-terminated literal
+        if e.event_type() != qtgui::WHEEL || w.is_window_type() || !unsafe { w.inherits(c(b"QQuickItem\0").as_ptr()) } {
+            return false;
         }
         // SAFETY: the type check above says it is a QWheelEvent
         let e = unsafe { &*(event as *const qt::QWheelEvent) };
@@ -160,14 +157,14 @@ impl ffi::WheelBoost {
         let Some((dx, dy)) = button_scroll(e.phase().0, touchpad, (px.x(), px.y()), (an.x(), an.y()), lines) else {
             return false;
         };
-        // SAFETY: a nul-terminated literal
-        if !unsafe { w.inherits(c(b"QQuickWindow\0").as_ptr()) } {
-            return false;
+        // SAFETY: inherits() said QQuickItem; its first base is QObject, at the same address. Inside its delivery the
+        // item and its parents stay for the call
+        if !unsafe { scroll(watched as *mut qt::QQuickItem, dx, dy) } {
+            return false; // nothing to move: Qt gets the event as before
         }
-        // SAFETY: inherits() said QQuickWindow; QWindow's first base is QObject, at the same address
-        let window = unsafe { &*(watched as *const qt::QQuickWindow) };
-        // SAFETY: we are inside the window's event dispatch: its items stay for the call
-        unsafe { scroll(window, &e.position(), dx, dy) } // nothing to move: Qt gets the event as before
+        // SAFETY: Qt passes it valid for the call; accepted, so no item further down gets it and moves it again
+        unsafe { Pin::new_unchecked(&mut *event) }.accept();
+        true
     }
 }
 

@@ -71,12 +71,9 @@ pub mod ffi {
         fn register_resource(rcc: &QString, map_root: &QString) -> bool;
         #[cxx_name = "installEventFilter"]
         unsafe fn install_event_filter(self: Pin<&mut QCoreApplication>, filter: *mut QObject);
-        include!(<QtQuick/QQuickWindow>);
         include!(<QtQuick/QQuickItem>);
         include!("cxx-qt-lib/qpoint.h");
         type QPoint = cxx_qt_lib::QPoint;
-        include!("cxx-qt-lib/qpointf.h");
-        type QPointF = cxx_qt_lib::QPointF;
         include!("cxx-qt-lib/qvariant.h");
         type QVariant = cxx_qt_lib::QVariant;
         include!("cxx-qt-lib/qstring.h");
@@ -109,7 +106,6 @@ pub mod ffi {
         type QResource;
         type QApplication;
         type QStyle;
-        type QQuickWindow;
         type QQuickItem;
         #[namespace = "QEvent"]
         #[cxx_name = "Type"]
@@ -128,7 +124,6 @@ pub mod ffi {
         fn angle_delta(self: &QWheelEvent) -> QPoint;
         fn phase(self: &QWheelEvent) -> ScrollPhase;
         fn inverted(self: &QWheelEvent) -> bool;
-        fn position(self: &QWheelEvent) -> QPointF;
         #[cxx_name = "pointingDevice"]
         fn pointing_device(self: &QWheelEvent) -> *const QPointingDevice;
         #[cxx_name = "type"]
@@ -152,11 +147,8 @@ pub mod ffi {
         #[cxx_name = "setProperty"]
         unsafe fn set_property(self: Pin<&mut QObject>, name: *const c_char, value: &QVariant) -> bool;
 
-        #[cxx_name = "contentItem"]
-        fn content_item(self: &QQuickWindow) -> *mut QQuickItem;
-        #[cxx_name = "childAt"]
-        fn child_at(self: &QQuickItem, x: f64, y: f64) -> *mut QQuickItem;
-        #[cxx_name = "mapFromScene"]
-        fn map_from_scene(self: &QQuickItem, point: &QPointF) -> QPointF;
+        #[cxx_name = "parentItem"]
+        fn parent_item(self: &QQuickItem) -> *mut QQuickItem;
+        fn accept(self: Pin<&mut QEvent>);
     }
 }
