@@ -63,9 +63,7 @@ impl PlayerCore {
         self.local_key.clear();
         self.settings.remove("token");
         self.queue = Arc::default(); // never the next user's, nor saved to their server
-        self.dj_flush();
         self.brain = None;
-        self.last_full.clear();
         self.index_next = 0.0; // the next account's index owes nothing to this one's schedule
         self.before.clear();
         self.extend_seq += 1;
@@ -196,7 +194,6 @@ impl PlayerCore {
     /// caller waits on them (at most 1.5 s).
     pub fn persist_now(&mut self) -> Vec<Job> {
         self.persist_seq += 1; // the debounced save is this one now
-        self.dj_flush(); // the player is never dropped on quit
         let mut out: Vec<Job> = self.report_stopped().into_iter().collect();
         if self.online && !self.login.token.is_empty() && !self.following() && !self.queue.is_empty() {
             if let Some(client) = self.client.clone() {
@@ -365,16 +362,6 @@ impl PlayerCore {
         if !write && method == "djState" {
             let v = self.dj_open().and_then(|b| b.last_pick.as_ref()).map_or_else(|| json!({}), |w| json!(w));
             self.replies.push((id, Some(v), true));
-            return true;
-        }
-        if !write && method == "djFeedback" {
-            // saved choices: open the DJ for them (signed in), it may not be open yet this run
-            let list = if self.login.token.is_empty() { None } else { Some(self.dj_brain().memory.feedback_list()) }.unwrap_or_default();
-            let v = list
-                .into_iter()
-                .map(|f| json!({"id": f.id, "title": if f.title.is_empty() { &f.id } else { &f.title }, "artist": f.artist, "dir": f.dir, "day": f.day}))
-                .collect::<Vec<_>>();
-            self.replies.push((id, Some(json!(v)), true));
             return true;
         }
         if !(if write { writable(method) } else { readable(method) }) {

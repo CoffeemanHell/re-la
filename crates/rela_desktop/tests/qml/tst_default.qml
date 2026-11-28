@@ -42,7 +42,6 @@ Item {
     Component { id: songRow; SongRow { index: 0; song: ({ id: "s1", title: "Song" }) } }
     Component { id: playlistPage; PlaylistPage {} }
     Component { id: mainWindow; Main {} }
-    Component { id: djDataComp; DjData {} }
     Component { id: stars; Stars {} }
     Component { id: heart; Heart {} }
     Component { id: share; Share {} }
@@ -770,74 +769,44 @@ Item {
             tryVerify(() => F.text(s.contentItem, "DJ modu") !== null)
             tryVerify(() => named(s.contentItem, "cat_Seçim"))
             named(s.contentItem, "cat_Seçim").clicked()
-            tryVerify(() => F.text(s.contentItem, "Keşif") !== null)
+            tryVerify(() => F.text(s.contentItem, "Geçiş yumuşaklığı") !== null)
             m.openSettings("DJ")
-            const reset = F.text(s.contentItem, "DJ hafızasını sıfırla")
-            reset.clicked() // below the fold of the page
-            compare(Player.called("resetDjMemory").length, 1)
+            verify(!F.text(s.contentItem, "DJ hafızasını sıfırla"), "no memory to reset")
         }
         function djSettings() {
             const m = createTemporaryObject(mainWindow, null)
             m.openSettings("DJ")
             tryVerify(() => F.text(m.settingsDialog.contentItem, "DJ modu") !== null)
-            tryVerify(() => named(m.settingsDialog.contentItem, "cat_İnce ayar")) // the category list builds its rows later
+            tryVerify(() => named(m.settingsDialog.contentItem, "cat_Seçim")) // the category list builds its rows later
             return m.settingsDialog
         }
         function named(root, n) { return F.all(root, it => it.objectName === n)[0] }
         function test_dj_knob_sets_option() {
             const s = djSettings()
-            named(s.contentItem, "cat_Atlamalar").clicked()
-            const k = named(s.contentItem, "knob_djSkipShare")
+            named(s.contentItem, "cat_Seçim").clicked()
+            const k = named(s.contentItem, "knob_djSmooth")
             verify(k && k.visible)
-            k.moved(40)
+            k.moved(70)
             const c = Player.called("setOption")
-            compare(c[c.length - 1].slice(1), ["djSkipShare", 40])
+            compare(c[c.length - 1].slice(1), ["djSmooth", 70])
         }
         function test_dj_sub_pages() {
             const s = djSettings()
-            for (const c of ["Seçim", "Atlamalar", "Hafıza", "İnce ayar"]) verify(named(s.contentItem, "cat_" + c), c)
-            named(s.contentItem, "cat_Atlamalar").clicked()
-            tryVerify(() => named(s.contentItem, "knob_djSkipShare").visible)
-            verify(!named(s.contentItem, "knob_radioLanguage").visible)
+            verify(named(s.contentItem, "cat_Seçim"))
+            for (const c of ["Atlamalar", "Hafıza", "İnce ayar"]) verify(!named(s.contentItem, "cat_" + c), c)
+            named(s.contentItem, "cat_Seçim").clicked()
+            tryVerify(() => named(s.contentItem, "knob_radioLanguage").visible && named(s.contentItem, "knob_djSmooth").visible)
         }
         function test_dj_knob_reset_one() {
-            Player.options = Object.assign({}, Player.options, { djSkipShare: 40 })
+            Player.options = Object.assign({}, Player.options, { djSmooth: 70 })
             const s = djSettings()
-            named(s.contentItem, "cat_Atlamalar").clicked()
-            const r = named(s.contentItem, "reset_djSkipShare")
+            named(s.contentItem, "cat_Seçim").clicked()
+            const r = named(s.contentItem, "reset_djSmooth")
             tryVerify(() => r.visible)
-            verify(!named(s.contentItem, "reset_djSearchSec").visible)
+            verify(!named(s.contentItem, "reset_radioLanguage").visible)
             r.clicked()
             const c = Player.called("setOption")
-            compare(c[c.length - 1].slice(1), ["djSkipShare", 30])
-        }
-        function test_dj_spin_takes_text_with_unit() {
-            const s = djSettings()
-            named(s.contentItem, "cat_Hafıza").clicked()
-            const b = named(s.contentItem, "spin_djRepeatDays")
-            tryVerify(() => b.visible)
-            b.contentItem.text = "12 gün"
-            verify(b.contentItem.acceptableInput, "the unit the box shows must not block typing")
-            compare(b.valueFromText(b.contentItem.text, b.locale), 12)
-            b.contentItem.text = " gün"
-            verify(b.contentItem.acceptableInput, "the last digit can be deleted before typing a new one")
-        }
-        function test_dj_switch_hides_children() {
-            Player.options = Object.assign({}, Player.options, { djSkipOn: false })
-            const s = djSettings()
-            named(s.contentItem, "cat_Atlamalar").clicked()
-            tryVerify(() => !named(s.contentItem, "knob_djSkipShare").visible)
-            verify(named(s.contentItem, "reset_djSkipOn").visible)
-        }
-        function test_dj_memory_preset() {
-            Player.options = Object.assign({}, Player.options, { djMemoryDays: 60 })
-            const s = djSettings()
-            named(s.contentItem, "cat_Hafıza").clicked()
-            tryVerify(() => F.text(s.contentItem, "2 ay") !== null)
-            verify(!named(s.contentItem, "reset_djMemoryDays").visible)
-            Player.options = Object.assign({}, Player.options, { djMemoryDays: 63 })
-            tryVerify(() => named(s.contentItem, "reset_djMemoryDays").visible)
-            verify(F.text(s.contentItem, "63 gün") !== null)
+            compare(c[c.length - 1].slice(1), ["djSmooth", 50])
         }
         function test_dj_dialog_size() {
             const s = djSettings()
@@ -849,30 +818,10 @@ Item {
             F.text(s.contentItem, "Varsayılanlara dön").clicked()
             compare(Player.called("resetDjSettings").length, 1)
         }
-        function test_dj_feedback_list_remove() {
-            Player.replies = { djFeedback: [{ id: "x1", title: "Song X", artist: "A", dir: 1, day: 20000 }] }
-            const s = djSettings()
-            tryVerify(() => F.text(s.contentItem, "Song X") !== null)
-            named(s.contentItem, "fbRemove_x1").clicked()
-            const c = Player.called("djFeedback")
-            compare(c[c.length - 1][1].id, "x1")
-            compare(c[c.length - 1][2], 0)
-        }
-        // a list read before a choice comes back after it: the choice stays
-        function test_dj_data_keeps_a_newer_choice() {
-            Player.replies = { djFeedback: [] }
-            Player.hold = true
-            const dj = createTemporaryObject(djDataComp, win.contentItem)
-            dj.refreshFeedback()
-            dj.toggle({ id: "x1", title: "X" }, 1)
-            Player.release()
-            wait(0)
-            compare(dj.dirOf("x1"), 1)
-        }
         function test_dj_state_dialog_rows() {
             Player.replies = { djState: { searching: false, seed: { title: "S", artist: "A" }, session: [{ tag: "Rock", weight: 1.2 }], rows: [
-                { id: "a", title: "Picked One", artist: "A", total: 2.1, fit: 1, taste: 0.5, similar: 0.8, fresh: 0.1, recent: -0.3, feedback: 0, disliked: false, skip: 0, lastHeardDays: null, why: "S şarkısına benzer", picked: "normal" },
-                { id: "b", title: "Other", artist: "B", total: 0.4, fit: 0.2, taste: 0.1, similar: 0, fresh: 0.1, recent: 0, feedback: 0, disliked: false, skip: 1, lastHeardDays: 3, why: null, picked: null }] } }
+                { id: "a", title: "Picked One", artist: "A", total: 2.1, similar: 0.8, fit: 0.5, genre: 0.8, lang: 0.96, flow: -0.1, taste: 0, recent: 0, bpm: 120, energy: 0.6, lastPlayedDays: null, why: "S şarkısına benzer", picked: 1 },
+                { id: "b", title: "Other", artist: "B", total: -0.4, similar: 0, fit: 0.2, genre: -0.4, lang: 0, flow: -0.2, taste: 0, recent: 0, bpm: 0, energy: -1, lastPlayedDays: 3, why: null, picked: null }] } }
             const s = djSettings()
             F.text(s.contentItem, "DJ durumu").clicked()
             const sd = s.stateDialog
@@ -882,31 +831,11 @@ Item {
             sd.refresh()
             tryVerify(() => F.text(sd.contentItem, "DJ henüz seçim yapmadı") !== null)
         }
-        function test_skip_undo_notice() {
-            const m = createTemporaryObject(mainWindow, null)
-            verify(!F.text(m.footer, "Geri al"))
-            const p = named(m.contentItem, "skipUndoPopup")
-            verify(!p.visible)
-            Player.skipUndo = { id: "1", title: "X" }
-            tryVerify(() => p.visible)
-            verify(F.text(p, "Atlama eksi sayılacak") !== null)
-            const tc = named(m.footer, "transport").mapToItem(m.contentItem, named(m.footer, "transport").width / 2, 0).x
-            fuzzyCompare(p.mapToItem(m.contentItem, p.width / 2, 0).x, tc, 1) // centred on the transport
-            verify(p.mapToItem(m.contentItem, 0, p.height).y <= m.footer.mapToItem(m.contentItem, 0, 0).y) // above the bar
-            mouseClick(F.text(p, "Geri al")) // a real click: KDE's ToolBar gives none to what sits outside it
-            compare(Player.called("undoSkip").length, 1)
-            verify(named(m.footer, "status").visible) // the status line no longer hides behind the notice
-            const tc2 = m.ToolTip.toolTip.contentItem // KDE style: the Label is its first child
-            compare((tc2.textFormat !== undefined ? tc2 : tc2.children[0]).textFormat, Text.PlainText) // song names in tips: never markup
-        }
         function test_dj_knob_table() {
-            const k = DjKnobs.knobs.filter(e => e.key === "djMemoryDays")[0]
-            compare(DjKnobs.text(k, 60), "2 ay") // a preset is named by its length
-            verify(DjKnobs.isDefault(k, 60))
-            verify(!DjKnobs.isDefault(k, 63)) // a stored value between the steps: no preset, but the reset mark
-            compare(DjKnobs.text(k, 63), "63 gün")
-            verify(DjKnobs.isDefault(DjKnobs.knobs.filter(e => e.key === "djSkipOn")[0], undefined)) // a missing switch is on
-            compare(DjKnobs.of("memory").length, 4)
+            const k = DjKnobs.knobs.filter(e => e.key === "djSmooth")[0]
+            verify(DjKnobs.isDefault(k, 50) && DjKnobs.isDefault(k, undefined) && !DjKnobs.isDefault(k, 60))
+            compare(DjKnobs.of("pick").length, 2)
+            compare(DjKnobs.knobs.length, 2)
         }
         function test_dj_why_in_queue() {
             const r = make(songRow, { inQueue: true, song: { id: "s1", title: "Song", artist: "A", djWhy: "Sürpriz" } })

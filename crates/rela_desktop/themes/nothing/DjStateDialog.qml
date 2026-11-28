@@ -21,8 +21,8 @@ Dialog {
     Overlay.modal: Rectangle { color: "#cc000000" }
 
     readonly property var cols: [ // key, title, width
-        ["total", qsTr("PUAN"), 56], ["fit", qsTr("UYUM"), 56], ["taste", qsTr("ZEVK"), 56], ["similar", qsTr("BENZER"), 64],
-        ["fresh", qsTr("YENİ"), 52], ["recent", qsTr("TEKRAR"), 64], ["feedback", qsTr("GERİ B."), 64]
+        ["total", qsTr("PUAN"), 56], ["similar", qsTr("BENZER"), 64], ["fit", qsTr("UYUM"), 56], ["genre", qsTr("TÜR"), 52],
+        ["lang", qsTr("DİL"), 52], ["flow", qsTr("AKIŞ"), 56], ["recent", qsTr("TEKRAR"), 64]
     ]
     function num(v) { return v ? Number(v).toFixed(2) : "–" }
 
@@ -69,9 +69,9 @@ Dialog {
                 HoverHandler { id: hov }
                 ToolTip.visible: hov.hovered; ToolTip.delay: 500
                 ToolTip.text: [row.modelData.why || "",
-                               row.modelData.disliked ? qsTr("Sevilmiyor") : "",
-                               row.modelData.skip ? qsTr("Eksi: %1").arg(Number(row.modelData.skip).toFixed(1)) : "",
-                               row.modelData.lastHeardDays !== null && row.modelData.lastHeardDays !== undefined ? qsTr("%n gün önce dinlendi", "", row.modelData.lastHeardDays) : ""]
+                               row.modelData.bpm > 0 ? qsTr("%1 BPM").arg(Math.round(row.modelData.bpm)) : "",
+                               row.modelData.energy >= 0 ? qsTr("Enerji %1").arg(Number(row.modelData.energy).toFixed(2)) : "",
+                               row.modelData.lastPlayedDays !== null && row.modelData.lastPlayedDays !== undefined ? qsTr("%n gün önce çalındı", "", row.modelData.lastPlayedDays) : ""]
                               .filter(x => x).join("\n") || qsTr("Seçilmedi")
                 Rectangle { anchors.fill: parent; color: row.picked ? App.theme.surface2 : hov.hovered ? App.theme.surface : "transparent" }
                 Rectangle { visible: row.picked; width: 3; height: parent.height; color: App.theme.accent }
@@ -91,7 +91,7 @@ Dialog {
                         delegate: Mono {
                             required property var modelData
                             text: d.num(row.modelData[modelData[0]]); Layout.preferredWidth: modelData[2]; horizontalAlignment: Text.AlignRight
-                            color: modelData[0] === "total" && row.modelData.disliked ? App.theme.accent : App.theme.fg
+                            color: modelData[0] === "total" && row.modelData.total < 0 ? App.theme.accent : App.theme.fg
                         }
                     }
                 }

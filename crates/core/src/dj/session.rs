@@ -1,6 +1,6 @@
 //! This sitting's taste: tags of what was just heard (+) or left early (−), fading with each song. A few early skips
 //! close together (`Knobs::search_skips` in `search_ms`) mean the listener is looking for something else: until a song
-//! holds them, nothing goes to long memory and the DJ explores more. The song that holds them becomes the new direction.
+//! holds them, the DJ loosens its picks. The song that holds them becomes the new direction.
 
 use crate::dj::Knobs;
 use crate::dj::genres::Genres;

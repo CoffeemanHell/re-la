@@ -200,10 +200,6 @@ impl PlayerCore {
 
     pub fn tick(&mut self) {
         self.report_playback();
-        // before the early returns: a station or an empty queue does not keep a skip held
-        let search_ms = self.knobs().search_ms;
-        self.dj_flush_older(search_ms); // no search came of those (paused after a skip)
-        self.expire_skip_undo();
         if !self.station.is_empty() {
             // live stream: no timeline, crossfade or prefetch
             let info = self.stream_info();
@@ -246,9 +242,9 @@ impl PlayerCore {
         self.notify_position();
         self.fill_cache();
 
-        // The queue never runs dry, also while skipping or paused: DJ keeps radioBatch songs ahead, without DJ at least 2.
+        // The queue never runs dry, also while skipping or paused: DJ keeps a batch of songs ahead, without DJ at least 2.
         let ahead = self.queue.len() as i64 - self.idx - 1;
-        let want = if self.dj { self.options.get("radioBatch").and_then(Value::as_i64).unwrap_or(10) } else { 2 };
+        let want = if self.dj { i64::from(Knobs::default().batch) } else { 2 };
         if ahead < want
             && self.online
             && !self.extending
@@ -372,9 +368,9 @@ impl PlayerCore {
     }
 
     /// Queue end. DJ off: Navidrome's getSimilarSongs as it comes (random songs when it has nothing new). DJ on:
-    /// candidates from similar songs + same genre + a wide random pool + the index's best fits (getSong), picked by
-    /// dj::pick with the weights from settings; a listener looking for something else gets more new songs. Only the root extends; followers get the songs with its
-    /// next state.
+    /// Navidrome's similar songs as the backbone, with songs of the seed's genre and the index's best fits (getSong)
+    /// for when it has few, picked by dj::pick; a listener looking for something else also gets a wider pool. Only the
+    /// root extends; followers get the songs with its next state.
     pub(super) fn extend(&mut self, need: i32) {
         let seed = self.queue[self.idx as usize].clone();
         let seed_id = text(&seed["id"]);
@@ -398,7 +394,7 @@ impl PlayerCore {
             }
             let mut add = similar_append(&c.queue, &songs);
             if dj {
-                let batch = c.options.get("radioBatch").and_then(Value::as_i64).unwrap_or(10);
+                let batch = i64::from(Knobs::default().batch);
                 let room = (batch - (c.queue.len() as i64 - c.idx - 1)).max(0) as usize; // skips while waiting
                 add.truncate(room);
             } else {
@@ -428,43 +424,38 @@ impl PlayerCore {
         }
         struct Fetch {
             pool: Vec<Value>,
-            similar: HashSet<String>,
+            similar: Vec<String>,
             pending: usize,
         }
         let w = Knobs { batch: need, ..self.knobs() };
-        let (now, day) = (self.clock_ms, crate::dj::memory::day(self.clock_ms));
+        let (now, day) = (self.clock_ms, crate::dj::day(self.clock_ms));
         let searching = self.dj_brain().session.searching(now, &w);
         let at = ((self.idx + 1).max(0) as usize).min(self.queue.len());
         let history = self.queue[..at].to_vec();
-        let extra = extra_ids(&self.brain.as_ref().unwrap().1, &history, &w, searching, day, &mut self.rng);
-        let fetch = Arc::new(Mutex::new(Fetch { pool: vec![], similar: HashSet::new(), pending: 0 }));
+        let extra = extra_ids(&self.brain.as_ref().unwrap().1, &history, &w, day, &mut self.rng);
+        let fetch = Arc::new(Mutex::new(Fetch { pool: vec![], similar: vec![], pending: 0 }));
         let finish = Arc::new(Mutex::new(Some(finish)));
         let mut calls = vec![("getSimilarSongs", q(&[("id", &seed_id), ("count", "50")]), "similarSongs", true)];
         let genre = text(&seed["genre"]);
         if !genre.is_empty() {
-            calls.push(("getRandomSongs", q(&[("size", "100"), ("genre", &genre)]), "randomSongs", false));
+            calls.push(("getRandomSongs", q(&[("size", "50"), ("genre", &genre)]), "randomSongs", false));
         }
-        if w.language > 0 || searching {
-            // wide pool: the language quota can be met, and a searching listener gets variety
-            calls.push(("getRandomSongs", q(&[("size", "400")]), "randomSongs", false));
+        if searching {
+            calls.push(("getRandomSongs", q(&[("size", "100")]), "randomSongs", false)); // something else
         }
-        for id in &extra {
-            calls.push(("getSong", q(&[("id", id)]), "song", false));
+        {
+            let mut f = fetch.lock().unwrap();
+            f.pool.extend(extra.iter().map(|id| serde_json::json!({ "id": id }))); // bare: fetched only if picked
+            f.pending = calls.len();
         }
-        fetch.lock().unwrap().pending = calls.len();
         for (method, params, key, is_similar) in calls {
             let (fetch, finish, w) = (fetch.clone(), finish.clone(), w.clone());
             self.api(method, params, true, move |c, r| {
                 let mut f = fetch.lock().unwrap();
-                let got = match r {
-                    Some(r) if key == "song" && r["song"].is_object() => vec![r["song"].clone()],
-                    Some(_) if key == "song" => vec![],
-                    Some(r) => songs_of(&r, key),
-                    None => vec![],
-                };
+                let got = r.map(|r| songs_of(&r, key)).unwrap_or_default();
                 for s in got {
                     if is_similar {
-                        f.similar.insert(text(&s["id"]));
+                        f.similar.push(text(&s["id"]));
                     }
                     f.pool.push(s);
                 }
@@ -479,13 +470,49 @@ impl PlayerCore {
                 let pool = similar_append(&c.queue, &f.pool);
                 c.dj_brain();
                 let brain = &mut c.brain.as_mut().unwrap().1;
-                let mut picked = pick(brain, &pool, &c.queue[..at], &c.queue[at..], &f.similar, &w, searching, day, &mut c.rng);
-                for s in &mut picked {
-                    s["dj"] = true.into(); // so a skip streak can swap the DJ's own picks, never the listener's
-                }
+                let picked = pick(brain, &pool, &c.queue[..at], &c.queue[at..], &f.similar, &w, searching, day, &mut c.rng);
                 drop(f);
-                if let Some(finish) = finish.lock().unwrap().take() {
-                    finish(c, picked);
+                let Some(finish) = finish.lock().unwrap().take() else { return };
+                type Finish = Box<dyn FnOnce(&mut PlayerCore, Vec<Value>) + Send>;
+                type Done = Mutex<(Vec<Value>, usize, Option<Finish>)>; // picks, fetches still out, what lands them
+                let finish: Finish = Box::new(finish);
+                // picks from the index came bare: fetch them whole, keep the order, drop the ones that fail
+                let bare: Vec<usize> = (0..picked.len()).filter(|&i| crate::dj::bare(&picked[i])).collect();
+                let done: Arc<Done> = Arc::new(Mutex::new((picked, bare.len(), Some(finish))));
+                fn land(c: &mut PlayerCore, done: &Done) {
+                    let mut d = done.lock().unwrap();
+                    if d.1 > 0 {
+                        return;
+                    }
+                    let mut songs: Vec<Value> = std::mem::take(&mut d.0).into_iter().filter(|s| !crate::dj::bare(s)).collect();
+                    for s in &mut songs {
+                        s["dj"] = true.into(); // so a skip streak can swap the DJ's own picks, never the listener's
+                    }
+                    if let Some(finish) = d.2.take() {
+                        drop(d);
+                        finish(c, songs);
+                    }
+                }
+                if bare.is_empty() {
+                    return land(c, &done);
+                }
+                for i in bare {
+                    let id = text(&done.lock().unwrap().0[i]["id"]);
+                    let done = done.clone();
+                    c.api("getSong", q(&[("id", &id)]), true, move |c, r| {
+                        {
+                            let mut d = done.lock().unwrap();
+                            if let Some(song) = r.map(|r| r["song"].clone()).filter(Value::is_object) {
+                                let why = d.0[i]["djWhy"].clone();
+                                d.0[i] = song;
+                                d.0[i]["djWhy"] = why;
+                            }
+                            d.1 -= 1;
+                        }
+                        if generation == c.generation && seq == c.extend_seq {
+                            land(c, &done);
+                        }
+                    });
                 }
             });
         }
@@ -497,7 +524,7 @@ impl PlayerCore {
         if !self.dj || !self.online || self.index_busy || self.clock_ms < self.index_next || self.following() {
             return;
         }
-        let day = crate::dj::memory::day(self.clock_ms);
+        let day = crate::dj::day(self.clock_ms);
         let mobile = self.mobile;
         let ix = &self.dj_brain().index;
         // songs from DJ pools land in the index too: only a whole walk makes it the library's
@@ -533,7 +560,7 @@ impl PlayerCore {
             }
             // half a walk, or "ok" with no result in it: nothing is dropped
             let Some(res) = r.as_ref().map(|r| &r["searchResult3"]).filter(|v| v.is_object()) else { return c.index_done(false) };
-            let day = crate::dj::memory::day(c.clock_ms);
+            let day = crate::dj::day(c.clock_ms);
             let songs = match res.get("song") {
                 None => vec![], // the last page was full
                 Some(Value::Array(a)) => a.clone(),
@@ -600,7 +627,7 @@ impl PlayerCore {
             if generation != c.generation {
                 return c.index_busy = false;
             }
-            let day = crate::dj::memory::day(c.clock_ms);
+            let day = crate::dj::day(c.clock_ms);
             let ix = &mut c.dj_brain().index;
             for s in r.as_ref().and_then(|r| r["album"]["song"].as_array()).into_iter().flatten() {
                 ix.upsert(s, day);

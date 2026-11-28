@@ -8,7 +8,7 @@ use crate::queue::{
 };
 use crate::queue::{RadioPlays, ReportGate};
 use crate::dj::Brain;
-use crate::dj::listen::{Heard, classify};
+use crate::dj::listen::classify;
 use crate::settings::{Settings, migrate_settings};
 use crate::songs::SongCache;
 use crate::subsonic::{Failure, Login, Subsonic};
@@ -109,17 +109,6 @@ pub struct PlayerSnapshot {
     pub station: Map<String, Value>,
     pub shuffle: bool,
     pub repeat: i64,
-    /// {id, title} of an early skip that will count against the song unless taken back; null otherwise
-    pub skip_undo: Value,
-}
-
-/// An early skip that counts once `Knobs::search_ms` pass without a search: it may yet be the start of one, or be
-/// taken back.
-pub(super) struct Held {
-    pub(super) id: String,
-    pub(super) day: u32,
-    pub(super) at_ms: f64,
-    pub(super) before: crate::dj::session::Session, // the sitting before the skip, for an undo
 }
 
 /// The queue as it was before a song or list was opened from outside it: "back" from `first` brings it back.
@@ -131,8 +120,7 @@ pub(super) struct Swap {
     pub(super) account: String,    // the swap is only for the account it was made in
 }
 
-/// How long the "undo skip" notice shows.
-pub(super) const UNDO_MS: f64 = 8_000.0;
+
 
 /// One deck as the core sees it.
 pub(super) struct DeckState {
@@ -215,10 +203,6 @@ pub(super) fn queue_key(q: &[Value], i: i64) -> String {
 pub(crate) fn default_options() -> Map<String, Value> {
     let mut o = json!({
         "relayUrl": "",       // empty: <server>/re-with
-        "radioLanguage": 80,  // % of radio picks in the seed's language
-        "radioGenre": 50,     // seed genre preference
-        "radioBatch": 10,
-        "radioExplore": 20,   // % of each DJ batch kept for new or rarely played songs
         "closeToTray": false, // the tray: its icon, and closing the window keeps playing there
         "audioDevice": "auto", // the desktop's output device
         "offlineGb": 0,       // song cache limit; 0: no new songs
@@ -249,11 +233,6 @@ pub(crate) fn default_options() -> Map<String, Value> {
         "transcodeWifi": "",      // "opus-128"; empty: the original
         "transcodeMobile": "",
         "coverQuality": "high",   // low | medium | high: cover pixels ×0.5 / ×0.75 / ×1
-        "djSkipOn": true,         // the DJ's feature switches (dj::knobs::SWITCHES)
-        "djSearchOn": true,
-        "djDislikeOn": true,
-        "djRepeatOn": true,
-        "djWildcardOn": true,
     })
     .as_object()
     .cloned()
@@ -340,12 +319,9 @@ pub struct PlayerCore {
     pub(super) rng: fastrand::Rng,
     pub(super) data_dir: PathBuf,
     pub(super) brain: Option<(String, Brain)>, // the DJ's, for the account it was opened for
-    pub(super) last_full: Vec<String>,         // genres of the song before, when it was heard in full
-    pub(super) memory_saved: f64,              // clock ms
-    pub(super) held_skip: Vec<Held>, // oldest first: a streak of them may yet start a search
-    pub(super) skip_undo: Value, // what the "undo skip" notice offers, while it shows
     pub(super) swap: Option<Swap>,
     pub(super) by_listener: bool,              // a command from someone in the room is running
+    pub(super) less_id: String,                // "less like this" moved past it: leaving it says nothing more
     pub(super) index_busy: bool,               // the DJ's library index is being walked
     pub(super) index_next: f64,                // clock ms: no walk before it
     pub(super) genres_seq: u64,                // the latest genre rebuild asked for
@@ -453,10 +429,7 @@ impl PlayerCore {
             rng: fastrand::Rng::new(),
             data_dir,
             brain: None,
-            last_full: vec![],
-            memory_saved: 0.0,
-            held_skip: Vec::new(),
-            skip_undo: Value::Null,
+            less_id: String::new(),
             swap: None,
             by_listener: false,
             index_busy: false,
@@ -530,7 +503,6 @@ impl PlayerCore {
             station: self.station.clone(),
             shuffle: self.shuffle,
             repeat: self.repeat,
-            skip_undo: self.skip_undo.clone(),
         }
     }
 
@@ -1197,23 +1169,20 @@ impl PlayerCore {
     pub(super) fn dj_brain(&mut self) -> &mut Brain {
         let key = self.brain_key();
         if self.brain.as_ref().is_none_or(|(k, _)| *k != key) {
-            self.dj_flush();
-            self.brain = None; // saved on drop
+            self.brain = None;
             let b = Brain::open_lazy(&self.cache_dir.join("dj").join(&key), &self.data_dir.join("dj").join(&key));
             self.brain = Some((key, b));
-            self.last_full.clear(); // the other account's listening
             self.index_next = 0.0; // the other account's refresh deadline
             self.dj_rebuild_genres();
         }
         &mut self.brain.as_mut().unwrap().1
     }
 
-    /// Genre closeness from the index and memory as they are now, built off the player thread (a big or oddly
+    /// Genre closeness from the index as it is now, built off the player thread (a big or oddly
     /// tagged library takes a while). It lands only if this account's brain is still open and nothing newer was asked.
     pub(super) fn dj_rebuild_genres(&mut self) {
-        let (day, k) = (crate::dj::memory::day(self.clock_ms), self.knobs());
         let Some((key, b)) = self.brain.as_ref() else { return };
-        let build = b.genres_later(day, &k);
+        let build = b.genres_later();
         self.genres_seq += 1;
         let (key, seq) = (key.clone(), self.genres_seq);
         self.jobs.push(Job::Work {
@@ -1231,7 +1200,7 @@ impl PlayerCore {
         });
     }
 
-    /// The current song ends (`natural`: played to its end). The DJ learns from it, unless following someone or on a
+    /// The current song ends (`natural`: played to its end). The sitting takes it in, unless following someone or on a
     /// station. True when its upcoming picks should make way: the listener just started looking for something else,
     /// or a song caught them while they were.
     pub(super) fn heard(&mut self, natural: bool) -> bool {
@@ -1239,117 +1208,28 @@ impl PlayerCore {
             return false;
         }
         if self.login.token.is_empty() {
-            return false; // no one signed in (demo): nobody's listening to learn
+            return false; // no one signed in (demo): nobody's listening
         }
         let song = self.queue[self.idx as usize].clone();
         let id = text(&song["id"]);
+        if std::mem::take(&mut self.less_id) == id {
+            return false; // "less like this" already said it, and it never holds a searching listener
+        }
         let (pos, dur) = (self.position(), self.duration());
         let wave = crate::waveform::cached(&self.cache_dir.join("waveforms"), &self.login.server, &id);
         let k = self.knobs();
         let h = classify(pos, dur, natural, wave.as_ref().map(|w| w.rms.as_slice()), &k);
         let ratio = if dur > 0.0 { pos / dur } else { 0.0 };
-        let (now, day) = (self.clock_ms, crate::dj::memory::day(self.clock_ms));
-        self.dj_flush_older(k.search_ms); // no search came of those
+        let (now, day) = (self.clock_ms, crate::dj::day(self.clock_ms));
         let b = self.dj_brain();
         if b.index.get(&id).is_none() {
             b.index.upsert(&song, day);
         }
-        // "less like this" already said it: leaving the song says nothing more, and it never holds a searching listener;
-        // only playing it out to its end still counts
-        let less = b.memory.feedback(&id) < 0;
-        let (h, ratio) = if less && !(natural && h == Heard::Full) { (Heard::Neutral, 0.0) } else { (h, ratio) };
         let Some(s) = b.index.get(&id).cloned() else { return false };
         let was = b.session.searching(now, &k);
-        let before = b.session.clone();
         let caught = b.session.hear(&s, h, now, ratio, &b.genres, &b.index, &k);
         let searching = b.session.searching(now, &k);
-        if searching {
-            self.held_skip.clear(); // it was the start of a search: skips while looking for something else do not count
-            self.set_skip_undo(Value::Null);
-        } else if h == Heard::EarlySkip {
-            self.held_skip.push(Held { id: id.clone(), day, at_ms: now, before });
-            self.set_skip_undo(json!({"id": id, "title": text(&song["title"])}));
-        } else {
-            b.memory.record(&id, h, day, &k);
-        }
-        let last_full = std::mem::take(&mut self.last_full); // after dj_brain: another account's is gone
-        let b = self.dj_brain();
-        let genres: Vec<String> = s.genres.iter().map(|&g| b.index.word(g).to_string()).collect();
-        if h == Heard::Full {
-            for a in &last_full {
-                for g in genres.iter().filter(|g| *g != a) {
-                    b.memory.record_pair(a, g, day, &k);
-                }
-            }
-        }
-        if now - self.memory_saved > 30_000.0 {
-            let _ = self.dj_brain().memory.save();
-            self.memory_saved = now;
-        }
-        if h == Heard::Full {
-            self.last_full = genres;
-        }
         caught || (searching && !was)
-    }
-
-    pub(super) fn dj_flush_held(&mut self) {
-        self.dj_flush_older(-1.0);
-        self.set_skip_undo(Value::Null);
-    }
-
-    /// The held skips older than `ms` count now: too old to be part of a search.
-    pub(super) fn dj_flush_older(&mut self, ms: f64) {
-        let (k, now) = (self.knobs(), self.clock_ms);
-        let n = self.held_skip.iter().take_while(|h| now - h.at_ms > ms).count();
-        if n == 0 {
-            return;
-        }
-        let old: Vec<Held> = self.held_skip.drain(..n).collect();
-        if let Some((_, b)) = self.brain.as_mut() {
-            for h in old {
-                b.memory.record(&h.id, Heard::EarlySkip, h.day, &k);
-            }
-        }
-        if self.held_skip.is_empty() {
-            self.set_skip_undo(Value::Null);
-        }
-    }
-
-    fn set_skip_undo(&mut self, v: Value) {
-        if self.skip_undo != v {
-            self.skip_undo = v;
-            self.state_changed();
-        }
-    }
-
-    /// The notice's time is up (tick).
-    pub(super) fn expire_skip_undo(&mut self) {
-        if !self.skip_undo.is_null() && self.held_skip.last().is_none_or(|h| self.clock_ms - h.at_ms > UNDO_MS) {
-            self.set_skip_undo(Value::Null);
-        }
-    }
-
-    /// Takes back the early skip the notice offers: it will not count, and the sitting is as before it.
-    pub fn undo_skip(&mut self) {
-        self.expire_skip_undo(); // no tick may have come since the time was up
-        if self.skip_undo.is_null() {
-            return;
-        }
-        let key = self.brain_key();
-        if let (Some(h), Some((k, b))) = (self.held_skip.pop(), self.brain.as_mut())
-            && *k == key
-        {
-            b.session = h.before;
-        }
-        self.set_skip_undo(Value::Null);
-    }
-
-    /// A held skip counts now and the memory goes to disk (quit, logout, another account).
-    pub(super) fn dj_flush(&mut self) {
-        self.dj_flush_held();
-        if let Some((_, b)) = self.brain.as_mut() {
-            let _ = b.memory.save();
-        }
     }
 
     /// The DJ's upcoming picks go (the listener's own songs stay); tick refills the queue for the new direction.
@@ -1371,59 +1251,38 @@ impl PlayerCore {
         }
     }
 
-    /// "More like this" (1), "less like this" (-1: on to the next song if it is the one playing, and leaving it says
-    /// nothing more) or neither (0). Kept in the DJ memory until taken back or the memory is reset.
+    /// "More like this" (1) or "less like this" (-1: on to the next song if it is the one playing): a strong push for
+    /// this sitting only. 0 does nothing.
     pub fn dj_feedback(&mut self, song: Value, dir: i8) {
         let id = text(&song["id"]);
         if id.is_empty() {
             return;
         }
-        let (day, dir) = (crate::dj::memory::day(self.clock_ms), dir.clamp(-1, 1));
+        let (day, dir) = (crate::dj::day(self.clock_ms), dir.clamp(-1, 1));
         let b = self.dj_brain();
         if b.index.get(&id).is_none() {
             b.index.upsert(&song, day);
         }
-        b.memory.set_feedback(&id, dir, day, &text(&song["title"]), &text(&song["artist"]));
         if dir != 0
             && let Some(s) = b.index.get(&id).cloned()
         {
             b.session.nudge(&s, 3.0 * f32::from(dir), &b.genres, &b.index);
         }
-        let _ = b.memory.save();
-        // an undo of a held skip keeps this choice: it goes into the sittings an undo brings back too
-        if dir != 0
-            && let Some((_, b)) = self.brain.as_ref()
-            && let Some(s) = b.index.get(&id)
-        {
-            for h in &mut self.held_skip {
-                h.before.nudge(s, 3.0 * f32::from(dir), &b.genres, &b.index);
-            }
-        }
         if dir < 0 && self.valid(self.idx) && text(&self.queue[self.idx as usize]["id"]) == id {
             let at = self.idx;
+            self.less_id = id;
             self.next();
+            self.less_id.clear();
             if self.idx == at && !self.following() {
                 self.stop_here(); // nothing comes after it
             }
         }
     }
 
-    /// Forgets what the DJ learned from skips, listens and "more / less like this"; the library index stays.
-    pub fn reset_dj_memory(&mut self) {
-        let b = self.dj_brain();
-        b.memory.clear();
-        b.session = Default::default();
-        self.held_skip.clear();
-        self.set_skip_undo(Value::Null);
-        let _ = self.dj_brain().memory.save();
-        self.dj_rebuild_genres();
-        self.last_full.clear();
-    }
-
     /// The DJ's settings back to how they came.
     pub fn reset_dj_settings(&mut self) {
         let defaults = default_options();
-        for k in crate::dj::knobs::KEYS {
+        for (k, ..) in crate::dj::knobs::RANGES {
             self.set_option(k, defaults[*k].clone());
         }
     }
@@ -1468,16 +1327,6 @@ impl PlayerCore {
         match key {
             "audioDevice" => self.decks.iter_mut().for_each(|d| d.out.set_audio_device(&text(&value))),
             "transcodeWifi" | "transcodeMobile" => self.drop_preload(),
-            "djSkipOn" if !value.as_bool().unwrap_or(true) => {
-                self.held_skip.clear(); // a switched-off penalty: skips already held never count
-                self.set_skip_undo(Value::Null);
-            }
-            "djSearchOn" if !value.as_bool().unwrap_or(true) => {
-                self.held_skip.iter_mut().for_each(|h| h.before.end_search()); // an undo must not bring it back
-                if let Some((_, b)) = self.brain.as_mut() {
-                    b.session.end_search();
-                }
-            }
             "offlineGb" => {
                 self.cache_next = 0.0;
                 if self.cache_cap() > 0 {

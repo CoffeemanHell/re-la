@@ -137,7 +137,7 @@ Dialog {
     DjStateDialog { id: stateDialog; w: d.w }
 
     objectName: "settings"
-    onAboutToShow: { Player.refreshAudioDevices(); d.dj.refreshFeedback() } // not opened: that waits for the style's opening animation
+    onAboutToShow: { Player.refreshAudioDevices() } // not opened: that waits for the style's opening animation
     anchors.centerIn: Overlay.overlay
     modal: true
     width: Math.min(960, d.w.width - 40); height: Math.min(680, d.w.height - 40)
@@ -152,9 +152,9 @@ Dialog {
                                             "Önbellek": "drive-harddisk", "Klavye": "input-keyboard",
                                             "Scrobble": "view-statistics", "Hesap": "user-identity", "Hakkında": "help-about" })
             // the DJ's four pages sit under "DJ", indented and without an icon
-            readonly property var subs: ["Seçim", "Atlamalar", "Hafıza", "İnce ayar"]
+            readonly property var subs: ["Seçim"]
             // the keys stay Turkish (d.cat, objectName, openSettings); qsTr shows them
-            model: [QT_TR_NOOP("Genel"), QT_TR_NOOP("Çalma"), "DJ", QT_TR_NOOP("Seçim"), QT_TR_NOOP("Atlamalar"), QT_TR_NOOP("Hafıza"), QT_TR_NOOP("İnce ayar"),
+            model: [QT_TR_NOOP("Genel"), QT_TR_NOOP("Çalma"), "DJ", QT_TR_NOOP("Seçim"),
                     QT_TR_NOOP("Önbellek"), QT_TR_NOOP("Klavye"), "Scrobble", QT_TR_NOOP("Hesap"), QT_TR_NOOP("Hakkında")]
             delegate: ItemDelegate {
                 required property string modelData
@@ -249,10 +249,9 @@ Dialog {
 
                 Page {
                     name: "DJ"
-                    onVisibleChanged: if (visible) d.dj.refreshFeedback()
                     SwitchRow {
                         label: qsTr("DJ modu")
-                        hint: qsTr("Kapalıyken Navidrome'un benzer şarkıları olduğu gibi eklenir. Açıkken aşağıdaki ağırlıklarla, geniş bir havuzdan seçilir.")
+                        hint: qsTr("Kapalıyken Navidrome'un benzer şarkıları olduğu gibi eklenir. Açıkken Navidrome'un benzerleri dil, tür ve geçişe göre yumuşakça yeniden sıralanır.")
                         checked: Player.dj
                         onToggled: on => Player.dj = on
                     }
@@ -260,58 +259,15 @@ Dialog {
                         Hint { text: qsTr("DJ ayarlarını ilk hâline getirir."); Layout.fillWidth: true }
                         Button { text: qsTr("Varsayılanlara dön"); icon.name: Util.icon("edit-undo"); onClicked: Player.resetDjSettings() }
                     }
-                    Plain { text: qsTr("Geri bildirimlerin"); font.weight: Font.DemiBold; Layout.topMargin: 6 }
-                    Hint { visible: !d.dj.feedback.length; text: qsTr("Henüz yok. Bir şarkının menüsünden \"Bunun gibi daha çok\" ya da \"Bunu daha az çal\" diyebilirsin.") }
-                    Repeater {
-                        model: d.dj.feedback
-                        delegate: RowLayout {
-                            id: fb
-                            required property var modelData
-                            Layout.fillWidth: true
-                            Plain { text: fb.modelData.dir > 0 ? "▲" : "▼"; color: fb.modelData.dir > 0 ? Kirigami.Theme.highlightColor : Kirigami.Theme.disabledTextColor }
-                            ColumnLayout {
-                                Layout.fillWidth: true; spacing: 0
-                                Plain { text: fb.modelData.title; elide: Text.ElideRight; Layout.fillWidth: true }
-                                Hint {
-                                    readonly property string dir: fb.modelData.dir > 0 ? qsTr("Daha çok") : qsTr("Daha az")
-                                    text: fb.modelData.artist ? qsTr("%1 · %2").arg(dir).arg(fb.modelData.artist) : dir
-                                }
-                            }
-                            Button {
-                                objectName: "fbRemove_" + fb.modelData.id
-                                text: qsTr("Kaldır")
-                                onClicked: d.dj.toggle(fb.modelData, fb.modelData.dir)
-                            }
-                        }
-                    }
                     RowLayout {
                         Hint { text: qsTr("DJ'nin son seçimde tarttığı şarkılar ve puanları."); Layout.fillWidth: true }
                         Button { text: qsTr("DJ durumu"); icon.name: Util.icon("view-statistics"); onClicked: stateDialog.show() }
-                    }
-                    RowLayout {
-                        Hint { text: qsTr("Atlamaları, dinlemeleri ve geri bildirimlerini siler. Kütüphane dizini kalır."); Layout.fillWidth: true }
-                        Button { text: qsTr("DJ hafızasını sıfırla"); icon.name: Util.icon("edit-clear-all"); onClicked: { Player.resetDjMemory(); d.dj.feedback = [] } }
                     }
                 }
 
                 Page {
                     name: "Seçim"
                     Repeater { model: DjKnobs.of("pick"); delegate: DjKnob {} }
-                }
-
-                Page {
-                    name: "Atlamalar"
-                    Repeater { model: DjKnobs.of("skips"); delegate: DjKnob {} }
-                }
-
-                Page {
-                    name: "Hafıza"
-                    Repeater { model: DjKnobs.of("memory"); delegate: DjKnob {} }
-                }
-
-                Page {
-                    name: "İnce ayar"
-                    Repeater { model: DjKnobs.of("fine"); delegate: DjKnob {} }
                 }
 
                 Page {

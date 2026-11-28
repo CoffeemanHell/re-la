@@ -70,16 +70,16 @@ fun DjState() {
                     headlineContent = { Text(r["title"].text(), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (picked) FontWeight.SemiBold else null) },
                     supportingContent = {
                         val parts = if (open == id) listOf(
-                            str(R.string.dj_part_fit, fmt(r.num("fit"))), str(R.string.dj_part_taste, fmt(r.num("taste"))),
-                            str(R.string.dj_part_similar, fmt(r.num("similar"))), str(R.string.dj_part_fresh, fmt(r.num("fresh"))),
-                            str(R.string.dj_part_recent, fmt(r.num("recent"))), str(R.string.dj_part_feedback, fmt(r.num("feedback"))),
-                            str(R.string.dj_disliked).takeIf { r["disliked"].text() == "true" },
-                            str(R.string.dj_skips, "%.1f".format(r.num("skip"))).takeIf { r.num("skip") > 0 },
-                            r["lastHeardDays"].text().toIntOrNull()?.let { plural(R.plurals.dj_heard_days_ago, it) },
+                            str(R.string.dj_part_similar, fmt(r.num("similar"))), str(R.string.dj_part_fit, fmt(r.num("fit"))),
+                            str(R.string.dj_part_genre, fmt(r.num("genre"))), str(R.string.dj_part_lang, fmt(r.num("lang"))),
+                            str(R.string.dj_part_flow, fmt(r.num("flow"))), str(R.string.dj_part_recent, fmt(r.num("recent"))),
+                            str(R.string.dj_bpm, r.num("bpm").toInt()).takeIf { r.num("bpm") > 0 },
+                            str(R.string.dj_energy, "%.2f".format(r.num("energy"))).takeIf { r.num("energy") >= 0 },
+                            r["lastPlayedDays"].text().toIntOrNull()?.let { plural(R.plurals.dj_played_days_ago, it) },
                         ).filterNotNull().joinToString("\n") else ""
                         Text(listOf(r["artist"].text(), r["why"].text()).filter { it.isNotEmpty() }.joinToString(" · ") + if (parts.isEmpty()) "" else "\n$parts")
                     },
-                    trailingContent = { Text(fmt(r.num("total")), color = if (r["disliked"].text() == "true") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) },
+                    trailingContent = { Text(fmt(r.num("total")), color = if (r.num("total") < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) },
                     colors = ListItemDefaults.colors(containerColor = if (picked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface),
                     modifier = Modifier.clickable { open = if (open == id) "" else id },
                 )

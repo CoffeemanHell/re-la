@@ -22,10 +22,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Surface
@@ -197,18 +193,9 @@ private fun Shell(nav: SnapshotStateList<Screen>) {
     val s by Rela.player.collectAsStateWithLifecycle()
     val queue by Rela.queue.collectAsStateWithLifecycle()
     val playing = nav.lastOrNull() == Screen.NowPlaying
-    // a skip the DJ will hold against the song: offered back while the core keeps it (a few seconds)
-    val snack = remember { SnackbarHostState() }
-    val undo = s?.skipUndoJson.orEmpty()
-    LaunchedEffect(undo) {
-        if (json(undo)["id"].text().isEmpty()) return@LaunchedEffect
-        val r = snack.showSnackbar(str(R.string.dj_skip_counts), str(R.string.dj_undo), duration = SnackbarDuration.Indefinite)
-        if (r == SnackbarResult.ActionPerformed) Rela.core?.undoSkip()
-    }
     CompositionLocalProvider(LocalNav provides nav) {
         Scaffold(
             contentWindowInsets = WindowInsets(0), // each screen's top bar takes the status bar
-            snackbarHost = { SnackbarHost(snack) },
             bottomBar = {
                 if (!playing) Column {
                     s?.let { st -> MiniPlayer(st, queueSong(st, queue)) { nav.open(Screen.NowPlaying) } }

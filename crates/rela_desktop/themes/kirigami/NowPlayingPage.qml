@@ -9,9 +9,6 @@ import Rela
 
 NowPlayingData {
     id: root
-    DjData { id: djData }
-    Connections { target: Player; function onDjChanged() { if (Player.dj) djData.refreshFeedback() } }
-    Component.onCompleted: if (Player.dj) djData.refreshFeedback()
 
     Image {
         id: ambient
@@ -112,11 +109,9 @@ NowPlayingData {
                 component Fb: ToolButton {
                     required property int dir
                     visible: Player.dj
-                    checkable: true
-                    checked: djData.dirOf(root.cur.id) === dir
                     display: AbstractButton.IconOnly
                     ToolTip.visible: hovered; ToolTip.text: text; ToolTip.delay: Kirigami.Units.toolTipDelay
-                    onClicked: djData.toggle(root.cur, dir)
+                    onClicked: Player.djFeedback(root.cur, dir) // a push for this sitting
                 }
                 Fb { objectName: "djMore"; dir: 1; icon.name: Util.icon("go-up"); text: qsTr("Bunun gibi daha çok") }
                 Fb { objectName: "djLess"; dir: -1; icon.name: Util.icon("go-down"); text: qsTr("Bunu daha az çal") }
