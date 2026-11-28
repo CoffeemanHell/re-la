@@ -16,6 +16,8 @@ StateDirectory=re-with
 RuntimeDirectory=re-with
 DynamicUser=yes
 Restart=on-failure
+# the analysis runs as many songs at once as there are cores: when the CPU is busy, Navidrome and the rest go first
+CPUWeight=20
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
