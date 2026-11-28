@@ -170,13 +170,20 @@ fn update(status: &Path, force: bool) -> Result<String, String> {
         let _ = std::fs::remove_file(&new);
         return Err(format!("the new binary says {says:?}, not {version}"));
     }
+    // a session may have started during the downloads
+    if !force && !idle(status) {
+        let _ = std::fs::remove_file(&new);
+        return Ok(format!("{version} is out, but a listen-together session started meanwhile: next time"));
+    }
     std::fs::copy(&exe, &prev).map_err(|e| format!("{}: {e}", prev.display()))?;
     std::fs::rename(&new, &exe).map_err(|e| format!("{}: {e}", exe.display()))?;
     if restart() && came_back(status, &version) {
         return Ok(format!("{} -> {version} (old one kept as {})", crate::VERSION, prev.display()));
     }
     std::fs::rename(&prev, &exe).map_err(|e| format!("rollback: {e}"))?;
-    restart();
+    if !restart() {
+        return Err(format!("{version} did not come back up; {} is back in place but did not restart either", crate::VERSION));
+    }
     Err(format!("{version} did not come back up; {} is running again", crate::VERSION))
 }
 

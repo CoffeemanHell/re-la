@@ -38,7 +38,7 @@ def packages(rev):
         if key not in seen:
             deps = [q for d in p.get("dependencies", []) for q in find(d) if q["name"] != "re-with"]
             # what they resolve to, not how the lock spells them ("dep" becomes "dep 1.0.0" when a second one comes)
-            seen[key] = sorted((q["name"], q["version"], q.get("source") or "") for q in deps)
+            seen[key] = sorted((q["name"], q["version"], q.get("source") or "", q.get("checksum") or "") for q in deps)
             todo.extend(deps)
     return seen
 
