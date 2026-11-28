@@ -26,22 +26,23 @@ def packages(rev):
         name, *rest = dep.split(" ")
         return [p for p in by_name.get(name, []) if not rest or p["version"] == rest[0]]
 
+    # re-with: rela-core's tests run it, and relay.yml runs those tests for relay changes
     todo = [p for p in pkgs if "source" not in p and p["name"] != "re-with"]
     seen = {}
     while todo:
         p = todo.pop()
         key = (p["name"], p["version"], p.get("source"))
-        if p["name"] == "re-with":  # rela-core's tests run it; relay.yml runs those tests for relay changes
-            continue
         if key not in seen:
-            seen[key] = sorted(p.get("dependencies", []))
-            todo.extend(q for d in p.get("dependencies", []) for q in find(d))
+            deps = [q for d in p.get("dependencies", []) for q in find(d) if q["name"] != "re-with"]
+            # what they resolve to, not how the lock spells them ("dep" becomes "dep 1.0.0" when a second one comes)
+            seen[key] = sorted((q["name"], q["version"], q.get("source") or "") for q in deps)
+            todo.extend(deps)
     return seen
 
 
 def app_changed(base, head):
     # no renames: a file moved out of the app counts as gone from it
-    files = [f for f in git("diff", "--no-renames", "--name-only", base, head).splitlines() if f]
+    files = [f for f in git("diff", "-z", "--no-renames", "--name-only", base, head).split("\0") if f]  # -z: no quoting
     for f in files:
         if f == "Cargo.lock" or f.startswith(RELAY_ONLY) or ("/" not in f and f.endswith(ROOT_DOCS)):
             continue
