@@ -43,7 +43,9 @@ jobs:
       - id: app
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-        run: echo "app=$(python3 .github/scripts/app-changed.py "$BASE" "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
+        run: |
+          app=$(python3 .github/scripts/app-changed.py "$BASE" "$GITHUB_SHA") || app=true # a broken script builds
+          echo "app=${app:-true}" >> "$GITHUB_OUTPUT"
 
   android:
     needs: changes

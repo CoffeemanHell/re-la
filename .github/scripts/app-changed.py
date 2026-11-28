@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Prints "true" when the app (desktop or Android) has to be built for the change from BASE to HEAD (both git revs,
 arguments), "false" when only the relay changed. Cargo.lock counts only where it changes a package other than
-re-with itself: a relay-only dependency leaves the app's build as it was. Anything it cannot tell says "true"."""
+re-with itself and what only re-with pulls in: a relay-only dependency leaves the app's build as it was. Anything it
+cannot tell says "true"."""
 import subprocess
 import sys
 import tomllib
 
 RELAY_ONLY = ("relay/", "docs/", ".github/workflows/relay.yml", ".github/workflows/security.yml")
+ROOT_DOCS = (".md", ".txt", "LICENSE")  # a file at the root ending so is prose, not a build input
 
 
 def git(*a):
@@ -14,15 +16,34 @@ def git(*a):
 
 
 def packages(rev):
-    lock = tomllib.loads(git("show", f"{rev}:Cargo.lock"))
-    return {(p["name"], p["version"], p.get("source")): sorted(p.get("dependencies", []))
-            for p in lock["package"] if p["name"] != "re-with"}
+    """The lock's packages the app builds: from the workspace crates other than re-with, through their dependencies."""
+    pkgs = tomllib.loads(git("show", f"{rev}:Cargo.lock"))["package"]
+    by_name = {}
+    for p in pkgs:
+        by_name.setdefault(p["name"], []).append(p)
+
+    def find(dep):  # "name", "name version" or "name version (source)"
+        name, *rest = dep.split(" ")
+        return [p for p in by_name.get(name, []) if not rest or p["version"] == rest[0]]
+
+    todo = [p for p in pkgs if "source" not in p and p["name"] != "re-with"]
+    seen = {}
+    while todo:
+        p = todo.pop()
+        key = (p["name"], p["version"], p.get("source"))
+        if p["name"] == "re-with":  # rela-core's tests run it; relay.yml runs those tests for relay changes
+            continue
+        if key not in seen:
+            seen[key] = sorted(p.get("dependencies", []))
+            todo.extend(q for d in p.get("dependencies", []) for q in find(d))
+    return seen
 
 
 def app_changed(base, head):
-    files = [f for f in git("diff", "--name-only", base, head).splitlines() if f]
+    # no renames: a file moved out of the app counts as gone from it
+    files = [f for f in git("diff", "--no-renames", "--name-only", base, head).splitlines() if f]
     for f in files:
-        if f == "Cargo.lock" or f.startswith(RELAY_ONLY):
+        if f == "Cargo.lock" or f.startswith(RELAY_ONLY) or ("/" not in f and f.endswith(ROOT_DOCS)):
             continue
         if f == "Cargo.toml" or f.startswith(("crates/", "android/", ".github/")) or "/" not in f:
             return True

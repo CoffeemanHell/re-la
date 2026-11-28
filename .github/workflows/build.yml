@@ -40,7 +40,8 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           if [[ $EVENT == pull_request || ($EVENT == push && $GITHUB_REF == refs/heads/main) ]]; then
-            echo "app=$(python3 .github/scripts/app-changed.py "$BASE" "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
+            app=$(python3 .github/scripts/app-changed.py "$BASE" "$GITHUB_SHA") || app=true # a broken script builds
+            echo "app=${app:-true}" >> "$GITHUB_OUTPUT"
           else
             echo "app=true" >> "$GITHUB_OUTPUT" # a tag, a manual run: always
           fi

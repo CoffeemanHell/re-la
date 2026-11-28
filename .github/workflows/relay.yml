@@ -34,6 +34,8 @@ jobs:
         run: cargo clippy -p re-with -p rela-proto --all-targets --locked -- -D warnings
       - name: Test
         run: cargo test -p re-with -p rela-proto --locked
+      - name: The app's sync against this relay # build.yml skips the app when only the relay changed
+        run: cargo test -p rela-core --test sync_relay --locked
 
   aarch64: # the server is ARM64 (Debian 13); cross-built on x86, which every plan has
     needs: relay # only a binary that passed clippy and the tests

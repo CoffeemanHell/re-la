@@ -133,7 +133,10 @@ async fn pass(
     while let Some(r) = runs.next().await {
         if let Err(s) = r {
             ctx.stopping.store(true, std::sync::atomic::Ordering::Relaxed);
-            stop.get_or_insert(s);
+            // Navidrome gone wins over downloads off: that pass is not done and must be tried again
+            if !matches!(stop, Some(Stop::Unreachable(_))) {
+                stop = Some(s);
+            }
         }
     }
     drop(runs);

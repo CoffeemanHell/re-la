@@ -56,7 +56,11 @@ fn hex(b: &[u8]) -> String {
 fn idle(status: &Path) -> bool {
     match crate::status::read(status).ok().and_then(|v| v["sync"]["groups"].as_u64()) {
         Some(g) => g == 0,
-        None => !Command::new("systemctl").args(["is-active", "--quiet", "re-with"]).status().is_ok_and(|s| s.success()),
+        // only systemd's own word that it is down; systemctl failing to answer is no such word
+        None => Command::new("systemctl")
+            .args(["is-active", "re-with"])
+            .output()
+            .is_ok_and(|o| matches!(String::from_utf8_lossy(&o.stdout).trim(), "inactive" | "failed")),
     }
 }
 
@@ -149,6 +153,10 @@ fn update(status: &Path, force: bool) -> Result<String, String> {
     let lock = std::fs::File::create(exe.with_file_name(".re-with.update.lock")).map_err(|e| format!("lock: {e}"))?;
     if lock.try_lock().is_err() {
         return Ok("another update is running".into());
+    }
+    // another run may have installed something newer since this one started
+    if let Some(installed) = version_of(&exe).filter(|v| !newer(&version, v)) {
+        return Ok(format!("up to date ({installed} installed)"));
     }
     let (new, prev) = (exe.with_file_name(".re-with.new"), exe.with_file_name("re-with.prev"));
     std::fs::write(&new, &bin).map_err(|e| format!("{}: {e}", new.display()))?;
