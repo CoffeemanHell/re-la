@@ -12,13 +12,24 @@ fn waveforms() -> Result<WaveformConfig, String> {
     let password = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
     let password = password.trim_end_matches(['\r', '\n']).to_string();
     let ffmpeg = var("FFMPEG").unwrap_or_else(|_| "ffmpeg".into());
-    Ok(WaveformConfig { dir, account: Account { user, password }, ffmpeg, poll: Duration::from_secs(60) })
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let workers = var("ANALYZE_WORKERS").ok().and_then(|w| w.parse().ok()).filter(|w| *w > 0).unwrap_or(cores);
+    Ok(WaveformConfig { dir, account: Account { user, password }, ffmpeg, poll: Duration::from_secs(60), workers })
 }
 
 fn main() -> std::process::ExitCode {
-    if std::env::args().nth(1).as_deref() == Some("status") {
-        let path = std::env::var_os("STATUS_SOCKET").unwrap_or_else(|| "/run/re-with/status.sock".into());
-        return re_with::status::client(std::path::Path::new(&path));
+    let status_path = || std::path::PathBuf::from(std::env::var_os("STATUS_SOCKET").unwrap_or_else(|| "/run/re-with/status.sock".into()));
+    match std::env::args().nth(1).as_deref() {
+        Some("status") => return re_with::status::client(&status_path()),
+        Some("--version") => {
+            println!("{}", re_with::VERSION);
+            return std::process::ExitCode::SUCCESS;
+        }
+        Some("update") => {
+            let force = std::env::args().any(|a| a == "--force");
+            return re_with::update::run(&status_path(), force);
+        }
+        _ => {}
     }
     serve();
     std::process::ExitCode::SUCCESS

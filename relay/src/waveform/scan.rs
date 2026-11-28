@@ -1,9 +1,10 @@
 //! Follows Navidrome's library scans: after each one (and at start) every song without a current waveform or sound
-//! is made, one song at a time (downloaded once for both); songs gone from the library lose theirs.
+//! is made, `workers` songs at a time (each downloaded once for both); songs gone from the library lose theirs.
 use super::navidrome::{Account, Fetch, Navidrome};
 use super::sound::Sound;
 use super::{Store, decode, safe_id};
-use crate::status::{Phase, Progress};
+use crate::status::{Phase, Progress, Working};
+use futures_util::StreamExt;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -19,6 +20,9 @@ pub struct WaveformConfig {
     pub ffmpeg: String,
     /// How often Navidrome's scan status is asked.
     pub poll: Duration,
+    /// Songs worked on at once: as many as there are cores makes a pass as fast as the machine allows; ffmpeg runs
+    /// at the lowest priority, so Navidrome's own work goes first.
+    pub workers: usize,
 }
 
 /// Opens the folder and starts the scanner; the store is shared with the endpoint, `progress` with
@@ -31,7 +35,7 @@ pub fn start(
 ) -> std::io::Result<Arc<Mutex<Store>>> {
     let store = Arc::new(Mutex::new(Store::open(cfg.dir)?));
     let nd = Navidrome::new(http, navidrome, cfg.account);
-    let (s, ffmpeg, poll) = (store.clone(), cfg.ffmpeg, cfg.poll);
+    let (s, ffmpeg, poll, workers) = (store.clone(), cfg.ffmpeg, cfg.poll, cfg.workers);
     progress.lock().unwrap().phase = Phase::Waiting;
     tokio::spawn(async move {
         let mut seen: Option<Option<String>> = None; // lastScan of the last whole pass; None: none yet
@@ -54,7 +58,7 @@ pub fn start(
             }
             if let Some((false, last)) = status
                 && seen.as_ref() != Some(&last)
-                && pass(&nd, &s, &ffmpeg, &last, &progress).await
+                && pass(&nd, &s, &ffmpeg, workers, &last, &progress).await
             {
                 seen = Some(last);
                 rest = progress.lock().unwrap().phase;
@@ -67,7 +71,14 @@ pub fn start(
 
 /// One pass over the library after the scan that ended at `last`. false: not done (no list, a scan started
 /// meanwhile, Navidrome went away), try again at the next poll.
-async fn pass(nd: &Navidrome, store: &Mutex<Store>, ffmpeg: &str, last: &Option<String>, progress: &Mutex<Progress>) -> bool {
+async fn pass(
+    nd: &Navidrome,
+    store: &Mutex<Store>,
+    ffmpeg: &str,
+    workers: usize,
+    last: &Option<String>,
+    progress: &Mutex<Progress>,
+) -> bool {
     let set = |phase| progress.lock().unwrap().phase = phase;
     {
         // a new pass: the last one's numbers and errors would read as this one's
@@ -113,24 +124,92 @@ async fn pass(nd: &Navidrome, store: &Mutex<Store>, ffmpeg: &str, last: &Option<
         (p.need_wave, p.need_sound) = needs;
         p.pass_start = Some(std::time::Instant::now());
     }
-    let step = |s: &'static str| progress.lock().unwrap().step = Some(s);
-    let failed = |e: String| {
-        let mut p = progress.lock().unwrap();
+    let work = store.lock().unwrap().work_dir();
+    let ctx = Ctx { nd, store, ffmpeg, progress, work: &work, stopping: Default::default() };
+    // `workers` songs at once (each its own ffmpeg, niced). The first one that finds Navidrome gone stops the pass:
+    // no new song starts, the ones under way finish.
+    let mut runs = futures_util::stream::iter(todo).map(|song| ctx.one(song)).buffer_unordered(workers.max(1));
+    let mut stop = None;
+    while let Some(r) = runs.next().await {
+        if let Err(s) = r {
+            ctx.stopping.store(true, std::sync::atomic::Ordering::Relaxed);
+            // Navidrome gone wins over downloads off: that pass is not done and must be tried again
+            if !matches!(stop, Some(Stop::Unreachable(_))) {
+                stop = Some(s);
+            }
+        }
+    }
+    drop(runs);
+    let mut p = progress.lock().unwrap();
+    p.working.clear();
+    match stop {
+        Some(Stop::Unreachable(e)) => {
+            eprintln!("waveforms: Navidrome unreachable ({e}); the pass goes on at the next poll");
+            p.phase = Phase::Unreachable;
+            false // not done: the songs left wait for Navidrome, not for its next scan
+        }
+        Some(Stop::Disabled) => {
+            eprintln!("waveforms: Navidrome has downloads disabled (EnableDownloads); nothing can be made");
+            p.phase = Phase::DownloadsOff;
+            true // tried; the next scan tries again
+        }
+        None => {
+            p.phase = Phase::Current;
+            true
+        }
+    }
+}
+
+/// Why a pass stops before its end.
+enum Stop {
+    Unreachable(String),
+    Disabled,
+}
+
+struct Ctx<'a> {
+    nd: &'a Navidrome,
+    store: &'a Mutex<Store>,
+    ffmpeg: &'a str,
+    progress: &'a Mutex<Progress>,
+    work: &'a std::path::Path,
+    stopping: std::sync::atomic::AtomicBool,
+}
+
+impl Ctx<'_> {
+    fn step(&self, id: &str, step: &'static str) {
+        if let Some(w) = self.progress.lock().unwrap().working.iter_mut().find(|w| w.id == id) {
+            w.step = step;
+        }
+    }
+
+    fn failed(&self, e: String) {
+        let mut p = self.progress.lock().unwrap();
         p.failed += 1;
         p.last_error = Some(e);
-    };
-    let work = store.lock().unwrap().work_dir();
-    for song in todo {
-        progress.lock().unwrap().current = Some((song.title.clone(), std::time::Instant::now()));
-        step("download");
-        let file = work.join(&song.id);
+    }
+
+    /// One song: downloaded once, then its sound and its waveform, each only if missing.
+    async fn one(&self, song: super::navidrome::Song) -> Result<(), Stop> {
+        if self.stopping.load(std::sync::atomic::Ordering::Relaxed) {
+            return Ok(()); // the pass is over: left for the next one
+        }
+        let (store, ffmpeg) = (self.store, self.ffmpeg);
+        let w = Working { id: song.id.clone(), title: song.title.clone(), step: "download", started: std::time::Instant::now() };
+        self.progress.lock().unwrap().working.push(w);
+        let r = self.make(&song, store, ffmpeg).await;
+        self.progress.lock().unwrap().working.retain(|w| w.id != song.id);
+        r
+    }
+
+    async fn make(&self, song: &super::navidrome::Song, store: &Mutex<Store>, ffmpeg: &str) -> Result<(), Stop> {
+        let file = self.work.join(&song.id);
         let (need_wave, need_sound) = {
             let st = store.lock().unwrap();
             (st.key(&song.id) != Some(&song.key), !st.sound_current(&song.id, &song.key))
         };
-        let fetched = nd.download(&song.id, &file).await;
+        let fetched = self.nd.download(&song.id, &file).await;
         if fetched.is_ok() && need_sound {
-            step("sound");
+            self.step(&song.id, "sound");
             // its own result: a song whose sound can't be worked out still gets its waveform, and the other way round
             let made = match decode::sound(ffmpeg, &file, DECODE_LIMIT).await {
                 // nothing to hear (silence, a few seconds): kept as such, not tried again every pass
@@ -139,7 +218,7 @@ async fn pass(nd: &Navidrome, store: &Mutex<Store>, ffmpeg: &str, last: &Option<
             };
             if let Err(e) = made.and_then(|s| store.lock().unwrap().save_sound(&song.id, &song.key, &s).map_err(|e| e.to_string())) {
                 eprintln!("sound {}: {e}", song.id);
-                let mut p = progress.lock().unwrap();
+                let mut p = self.progress.lock().unwrap();
                 p.sound_failed += 1;
                 p.last_error = Some(format!("{} (ses): {e}", song.title));
             }
@@ -147,40 +226,32 @@ async fn pass(nd: &Navidrome, store: &Mutex<Store>, ffmpeg: &str, last: &Option<
         let made = match fetched {
             Ok(()) if !need_wave => {
                 let _ = std::fs::remove_file(&file);
-                progress.lock().unwrap().done += 1;
-                continue;
+                self.progress.lock().unwrap().done += 1;
+                return Ok(());
             }
             Ok(()) => {
-                step("waveform");
+                self.step(&song.id, "waveform");
                 decode::levels(ffmpeg, &file, DECODE_LIMIT).await
             }
             Err(Fetch::Unreachable(e)) => {
                 let _ = std::fs::remove_file(&file);
-                eprintln!("waveforms: Navidrome unreachable ({e}); the pass goes on at the next poll");
-                let mut p = progress.lock().unwrap();
-                (p.phase, p.current, p.step) = (Phase::Unreachable, None, None);
-                return false; // not done: the songs left wait for Navidrome, not for its next scan
+                return Err(Stop::Unreachable(e));
             }
             Err(Fetch::Disabled) => {
                 let _ = std::fs::remove_file(&file);
-                eprintln!("waveforms: Navidrome has downloads disabled (EnableDownloads); nothing can be made");
-                let mut p = progress.lock().unwrap();
-                (p.phase, p.current, p.step) = (Phase::DownloadsOff, None, None);
-                return true; // tried; the next scan tries again
+                return Err(Stop::Disabled);
             }
             Err(e) => Err(e.to_string()),
         };
         let _ = std::fs::remove_file(&file);
         let saved = made.and_then(|l| store.lock().unwrap().save(&song.id, &song.key, &l).map_err(|e| e.to_string()));
         match saved {
-            Ok(()) => progress.lock().unwrap().done += 1,
+            Ok(()) => self.progress.lock().unwrap().done += 1,
             Err(e) => {
                 eprintln!("waveform {}: {e}", song.id);
-                failed(format!("{}: {e}", song.title));
+                self.failed(format!("{}: {e}", song.title));
             }
         }
+        Ok(())
     }
-    let mut p = progress.lock().unwrap();
-    (p.phase, p.current, p.step) = (Phase::Current, None, None);
-    true
 }

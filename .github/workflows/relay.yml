@@ -1,5 +1,7 @@
-# Lints and tests the sync relay when it changes, then builds the server binary (linux aarch64) as an artifact:
-# Actions → the run → Artifacts → re-with-aarch64. Install it as in relay/README.md.
+# Lints and tests the sync relay when it changes, then builds the server binary (linux aarch64). Its version is
+# <major.minor of relay/Cargo.toml>.<this workflow's run number>, so every build counts up. On main it is published as a
+# GitHub release `re-with-v<version>` (binary + sha256), which the server's re-with-update timer installs; other
+# branches only get the artifact (Actions → the run → Artifacts → re-with-aarch64).
 name: relay
 
 on:
@@ -32,10 +34,14 @@ jobs:
         run: cargo clippy -p re-with -p rela-proto --all-targets --locked -- -D warnings
       - name: Test
         run: cargo test -p re-with -p rela-proto --locked
+      - name: The app's sync against this relay # build.yml skips the app when only the relay changed
+        run: cargo test -p rela-core --test sync_relay --locked
 
   aarch64: # the server is ARM64 (Debian 13); cross-built on x86, which every plan has
     needs: relay # only a binary that passed clippy and the tests
     if: github.event_name != 'pull_request'
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     runs-on: ubuntu-24.04 # pinned: glibc 2.39 runs on the server's 2.41; a newer runner could link a newer glibc
     env:
       CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
@@ -52,9 +58,37 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: aarch64
+      - name: Version
+        id: version
+        run: |
+          base=$(sed -n 's/^version = "\([0-9]*\.[0-9]*\)\..*"/\1/p' relay/Cargo.toml | head -1)
+          echo "version=$base.$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
       - name: Build
+        env:
+          RE_WITH_VERSION: ${{ steps.version.outputs.version }}
         run: cargo build -p re-with --release --locked --target aarch64-unknown-linux-gnu
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: re-with-aarch64
           path: target/aarch64-unknown-linux-gnu/release/re-with
+
+  release: # main only: what the server's re-with-update timer installs
+    needs: aarch64
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the release and its tag
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: re-with-aarch64
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.aarch64.outputs.version }}
+        run: |
+          mv re-with re-with-aarch64
+          sha256sum re-with-aarch64 > re-with-aarch64.sha256
+          # never "latest": that stays the app's release
+          gh release create "re-with-v$V" re-with-aarch64 re-with-aarch64.sha256 --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "re-with $V" --notes "Server build of $GITHUB_SHA." --latest=false

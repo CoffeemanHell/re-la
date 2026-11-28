@@ -176,7 +176,7 @@ fn account() -> Account {
 async fn run(name: &str, lib: Shared) -> (PathBuf, Arc<Mutex<Store>>) {
     let base = navidrome(lib).await;
     let dir = temp(name).join("waveforms");
-    let cfg = WaveformConfig { dir: dir.clone(), account: account(), ffmpeg: "ffmpeg".into(), poll: Duration::from_millis(100) };
+    let cfg = WaveformConfig { dir: dir.clone(), account: account(), ffmpeg: "ffmpeg".into(), poll: Duration::from_millis(100), workers: 3 }; // several at once, as on a server
     let store = start(cfg, reqwest::Client::new(), base, Default::default()).unwrap();
     (dir, store)
 }
@@ -344,7 +344,7 @@ async fn pages_through_the_library() {
 async fn relay(name: &str, lib: Shared) -> (String, PathBuf) {
     let base = navidrome(lib).await;
     let dir = temp(name).join("waveforms");
-    let waveforms = WaveformConfig { dir: dir.clone(), account: account(), ffmpeg: "ffmpeg".into(), poll: Duration::from_millis(100) };
+    let waveforms = WaveformConfig { dir: dir.clone(), account: account(), ffmpeg: "ffmpeg".into(), poll: Duration::from_millis(100), workers: 1 };
     (serve(app(Config { navidrome: base, waveforms: Some(waveforms), status_socket: None })).await, dir)
 }
 
@@ -392,7 +392,7 @@ async fn endpoint_status_codes() {
 #[tokio::test]
 async fn endpoint_without_navidrome_is_503() {
     let dir = temp("down").join("waveforms");
-    let waveforms = WaveformConfig { dir, account: account(), ffmpeg: "ffmpeg".into(), poll: Duration::from_secs(60) };
+    let waveforms = WaveformConfig { dir, account: account(), ffmpeg: "ffmpeg".into(), poll: Duration::from_secs(60), workers: 1 };
     let base = serve(app(Config { navidrome: "http://127.0.0.1:1".into(), waveforms: Some(waveforms), status_socket: None })).await;
     assert_eq!(fetch(&format!("{base}/waveform/a"), true, true).await.status(), 503);
     assert_eq!(fetch(&format!("{base}/transcodings"), true, true).await.status(), 503);
@@ -457,7 +457,7 @@ async fn status_socket_shows_the_pass() {
     let root = temp("status");
     let (dir, sock) = (root.join("waveforms"), root.join("status.sock"));
     std::fs::write(&sock, b"stale").unwrap(); // left by a crash: must not stop the start
-    let waveforms = WaveformConfig { dir, account: account(), ffmpeg: "ffmpeg".into(), poll: Duration::from_millis(100) };
+    let waveforms = WaveformConfig { dir, account: account(), ffmpeg: "ffmpeg".into(), poll: Duration::from_millis(100), workers: 1 };
     serve(app(Config { navidrome: base, waveforms: Some(waveforms), status_socket: Some(sock.clone()) })).await;
     let mut last = None;
     for _ in 0..200 {
@@ -506,7 +506,7 @@ async fn a_pass_cut_by_navidrome_is_not_shown_as_up_to_date() {
     let base = navidrome(lib.clone()).await;
     let root = temp("status-cut");
     let sock = root.join("status.sock");
-    let waveforms = WaveformConfig { dir: root.join("waveforms"), account: account(), ffmpeg: "ffmpeg".into(), poll: Duration::from_millis(100) };
+    let waveforms = WaveformConfig { dir: root.join("waveforms"), account: account(), ffmpeg: "ffmpeg".into(), poll: Duration::from_millis(100), workers: 1 };
     serve(app(Config { navidrome: base, waveforms: Some(waveforms), status_socket: Some(sock.clone()) })).await;
     until_phase(&sock, "current").await;
     {
@@ -533,7 +533,7 @@ async fn a_new_pass_does_not_show_the_last_ones_numbers() {
     let base = navidrome(lib.clone()).await;
     let root = temp("status-fresh");
     let sock = root.join("status.sock");
-    let waveforms = WaveformConfig { dir: root.join("waveforms"), account: account(), ffmpeg: "ffmpeg".into(), poll: Duration::from_millis(100) };
+    let waveforms = WaveformConfig { dir: root.join("waveforms"), account: account(), ffmpeg: "ffmpeg".into(), poll: Duration::from_millis(100), workers: 1 };
     serve(app(Config { navidrome: base, waveforms: Some(waveforms), status_socket: Some(sock.clone()) })).await;
     let v = until_phase(&sock, "current").await;
     assert_eq!((v["waveforms"]["total"].as_u64(), v["waveforms"]["failed"].as_u64()), (Some(2), Some(1)));

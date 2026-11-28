@@ -12,7 +12,7 @@ and the DJ can keep the flow from one song to the next.
 ## Waveforms
 
 re-with follows Navidrome's library scans: after each scan (and at start) it downloads every song without a current
-waveform from Navidrome, decodes it with ffmpeg at its own sample rate (one song at a time, `nice 19`) and keeps 4096
+waveform from Navidrome, decodes it with ffmpeg at its own sample rate (as many songs at once as there are cores, `nice 19`) and keeps 4096
 peaks and RMS values (about 8 KB per song: 50,000 songs take about 400 MB). Songs gone from the library lose theirs.
 Apps fetch them from `<navidrome-url>/re-with/waveform/<song id>` with their Subsonic login in headers; each request
 asks Navidrome whether that user can see the song.
@@ -49,7 +49,7 @@ them, so re-with signs in there with its own user and password, at `NAVIDROME_UR
 
 ## Build
 
-Requires Rust 1.88+ and a C compiler; the tests need ffmpeg. The relay is part of the Cargo workspace at the repo root, so build it from
+Requires Rust 1.89+ and a C compiler; the tests need ffmpeg. The relay is part of the Cargo workspace at the repo root, so build it from
 there (it shares its message types with the app through `crates/proto`):
 
 ```bash
@@ -57,7 +57,28 @@ cargo build -p re-with --release
 sudo install -m 755 target/release/re-with /usr/local/bin/
 ```
 
-For an ARM64 server (Debian 13 or any glibc 2.39+), CI builds it: on GitHub, Actions → the latest `relay` run on `main` → Artifacts → `re-with-aarch64`.
+For an ARM64 server (Debian 13 or any glibc 2.39+), CI builds it: every `relay` run on `main` publishes a GitHub
+release `re-with-v<version>` with `re-with-aarch64` and its `.sha256` (not marked latest: that is the app's).
+
+## Versions and updates
+
+`re-with --version` prints the version: `0.2.57` is `relay/Cargo.toml`'s major.minor and the CI run that built it, so
+newer builds always count up (a local build says `0.2.0-dev`). `re-with status` shows it in its first line.
+
+`re-with update` (as root) installs the newest release if it is newer than the running one: it checks the sha256,
+that the new binary runs and names the expected version, keeps the old one as `/usr/local/bin/re-with.prev`, restarts
+`re-with` and waits for it to answer with the new version; otherwise it puts the old one back and restarts again.
+While a listen-together session is on, or re-with runs but does not answer, it waits for the next run (`--force` does not; a restart drops every session,
+apps reconnect in seconds). The timer runs it every hour:
+
+```bash
+sudo cp deploy/re-with-update.service deploy/re-with-update.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now re-with-update.timer
+journalctl -u re-with-update   # what each run did
+```
+
+It trusts GitHub over HTTPS and the release's own sha256 (which catches a broken download, not a forged release).
 
 ## Install (systemd + Caddy)
 
@@ -86,6 +107,7 @@ a TCP port, so nothing of it reaches the internet. Piped, it prints once. `STATU
 | `WAVEFORM_DIR` | (none) | Waveform folder; unset: no waveforms |
 | `NAVIDROME_USER` | (none) | re-with's own Navidrome user, for waveforms |
 | `FFMPEG` | `ffmpeg` | ffmpeg to decode with |
+| `ANALYZE_WORKERS` | cores | Songs analysed at once; fewer leaves more CPU free while a first pass runs |
 | `RUNTIME_DIRECTORY` | (set by systemd) | The status socket goes here; unset: no status |
 
 The password of `NAVIDROME_USER` is the systemd credential `navidrome-password` (`$CREDENTIALS_DIRECTORY`), never a
