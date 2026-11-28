@@ -659,7 +659,7 @@ fn server_library() {
     };
     let known = |s: &Sound| s.bpm > 0.0 && s.energy >= 0.0;
     for (name, k) in [("default", Knobs::default()), ("smooth 100", Knobs { smooth: 100, ..Knobs::default() })] {
-        let (mut steps, mut up, mut down, mut whole, mut fast, mut far) = (0, 0, 0, 0, 0, 0);
+        let (mut steps, mut up, mut down, mut whole, mut fast, mut far, mut genre_steps) = (0, 0, 0, 0, 0, 0, 0);
         let mut worst: Vec<(f32, usize, usize, String)> = vec![];
         let mut worst_genre: Vec<(f32, usize, usize, String)> = vec![];
         for &s in &seeds {
@@ -668,6 +668,7 @@ fn server_library() {
                 let ((a, _), (b, why)) = (&w[0], &w[1]);
                 let (sa, sb) = (&songs[*a].1, &songs[*b].1);
                 if let Some(g) = near(*a, *b) {
+                    genre_steps += 1;
                     far += usize::from(g < 0.3);
                     worst_genre.push((g, *a, *b, why.clone()));
                 }
@@ -684,7 +685,8 @@ fn server_library() {
             }
         }
         let p = |n: usize| 100.0 * n as f64 / steps.max(1) as f64;
-        println!("\n{name}: {steps} steps; edge rises >0.3 {:.1} %, falls {:.1} %, whole jumps {:.1} %, tempo >15 % {:.1} %, far genre {:.1} %", p(up), p(down), p(whole), p(fast), p(far));
+        let far_share = 100.0 * far as f64 / genre_steps.max(1) as f64;
+        println!("\n{name}: {steps} steps; edge rises >0.3 {:.1} %, falls {:.1} %, whole jumps {:.1} %, tempo >15 % {:.1} %, far genre {far_share:.1} % (of {genre_steps})", p(up), p(down), p(whole), p(fast));
         worst.sort_by(|a, b| b.0.total_cmp(&a.0));
         worst_genre.sort_by(|a, b| a.0.total_cmp(&b.0));
         for (title, list) in [("energy rises", &worst), ("genre turns", &worst_genre)] {
@@ -694,7 +696,7 @@ fn server_library() {
             }
         }
     }
-    for &s in &seeds[..4] {
+    for &s in seeds.iter().take(4) {
         println!();
         for (i, _) in run(s, &Knobs::default(), 20, 1) {
             println!("{}", line(i));

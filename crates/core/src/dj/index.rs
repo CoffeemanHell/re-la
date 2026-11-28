@@ -27,6 +27,8 @@ pub fn guess_language(song: &Value) -> (String, bool) {
     if all.contains(['ğ', 'Ğ', 'ş', 'Ş', 'ı', 'İ']) {
         return ("tr".into(), true);
     }
+    // a script is strong wherever it is; the first accent only if none comes
+    let mut accent = None;
     for c in all.chars() {
         let lang = match c {
             'ä' | 'Ä' | 'ß' => "de",
@@ -41,6 +43,9 @@ pub fn guess_language(song: &Value) -> (String, bool) {
                 continue;
             }
         };
+        accent = accent.or(Some(lang));
+    }
+    if let Some(lang) = accent {
         return (lang.into(), false);
     }
     // the artist's name says nothing about the words: only the title and album
@@ -350,6 +355,7 @@ mod tests {
         assert_eq!(g("Gel Bu Gece", "X", "Pop"), ("tr".into(), false));
         assert_eq!(g("Mädchen", "X", "Pop"), ("de".into(), false));
         assert_eq!(g("Café", "Şebnem", "Pop"), ("tr".into(), true), "Turkish letters before a shared accent");
+        assert!(g("Café", "Цой", "Pop").1, "a script after an accent still counts");
         assert_eq!(g("Song", "The Who", "Rock"), (String::new(), false), "the artist's name is not a clue");
     }
 
