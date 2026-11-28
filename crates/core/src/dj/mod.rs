@@ -239,6 +239,18 @@ fn genre_near(ix: &Index, genres: &Genres, s: &Song, context: &[u32]) -> Option<
     Some(best)
 }
 
+/// The genre part: near where the music is now and near the song it follows, each half; a song close to what played
+/// three songs ago but far from the one just before is a sharp turn. −0.4..0.8, 0 when no genre is known.
+fn genre_part(ix: &Index, genres: &Genres, near_context: Option<f32>, prev: Option<&Song>, s: &Song) -> f64 {
+    let near_prev = prev.and_then(|p| genre_near(ix, genres, s, &p.genres));
+    let g = match (near_context, near_prev) {
+        (Some(c), Some(p)) => 0.5 * (c + p),
+        (Some(g), None) | (None, Some(g)) => g,
+        (None, None) => return 0.0,
+    };
+    1.2 * f64::from(g) - 0.4
+}
+
 /// The sitting's taste, or one made from the last songs when nothing was heard yet.
 fn taste_now<'a>(brain: &'a Brain, tail: &[&Song], tmp: &'a mut Session, k: &Knobs) -> &'a Session {
     if !brain.session.is_empty() {
@@ -317,8 +329,10 @@ fn weigh(
         song: &'a Value,
         s: &'a Song,
         artists: Vec<u32>,
-        /// every part but flow, which depends on the song before
+        /// every part but flow and genre, which depend on the song before
         fixed: Parts,
+        /// closest genre to where the music is now (see `context`)
+        near_context: Option<f32>,
         fit_tag: Option<session::Tag>,
     }
     let mut seen = HashSet::new();
@@ -333,13 +347,14 @@ fn weigh(
         let parts = Parts {
             similar: rank.get(id).map_or(0.0, |&r| similar_w * (1.0 - 0.6 * r as f64 / similar.len().max(1) as f64)),
             fit: 0.7 * f64::from(fit),
-            genre: genre_near(ix, &brain.genres, s, &context).map_or(0.0, |g| 1.2 * f64::from(g) - 0.4),
+            genre: 0.0,
             lang: lang_part(ix, s, lang, k),
             flow: 0.0,
             taste: if s.starred { 0.3 } else { 0.0 } + if s.rating > 0 { 0.15 * (f64::from(s.rating) - 3.0) } else { 0.0 },
             recent: repeat_penalty(days_ago(s, day), k),
         };
-        cands.push(C { song: m, s, artists: performers(ix, s), fixed: parts, fit_tag });
+        let near_context = genre_near(ix, &brain.genres, s, &context);
+        cands.push(C { song: m, s, artists: performers(ix, s), fixed: parts, near_context, fit_tag });
     }
 
     let mut per_artist: HashMap<u32, i32> = HashMap::new();
@@ -357,6 +372,7 @@ fn weigh(
     while chosen.len() < k.batch.max(0) as usize {
         for (i, c) in cands.iter().enumerate() {
             parts[i].flow = prev.map_or(0.0, |p| smooth * flow(p, c.s));
+            parts[i].genre = genre_part(ix, &brain.genres, c.near_context, prev, c.s);
         }
         let ok = |i: usize| !used[i] && cands[i].artists.iter().all(|a| *per_artist.get(a).unwrap_or(&0) < k.artist_max);
         let idx: Vec<usize> = (0..cands.len()).filter(|&i| ok(i)).collect();
@@ -386,10 +402,12 @@ fn weigh(
     let mut final_parts: Vec<Parts> = cands.iter().map(|c| c.fixed).collect();
     for (i, c) in cands.iter().enumerate() {
         final_parts[i].flow = tail.last().map_or(0.0, |p| smooth * flow(p, c.s));
+        final_parts[i].genre = genre_part(ix, &brain.genres, c.near_context, tail.last().copied(), c.s);
     }
     let mut before = tail.last().copied();
     for &i in &chosen {
         final_parts[i].flow = before.map_or(0.0, |p| smooth * flow(p, cands[i].s));
+        final_parts[i].genre = genre_part(ix, &brain.genres, cands[i].near_context, before, cands[i].s);
         before = Some(cands[i].s);
     }
 
@@ -519,6 +537,23 @@ mod tests {
 
     fn ids(v: &[Value]) -> Vec<String> {
         v.iter().map(|m| m["id"].as_str().unwrap().to_string()).collect()
+    }
+
+    // Close to what played a few songs ago is not enough: far from the song just before, the genre part drops.
+    #[test]
+    fn genre_follows_the_song_before() {
+        let mut b = brain();
+        b.genres = b.genres_later()();
+        for (id, g) in [("metal", "Heavy Metal"), ("game", "Video Game Music"), ("thrash", "Heavy Metal")] {
+            b.index.upsert(&song(id, id, id, g), DAY);
+        }
+        let (ix, gs) = (&b.index, &b.genres);
+        let s = |id: &str| ix.get(id).unwrap();
+        let context = genre_near(ix, gs, s("thrash"), &s("metal").genres);
+        let after_metal = genre_part(ix, gs, context, Some(s("metal")), s("thrash"));
+        let after_game = genre_part(ix, gs, context, Some(s("game")), s("thrash"));
+        assert!(after_game < after_metal - 0.3, "{after_game} vs {after_metal}");
+        assert_eq!(genre_part(ix, gs, None, None, s("thrash")), 0.0);
     }
 
     // 8 Turkish artists: songs without Turkish letters are recognised through the artist's other song.

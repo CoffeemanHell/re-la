@@ -523,3 +523,181 @@ fn real_library() {
         }
     }
 }
+
+/// Sittings on the server's library: JSON lines exported from Navidrome's database and re-with's store, one
+/// `{"kind":"artist","name","similar":[names]}` per artist (Last.fm's similar artists as Navidrome keeps them) and one
+/// `{"kind":"song", <Subsonic song fields>, "sound":{bpm,key,energy,intro,outro}}` per song. getSimilarSongs is
+/// played the way Navidrome answers it: songs of the artist and of its similar artists in the library.
+/// DJ_SERVER_JSONL=lib.jsonl cargo test --offline -p rela-core --release dj::scenarios::server_library -- --ignored --nocapture
+#[test]
+#[ignore]
+fn server_library() {
+    let path = std::env::var("DJ_SERVER_JSONL").expect("DJ_SERVER_JSONL");
+    let text = std::fs::read_to_string(path).unwrap();
+    let mut songs: Vec<(Value, Sound)> = vec![];
+    let mut similar_of: HashMap<String, Vec<String>> = HashMap::new();
+    for line in text.lines() {
+        let mut v: Value = serde_json::from_str(line).unwrap();
+        if v["kind"] == "artist" {
+            let names = v["similar"].as_array().unwrap().iter().map(|n| n.as_str().unwrap().to_lowercase()).collect();
+            similar_of.insert(v["name"].as_str().unwrap().to_lowercase(), names);
+            continue;
+        }
+        let s = &v["sound"];
+        let f = |k: &str| s[k].as_f64().unwrap_or(0.0) as f32;
+        let sound = Sound { bpm: f("bpm"), key: s["key"].as_u64().unwrap_or(0) as u8, energy: f("energy"), intro: f("intro"), outro: f("outro") };
+        v["playCount"] = 3.into();
+        if v["genre"] == "" {
+            v["genre"] = v["genres"][0]["name"].clone(); // Subsonic sends the first genre
+        }
+        songs.push((v, sound));
+    }
+    let id_of = |i: usize| songs[i].0["id"].as_str().unwrap().to_string();
+    let by_id: HashMap<String, usize> = (0..songs.len()).map(|i| (id_of(i), i)).collect();
+    let mut by_artist: HashMap<String, Vec<usize>> = HashMap::new();
+    let mut by_genre: HashMap<String, Vec<usize>> = HashMap::new();
+    for (i, (j, _)) in songs.iter().enumerate() {
+        by_artist.entry(j["artist"].as_str().unwrap().to_lowercase()).or_default().push(i);
+        by_genre.entry(j["genre"].as_str().unwrap_or("").to_string()).or_default().push(i);
+    }
+    let brain = || {
+        let mut b = super::tests::brain();
+        for (j, s) in &songs {
+            b.index.upsert(j, DAY);
+            if s.bpm > 0.0 {
+                b.index.set_sound(j["id"].as_str().unwrap(), *s);
+            }
+        }
+        b.genres = b.genres_later()();
+        b
+    };
+    // Navidrome: the artist and its similar artists found in the library, a few songs each, mixed
+    let navidrome_similar = |seed: usize, rng: &mut fastrand::Rng| -> Vec<Value> {
+        let a = songs[seed].0["artist"].as_str().unwrap().to_lowercase();
+        let mut artists = vec![a.clone()];
+        artists.extend(similar_of.get(&a).into_iter().flatten().filter(|n| by_artist.contains_key(*n)).take(15).cloned());
+        let each = 50usize.div_ceil(artists.len());
+        let mut out: Vec<usize> = vec![];
+        for a in &artists {
+            let mut v = by_artist[a].clone();
+            rng.shuffle(&mut v);
+            out.extend(v.into_iter().filter(|&i| i != seed).take(each));
+        }
+        rng.shuffle(&mut out);
+        out.into_iter().take(50).map(|i| songs[i].0.clone()).collect()
+    };
+    let random_genre = |seed: usize, rng: &mut fastrand::Rng| -> Vec<Value> {
+        let g = songs[seed].0["genre"].as_str().unwrap_or("");
+        if g.is_empty() {
+            return vec![];
+        }
+        let mut v = by_genre[g].clone();
+        rng.shuffle(&mut v);
+        v.into_iter().take(50).map(|i| songs[i].0.clone()).collect()
+    };
+    // a sitting the way the player queues: fewer than 2 ahead, a batch more after the last song queued
+    let run = |seed: usize, k: &Knobs, steps: usize, r: u64| -> Vec<(usize, String)> {
+        let mut b = brain();
+        let mut rng = fastrand::Rng::with_seed(r);
+        let mut queue = vec![songs[seed].0.clone()];
+        let (mut idx, mut now) = (0, 1e6);
+        while queue.len() < steps {
+            if queue.len() - idx - 1 < 2 {
+                let last = by_id[queue.last().unwrap()["id"].as_str().unwrap()];
+                let sim = navidrome_similar(last, &mut rng);
+                let ids: Vec<String> = sim.iter().map(|s| s["id"].as_str().unwrap().to_string()).collect();
+                let mut pool = sim;
+                pool.extend(random_genre(last, &mut rng));
+                pool.extend(extra_ids(&b, &queue[..=idx], &queue[idx + 1..], k, DAY, &mut rng).into_iter().map(|id| json!({ "id": id })));
+                let (h, u) = queue.split_at(idx + 1);
+                let picked = pick(&mut b, &pool, h, u, &ids, k, false, DAY, &mut rng);
+                let rows = &b.last_pick.as_ref().unwrap().rows;
+                let parts: HashMap<&str, String> = rows
+                    .iter()
+                    .map(|r| (r.id.as_str(), format!("total {:.2} = similar {:.2} fit {:.2} genre {:.2} lang {:.2} flow {:.2}", r.total, r.similar, r.fit, r.genre, r.lang, r.flow)))
+                    .collect();
+                let got: Vec<Value> = picked
+                    .into_iter()
+                    .map(|g| {
+                        let id = g["id"].as_str().unwrap();
+                        let mut s = if super::bare(&g) { songs[by_id[id]].0.clone() } else { g.clone() };
+                        s["djWhy"] = format!("{} [{}; pool {} similar {}]", g["djWhy"].as_str().unwrap_or(""), parts[id], rows.len(), ids.len()).into();
+                        s
+                    })
+                    .collect();
+                if got.is_empty() {
+                    break;
+                }
+                queue.extend(got);
+            }
+            let s = b.index.get(queue[idx]["id"].as_str().unwrap()).unwrap().clone();
+            now += 200_000.0;
+            b.session.hear(&s, Heard::Full, now, 1.0, &b.genres, &b.index, k);
+            idx += 1;
+        }
+        queue.truncate(steps);
+        queue.iter().map(|s| (by_id[s["id"].as_str().unwrap()], s["djWhy"].as_str().unwrap_or("").to_string())).collect()
+    };
+    let tempo = |a: &Sound, b: &Sound| {
+        let r = f64::from(b.bpm / a.bpm.max(1.0));
+        [r, r * 2.0, r / 2.0].into_iter().map(|x| (x - 1.0).abs()).fold(f64::MAX, f64::min) * 100.0
+    };
+    let cut = |s: &str, n: usize| s.chars().take(n).collect::<String>();
+    let line = |i: usize| {
+        let (j, s) = &songs[i];
+        format!("{:<20} {:<26} {:>4.0} bpm {:>2} e {:.2} ({:.2}>{:.2}) {}", cut(j["artist"].as_str().unwrap(), 20), cut(j["title"].as_str().unwrap(), 26), s.bpm, s.key, s.energy, s.intro, s.outro, cut(j["genre"].as_str().unwrap_or(""), 18))
+    };
+    let n_seeds: usize = std::env::var("DJ_SEEDS").ok().and_then(|s| s.parse().ok()).unwrap_or(40);
+    let mut rng = fastrand::Rng::with_seed(7);
+    let seeds: Vec<usize> = (0..n_seeds).map(|_| rng.usize(..songs.len())).collect();
+    let b0 = brain();
+    // closest genre of b to a's genres, 0..1 (1 when they share one); None when either has none
+    let near = |a: usize, b: usize| {
+        let ix = &b0.index;
+        let (sa, sb) = (ix.get(&id_of(a))?, ix.get(&id_of(b))?);
+        super::genre_near(ix, &b0.genres, sb, &sa.genres)
+    };
+    let known = |s: &Sound| s.bpm > 0.0 && s.energy >= 0.0;
+    for (name, k) in [("default", Knobs::default()), ("smooth 100", Knobs { smooth: 100, ..Knobs::default() })] {
+        let (mut steps, mut up, mut down, mut whole, mut fast, mut far) = (0, 0, 0, 0, 0, 0);
+        let mut worst: Vec<(f32, usize, usize, String)> = vec![];
+        let mut worst_genre: Vec<(f32, usize, usize, String)> = vec![];
+        for &s in &seeds {
+            let q = run(s, &k, 30, 1);
+            for w in q.windows(2) {
+                let ((a, _), (b, why)) = (&w[0], &w[1]);
+                let (sa, sb) = (&songs[*a].1, &songs[*b].1);
+                if let Some(g) = near(*a, *b) {
+                    far += usize::from(g < 0.3);
+                    worst_genre.push((g, *a, *b, why.clone()));
+                }
+                if !known(sa) || !known(sb) {
+                    continue;
+                }
+                steps += 1;
+                let e = sb.intro - sa.outro;
+                up += usize::from(e > 0.3);
+                down += usize::from(e < -0.3);
+                whole += usize::from((sb.energy - sa.energy).abs() > 0.3);
+                fast += usize::from(tempo(sa, sb) > 15.0);
+                worst.push((e.max(sb.energy - sa.energy), *a, *b, why.clone()));
+            }
+        }
+        let p = |n: usize| 100.0 * n as f64 / steps.max(1) as f64;
+        println!("\n{name}: {steps} steps; edge rises >0.3 {:.1} %, falls {:.1} %, whole jumps {:.1} %, tempo >15 % {:.1} %, far genre {:.1} %", p(up), p(down), p(whole), p(fast), p(far));
+        worst.sort_by(|a, b| b.0.total_cmp(&a.0));
+        worst_genre.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (title, list) in [("energy rises", &worst), ("genre turns", &worst_genre)] {
+            println!(" {title}:");
+            for (d, a, b, why) in list.iter().take(10) {
+                println!("  {d:.2}\n    {}\n    {}\n    why: {why}", line(*a), line(*b));
+            }
+        }
+    }
+    for &s in &seeds[..4] {
+        println!();
+        for (i, _) in run(s, &Knobs::default(), 20, 1) {
+            println!("{}", line(i));
+        }
+    }
+}
