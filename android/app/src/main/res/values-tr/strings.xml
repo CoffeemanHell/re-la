@@ -259,6 +259,7 @@
     <string name="dj_part_genre">Tür: %1$s</string>
     <string name="dj_part_lang">Dil: %1$s</string>
     <string name="dj_part_flow">Akış: %1$s</string>
+    <string name="dj_part_feel">His: %1$s</string>
     <string name="dj_bpm">%1$d BPM</string>
     <string name="dj_energy">Enerji %1$s</string>
     <plurals name="dj_played_days_ago">

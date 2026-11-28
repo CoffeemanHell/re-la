@@ -1,5 +1,6 @@
 //! What a song sounds like, for the DJ's flow from one song to the next: tempo, key, loudness and energy (over the
-//! whole song and its first and last 30 s). Worked out from the decoded audio (stereo, `RATE` Hz) as it streams in.
+//! whole song and its first and last 30 s), how steady the tempo is from one 30 s section to the next, and a sound
+//! print to tell which songs sound alike. Worked out from the decoded audio (stereo, `RATE` Hz) as it streams in.
 //!
 //! - Loudness: EBU R128 integrated loudness (K-weighting, 400 ms blocks, absolute and relative gates).
 //! - Tempo: onset strength from the spectral flux of 40 log-spaced bands, its autocorrelation over the whole song, a
@@ -7,12 +8,16 @@
 //!   search over 8 periods for a precise value.
 //! - Key: a chroma vector over the song (tuning corrected), matched against Temperley's major and minor profiles;
 //!   given as a Camelot number.
-//! - Energy: loudness, how often onsets come and how bright the sound is, 0..1.
+//! - Energy: how often onsets come, how bright and how noisy (distorted guitars, cymbals) the sound is, how little
+//!   its loudness moves, and a little of the loudness itself (mastering makes that a weak sign), 0..1.
+//! - Steady: the share of 30 s sections whose own tempo agrees with the song's (half and double time agree).
+//! - Print: the spectrum's shape in 12 bands, brightness, noisiness, onset rate, loudness range, major or minor,
+//!   pulse strength, how much the energy moves between sections, and the tempo (see `PRINT_NAMES`).
 
 /// The rate the audio is decoded at: enough for loudness (content to 11 kHz), tempo and key.
 pub const RATE: u32 = 22_050;
 /// Bumped when the analysis changes: older results are made again.
-pub const VERSION: u8 = 1;
+pub const VERSION: u8 = 2;
 /// The audio kept for tempo and key: the first 30 minutes (a long mix's later part says little more).
 const KEEP: usize = 30 * 60 * RATE as usize;
 
@@ -26,7 +31,22 @@ pub struct Sound {
     pub outro: f32,
     /// integrated loudness, LUFS
     pub lufs: f32,
+    /// the share of 30 s sections whose tempo agrees with `bpm`, 0..1 (1 for a song of one section)
+    pub steady: f32,
+    /// what it sounds like, for likeness between songs (see `PRINT_NAMES`); raw values, each on its own scale
+    pub print: [f32; PRINT],
 }
+
+/// How many numbers a sound print has.
+pub const PRINT: usize = 20;
+/// What each number of a print is: 12 bands' share of the power (log10, 30 Hz to 11 kHz), the spectral centroid
+/// (kHz), spectral flatness (0..1), onsets a second, loudness range (LU, EBU Tech 3342), major minus minor key fit,
+/// pulse strength (ln(1 + comb peak over mean)), the spread of the sections' energy, and log2 of the tempo over 100
+/// BPM.
+pub const PRINT_NAMES: [&str; PRINT] = [
+    "band0", "band1", "band2", "band3", "band4", "band5", "band6", "band7", "band8", "band9", "band10", "band11", "bright", "flat", "onsets",
+    "range", "major", "pulse", "moves", "tempo",
+];
 
 // ------------------------------------------------------------------------------------------------ FFT
 
@@ -221,19 +241,58 @@ impl Analyzer {
         }
         let lufs = gated(&self.subs)?;
         let f = Frames::of(&self.mono);
-        let (bpm, _) = tempo(&f.onset, f.fps);
-        let key = key(&self.mono);
+        let (bpm, pulse) = tempo(&f.onset, f.fps);
+        let (key, major) = key(&self.mono);
         let secs = |s: f64| (s * 10.0) as usize;
         let n = self.subs.len();
         let edge = secs(30.0).min(n);
-        let whole = energy(lufs, &f, 0..f.onset.len());
-        let part = |subs: &[f64], frames: std::ops::Range<usize>| gated(subs).map_or(0.0, |l| energy(l, &f, frames));
-        let fe = (30.0 * f.fps) as usize;
         let total = f.onset.len();
+        let whole_feel = Feel::of(&f, 0..total);
+        let whole_range = range(&self.subs);
+        let whole = energy(lufs, whole_range, &whole_feel);
+        let part = |subs: &[f64], frames: std::ops::Range<usize>| gated(subs).map_or(0.0, |l| energy(l, range(subs), &Feel::of(&f, frames)));
+        let fe = (30.0 * f.fps) as usize;
         let intro = part(&self.subs[..edge], 0..fe.min(total));
         // the last 30 s of sound (of the part kept, for the frames)
         let outro = part(&self.subs[n - edge..], total.saturating_sub(fe)..total);
-        Some(Sound { bpm: bpm as f32, key, energy: whole, intro, outro, lufs: lufs as f32 })
+        // 30 s sections (a short last one joins the one before): each one's own tempo and energy
+        let mut sections: Vec<std::ops::Range<usize>> = (0..total).step_by(fe.max(1)).map(|a| a..(a + fe).min(total)).collect();
+        if sections.len() > 1 && sections.last().is_some_and(|r| r.len() < fe / 2) {
+            let last = sections.pop().unwrap();
+            sections.last_mut().unwrap().end = last.end;
+        }
+        let sub_of = |frame: usize| ((frame as f64 / f.fps * 10.0) as usize).min(n);
+        let (mut agree, mut beats, mut energies) = (0usize, 0usize, vec![]);
+        for r in &sections {
+            let (b, _) = tempo(&f.onset[r.clone()], f.fps);
+            if b > 0.0 && bpm > 0.0 {
+                beats += 1;
+                let q = b / bpm;
+                agree += usize::from([1.0, 2.0, 0.5].iter().any(|m| (q / m - 1.0).abs() < 0.04));
+            }
+            energies.push(f64::from(part(&self.subs[sub_of(r.start)..sub_of(r.end).max(sub_of(r.start) + 1).min(n)], r.clone())));
+        }
+        let steady = if beats == 0 { 0.0 } else { agree as f32 / beats as f32 };
+        let mean = energies.iter().sum::<f64>() / energies.len().max(1) as f64;
+        let moves = (energies.iter().map(|e| (e - mean).powi(2)).sum::<f64>() / energies.len().max(1) as f64).sqrt();
+        let mut print = [0f32; PRINT];
+        let mut bands = [0f64; COARSE];
+        for c in &f.coarse {
+            for (b, p) in bands.iter_mut().zip(c) {
+                *b += f64::from(*p);
+            }
+        }
+        let sum: f64 = bands.iter().sum();
+        for (i, b) in bands.iter().enumerate() {
+            print[i] = (b / sum.max(1e-12)).max(1e-6).log10() as f32;
+        }
+        let tempo_print = if bpm > 0.0 { (bpm / 100.0).log2() } else { 0.0 };
+        // pulse: its log, as a near-silent comb mean can make the ratio huge
+        let rest = [whole_feel.centroid / 1000.0, whole_feel.flat, whole_feel.rate, whole_range, major, pulse.clamp(0.0, 1e4).ln_1p(), moves, tempo_print];
+        for (i, v) in rest.into_iter().enumerate() {
+            print[COARSE + i] = v as f32;
+        }
+        Some(Sound { bpm: bpm as f32, key, energy: whole, intro, outro, lufs: lufs as f32, steady, print })
     }
 }
 
@@ -242,6 +301,8 @@ impl Analyzer {
 const WIN: usize = 1024;
 const HOP: usize = 256;
 const BANDS: usize = 40;
+/// The coarse bands of a print: every 40/12 of the fine ones.
+const COARSE: usize = 12;
 
 /// What the short-time spectrum gives, per frame.
 struct Frames {
@@ -252,6 +313,10 @@ struct Frames {
     centroid: Vec<f32>,
     /// frame energy (for weighting the centroid)
     power: Vec<f32>,
+    /// spectral flatness (geometric over arithmetic mean of the magnitudes, 30 Hz to 11 kHz): noise near 1, a tone near 0
+    flat: Vec<f32>,
+    /// power in each coarse band
+    coarse: Vec<[f32; COARSE]>,
 }
 
 impl Frames {
@@ -269,19 +334,28 @@ impl Frames {
             .collect();
         let (mut re, mut im, mut mag) = (vec![], vec![], vec![]);
         let mut prev = [0f32; BANDS];
-        let (mut onset, mut centroid, mut power) = (vec![], vec![], vec![]);
+        let (mut onset, mut centroid, mut power, mut flat, mut coarse) = (vec![], vec![], vec![], vec![], vec![]);
         let mut at = 0;
         while at + WIN <= x.len() {
             fft.magnitudes(&x[at..at + WIN], &window, &mut re, &mut im, &mut mag);
             let mut bands = [0f32; BANDS];
+            let mut c = [0f32; COARSE];
             let (mut num, mut den) = (0f64, 0f64);
+            let (mut logs, mut lin, mut count) = (0f64, 0f64, 0usize);
             for (k, m) in mag.iter().enumerate() {
                 if let Some(b) = band[k] {
                     bands[b] += m;
+                    c[b * COARSE / BANDS] += m * m;
+                    logs += f64::from(*m).max(1e-10).ln();
+                    lin += f64::from(*m);
+                    count += 1;
                 }
                 num += k as f64 * bin_hz * f64::from(*m);
                 den += f64::from(*m);
             }
+            let mean = lin / count.max(1) as f64;
+            flat.push(if mean > 1e-9 { ((logs / count.max(1) as f64).exp() / mean) as f32 } else { 0.0 });
+            coarse.push(c);
             let mut flux = 0.0;
             for b in 0..BANDS {
                 let c = (1.0 + 100.0 * bands[b]).ln();
@@ -306,7 +380,7 @@ impl Frames {
                 (f64::from(onset[i]) - (prefix[b] - prefix[a]) / (b - a) as f64).max(0.0) as f32
             })
             .collect();
-        Frames { fps, onset, centroid, power }
+        Frames { fps, onset, centroid, power, flat, coarse }
     }
 }
 
@@ -472,59 +546,105 @@ fn chroma(x: &[f32]) -> [f64; 12] {
     out
 }
 
-/// The best matching key as a Camelot number; 0 when there is too little to tell.
-fn key(x: &[f32]) -> u8 {
+/// The best matching key as a Camelot number (0 when there is too little to tell), and how much better the best major
+/// key fits than the best minor one (−1..1: above 0 sounds major).
+fn key(x: &[f32]) -> (u8, f64) {
     if x.len() < KWIN * 4 {
-        return 0;
+        return (0, 0.0);
     }
     let ch = chroma(x);
     let mut best = (0u8, f64::MIN);
+    let mut fit = [f64::MIN; 2]; // minor, major
     for tonic in 0..12 {
         let rotated: [f64; 12] = std::array::from_fn(|i| ch[(i + tonic) % 12]);
         for (major, profile) in [(true, &MAJOR), (false, &MINOR)] {
             let r = pearson(&rotated, profile);
+            fit[usize::from(major)] = fit[usize::from(major)].max(r);
             if r > best.1 {
                 best = (camelot(tonic, major), r);
             }
         }
     }
-    if best.1 > 0.0 { best.0 } else { 0 }
+    if best.1 > 0.0 { (best.0, fit[1] - fit[0]) } else { (0, 0.0) }
 }
 
 // ------------------------------------------------------------------------------------------------ energy
 
-/// How energetic `frames` of the song are, 0..1: loudness (LUFS, -30 to -8), onset rate (to 6 a second) and brightness
-/// (spectral centroid, 800 to 3500 Hz). The weights and the spread were checked by ear against a few hundred songs.
-fn energy(lufs: f64, f: &Frames, frames: std::ops::Range<usize>) -> f32 {
-    if frames.is_empty() {
+/// Loudness range (EBU Tech 3342): the 10th to the 95th percentile of 3 s short-term loudness, gated at −70 LUFS and
+/// at 20 LU under their mean, in LU; 0 for under 3 s.
+fn range(subs: &[f64]) -> f64 {
+    let mut st: Vec<f64> = subs.windows(30).step_by(10).map(|w| lufs(w.iter().sum::<f64>() / 30.0)).filter(|&l| l > -70.0).collect();
+    if st.is_empty() {
         return 0.0;
     }
-    let loud = ((lufs + 30.0) / 22.0).clamp(0.0, 1.0);
-    let o = &f.onset[frames.clone()];
-    let mean = o.iter().map(|v| f64::from(*v)).sum::<f64>() / o.len() as f64;
-    let sd = (o.iter().map(|v| (f64::from(*v) - mean).powi(2)).sum::<f64>() / o.len() as f64).sqrt();
-    // onsets: local peaks above mean + sd, at least 60 ms apart
-    let gap = (0.06 * f.fps) as usize;
-    let mut last = 0usize;
-    let mut peaks = 0usize;
-    for i in 1..o.len().saturating_sub(1) {
-        let v = f64::from(o[i]);
-        if v > mean + sd && o[i] >= o[i - 1] && o[i] >= o[i + 1] && (peaks == 0 || i - last >= gap) {
-            peaks += 1;
-            last = i;
-        }
-    }
-    let rate = peaks as f64 / (o.len() as f64 / f.fps);
-    let density = (rate / 6.0).clamp(0.0, 1.0);
-    let (mut num, mut den) = (0.0, 0.0);
-    for i in frames {
-        num += f64::from(f.centroid[i]) * f64::from(f.power[i]);
-        den += f64::from(f.power[i]);
-    }
-    let bright = if den > 0.0 { ((num / den - 800.0) / 2700.0).clamp(0.0, 1.0) } else { 0.0 };
-    // real songs land between about 0.3 (a quiet ballad) and 0.95 (death metal): spread that over 0..1
-    ((0.45 * loud + 0.35 * density + 0.2 * bright - 0.3) / 0.65).clamp(0.0, 1.0) as f32
+    let rel = lufs(st.iter().map(|l| 10f64.powf((l + 0.691) / 10.0)).sum::<f64>() / st.len() as f64) - 20.0;
+    st.retain(|&l| l > rel);
+    st.sort_by(f64::total_cmp);
+    let at = |p: f64| st[((st.len() - 1) as f64 * p).round() as usize];
+    at(0.95) - at(0.10)
 }
+
+/// What some frames of the song feel like, whatever its mastering: onsets a second, spectral centroid (Hz) and
+/// flatness (both weighted by each frame's power).
+struct Feel {
+    rate: f64,
+    centroid: f64,
+    flat: f64,
+}
+
+impl Feel {
+    fn of(f: &Frames, frames: std::ops::Range<usize>) -> Feel {
+        if frames.is_empty() {
+            return Feel { rate: 0.0, centroid: 0.0, flat: 0.0 };
+        }
+        let o = &f.onset[frames.clone()];
+        let mean = o.iter().map(|v| f64::from(*v)).sum::<f64>() / o.len() as f64;
+        let sd = (o.iter().map(|v| (f64::from(*v) - mean).powi(2)).sum::<f64>() / o.len() as f64).sqrt();
+        // onsets: local peaks above mean + sd, at least 60 ms apart
+        let gap = (0.06 * f.fps) as usize;
+        let mut last = 0usize;
+        let mut peaks = 0usize;
+        for i in 1..o.len().saturating_sub(1) {
+            let v = f64::from(o[i]);
+            if v > mean + sd && o[i] >= o[i - 1] && o[i] >= o[i + 1] && (peaks == 0 || i - last >= gap) {
+                peaks += 1;
+                last = i;
+            }
+        }
+        let rate = peaks as f64 / (o.len() as f64 / f.fps);
+        let (mut c, mut fl, mut den) = (0.0, 0.0, 0.0);
+        for i in frames {
+            let p = f64::from(f.power[i]);
+            c += f64::from(f.centroid[i]) * p;
+            fl += f64::from(f.flat[i]) * p;
+            den += p;
+        }
+        let w = |v: f64| if den > 0.0 { v / den } else { 0.0 };
+        Feel { rate, centroid: w(c), flat: w(fl) }
+    }
+}
+
+/// How energetic some of the song is, 0..1: onset rate (to 6 a second), brightness (spectral centroid, 800 to 3500
+/// Hz), noisiness (flatness), a loudness that stays put (small loudness range) and, a little, the loudness itself
+/// (LUFS, −30 to −8: a loud master of a ballad is still a ballad).
+fn energy(lufs: f64, range: f64, feel: &Feel) -> f32 {
+    let loud = ((lufs + 30.0) / 22.0).clamp(0.0, 1.0);
+    let density = (feel.rate / 6.0).clamp(0.0, 1.0);
+    let bright = ((feel.centroid - 800.0) / 2700.0).clamp(0.0, 1.0);
+    let noisy = ((feel.flat - NOISY.0) / (NOISY.1 - NOISY.0)).clamp(0.0, 1.0);
+    let still = (1.0 - range / 20.0).clamp(0.0, 1.0);
+    let [wl, wd, wb, wn, ws] = WEIGHTS;
+    ((wl * loud + wd * density + wb * bright + wn * noisy + ws * still - SPREAD.0) / (SPREAD.1 - SPREAD.0)).clamp(0.0, 1.0) as f32
+}
+
+/// Energy's weights (loud, density, bright, noisy, still), the flatness taken as quiet and as noisy, and the raw span
+/// real songs cover (2nd to 98th percentile); fitted on ~1500 songs of a real library against their mood tags (Calm,
+/// Mellow… against Energetic, Aggressive…).
+/// Brightness and noisiness tell those apart best, loudness next (but a loud master is not an energetic song, so it
+/// is held to 0.15), onset rate a little, loudness range least.
+const WEIGHTS: [f64; 5] = [0.15, 0.25, 0.3, 0.2, 0.1];
+const NOISY: (f64, f64) = (0.131, 0.466);
+const SPREAD: (f64, f64) = (0.31, 0.843);
 
 #[cfg(test)]
 mod tests {
@@ -600,6 +720,24 @@ mod tests {
             assert!(near, "{bpm}: {}", s.bpm);
             assert!((r - 1.0).abs() < 0.01 || bpm > 160.0 || bpm < 75.0, "{bpm}: {} (octave)", s.bpm);
         }
+    }
+
+    #[test]
+    fn steady_and_print() {
+        let one = run(&clicks(120.0, 90.0)).unwrap();
+        assert_eq!(one.steady, 1.0, "{one:?}");
+        let mut two = clicks(100.0, 60.0);
+        two.extend(clicks(140.0, 60.0));
+        let two = run(&two).unwrap();
+        assert!(two.steady <= 0.5, "{two:?}");
+        assert!(one.print.iter().all(|v| v.is_finite()));
+        // the bands are shares of the power: their sum (as powers of ten) is the whole
+        let sum: f32 = one.print[..COARSE].iter().map(|v| 10f32.powf(*v)).sum();
+        assert!((sum - 1.0).abs() < 0.01, "{sum}");
+        // a held major chord against a minor one
+        let major = run(&chord(&[60.0, 64.0, 67.0], 20.0)).unwrap();
+        let minor = run(&chord(&[57.0, 60.0, 64.0], 20.0)).unwrap();
+        assert!(major.print[16] > minor.print[16], "{} {}", major.print[16], minor.print[16]);
     }
 
     #[test]

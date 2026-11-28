@@ -46,8 +46,8 @@ pub async fn post(http: &reqwest::Client, url: url::Url, login: &Login, body: Ve
     Some(r.bytes().await.ok()?.into())
 }
 
-/// re-with's sounds (`POST /sounds`): {id: [bpm, camelot, energy, intro, outro]}; entries that do not read so are left
-/// out.
+/// re-with's sounds (`POST /sounds`): {id: [bpm, camelot, energy, intro, outro, steady, [print…]]} (an older re-with:
+/// the first five); entries that do not read so are left out.
 pub fn sounds(body: &[u8]) -> Vec<(String, crate::dj::index::Sound)> {
     let Ok(Value::Object(m)) = serde_json::from_slice::<Value>(body) else { return vec![] };
     let one = |v: &Value| {
@@ -58,6 +58,15 @@ pub fn sounds(body: &[u8]) -> Vec<(String, crate::dj::index::Sound)> {
             energy: n(2)?.clamp(0.0, 1.0) as f32,
             intro: n(3)?.clamp(0.0, 1.0) as f32,
             outro: n(4)?.clamp(0.0, 1.0) as f32,
+            steady: n(5).map_or(1.0, |x| x.clamp(0.0, 1.0) as f32),
+            print: v.get(6).and_then(|p| {
+                let p = p.as_array().filter(|p| p.len() == crate::dj::index::PRINT)?;
+                let mut out = [0f32; crate::dj::index::PRINT];
+                for (o, x) in out.iter_mut().zip(p) {
+                    *o = x.as_f64().map(|x| x as f32).filter(|x| x.is_finite())?;
+                }
+                Some(out)
+            }),
         })
     };
     m.into_iter().filter_map(|(id, v)| Some((id, one(&v)?))).collect()
@@ -99,6 +108,13 @@ mod tests {
         assert_eq!((a.bpm, a.key, a.energy, a.intro, a.outro), (120.5, 20, 0.6, 0.3, 0.7));
         let d = s.iter().find(|(id, _)| id == "d").unwrap().1;
         assert_eq!((d.key, d.energy), (24, 1.0), "out of range: clamped");
+        assert_eq!((a.steady, a.print), (1.0, None), "an older re-with");
+        let print: Vec<f32> = (0..crate::dj::index::PRINT).map(|i| i as f32 / 4.0).collect();
+        let body = serde_json::json!({"n": [100, 8, 0.5, 0.5, 0.5, 0.25, print], "short": [100, 8, 0.5, 0.5, 0.5, 0.25, [1, 2]]});
+        let s = sounds(body.to_string().as_bytes());
+        let n = s.iter().find(|(id, _)| id == "n").unwrap().1;
+        assert_eq!((n.steady, n.print.map(|p| p[3])), (0.25, Some(0.75)));
+        assert_eq!(s.iter().find(|(id, _)| id == "short").unwrap().1.print, None, "a print of another length: none");
         assert!(sounds(b"<html>").is_empty());
     }
 

@@ -560,15 +560,16 @@ impl PlayerCore {
         self.sounds_fetch();
     }
 
-    /// re-with's sounds (tempo, key, energy) for the index's songs that have none yet: the DJ's flow goes by them.
-    /// shortcut: a song's sound is fetched once; a newer analysis on the relay reaches the app only with a new index.
+    /// re-with's sounds (tempo, key, energy, print) for the index's songs that have none yet, or one from before re-with
+    /// 2 (no print): the DJ's flow goes by them. An older re-with is so asked for every song after each walk.
+    /// shortcut: a song's re-with 2 sound is fetched once; a newer analysis reaches the app only with a new index.
     fn sounds_fetch(&mut self) {
         if !self.online || self.login.token.is_empty() {
             return;
         }
         let relay = text(self.options.get("relayUrl").unwrap_or(&Value::Null));
         let Some(url) = crate::relay::url(&self.login.server, &relay, &["sounds"]) else { return };
-        let ids: Vec<&str> = self.dj_brain().index.songs.iter().filter(|s| s.sound.is_none()).map(|s| s.id.as_str()).collect();
+        let ids: Vec<&str> = self.dj_brain().index.songs.iter().filter(|s| s.sound.is_none_or(|x| x.print.is_none())).map(|s| s.id.as_str()).collect();
         // re-with takes up to 50 000 ids (8 MiB) a request; each chunk lands on its own
         let bodies: Vec<Vec<u8>> = ids.chunks(20_000).map(|c| serde_json::to_vec(c).unwrap_or_default()).collect();
         for body in bodies {

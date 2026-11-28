@@ -213,7 +213,7 @@ impl Ctx<'_> {
             // its own result: a song whose sound can't be worked out still gets its waveform, and the other way round
             let made = match decode::sound(ffmpeg, &file, DECODE_LIMIT).await {
                 // nothing to hear (silence, a few seconds): kept as such, not tried again every pass
-                Err(e) if e == "no audio" => Ok(Sound { bpm: 0.0, key: 0, energy: -1.0, intro: -1.0, outro: -1.0, lufs: -70.0 }),
+                Err(e) if e == "no audio" => Ok(Sound { bpm: 0.0, key: 0, energy: -1.0, intro: -1.0, outro: -1.0, lufs: -70.0, steady: 0.0, print: [0.0; super::sound::PRINT] }),
                 r => r,
             };
             if let Err(e) = made.and_then(|s| store.lock().unwrap().save_sound(&song.id, &song.key, &s).map_err(|e| e.to_string())) {

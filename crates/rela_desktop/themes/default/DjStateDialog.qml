@@ -20,7 +20,7 @@ Dialog {
 
     readonly property var cols: [ // key, title, width
         ["total", qsTr("Puan"), 56], ["similar", qsTr("Benzer"), 56], ["fit", qsTr("Uyum"), 52], ["genre", qsTr("Tür"), 48],
-        ["lang", qsTr("Dil"), 48], ["flow", qsTr("Akış"), 52], ["recent", qsTr("Tekrar"), 56]
+        ["lang", qsTr("Dil"), 48], ["flow", qsTr("Akış"), 52], ["feel", qsTr("His"), 48], ["recent", qsTr("Tekrar"), 56]
     ]
     function num(v) { return v ? Number(v).toFixed(2) : "–" }
 

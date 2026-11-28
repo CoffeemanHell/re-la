@@ -68,7 +68,7 @@ pub(crate) fn nobody(artist: &str) -> bool {
 }
 
 /// What re-with heard in a song (relay acoustics): what the DJ goes by from one song to the next.
-#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct Sound {
     pub bpm: f32,
     /// Camelot number: 1-12 minor ("A"), 13-24 major ("B", 12 + the number); 0 unknown
@@ -78,6 +78,25 @@ pub struct Sound {
     /// the same over its first and last 30 s
     pub intro: f32,
     pub outro: f32,
+    /// the share of its 30 s sections that keep its tempo, 0..1 (an older re-with: 1)
+    #[serde(default = "one")]
+    pub steady: f32,
+    /// what it sounds like, for likeness between songs (re-with's `PRINT_NAMES`); None from an older re-with
+    #[serde(default)]
+    pub print: Option<[f32; PRINT]>,
+}
+
+/// How many numbers re-with's sound print has.
+pub const PRINT: usize = 20;
+
+fn one() -> f32 {
+    1.0
+}
+
+impl Default for Sound {
+    fn default() -> Sound {
+        Sound { bpm: 0.0, key: 0, energy: 0.0, intro: 0.0, outro: 0.0, steady: 1.0, print: None }
+    }
 }
 
 #[derive(Serialize, Deserialize, Default, Clone, Debug)]
@@ -441,7 +460,7 @@ mod tests {
     fn sound_and_played_survive_refresh() {
         let mut ix = Index::open(tmp("sound"));
         ix.upsert(&json!({"id": "a", "played": "2026-11-01T10:00:00Z"}), 1);
-        let snd = Sound { bpm: 120.0, key: 8, energy: 0.5, intro: 0.3, outro: 0.4 };
+        let snd = Sound { bpm: 120.0, key: 8, energy: 0.5, intro: 0.3, outro: 0.4, ..Sound::default() };
         ix.set_sound("a", snd);
         ix.upsert(&json!({"id": "a", "played": "2026-11-02T10:00:00Z"}), 1);
         let s = ix.get("a").unwrap();
