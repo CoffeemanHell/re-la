@@ -72,15 +72,20 @@ fn peek(path: &std::path::Path) -> Option<Key> {
     (bins > 0 && len == at as u64 + 2 + 2 * bins).then_some(key)
 }
 
-/// A `.snd` line: `version size suffix bpm key energy intro outro lufs`; None when broken or of another version.
+/// A `.snd` line: `version size suffix bpm key energy intro outro lufs steady print…`; None when broken or of another
+/// version.
 fn parse_sound(line: &str) -> Option<(Key, Sound)> {
     let f: Vec<&str> = line.split_whitespace().collect();
-    if f.len() != 9 || f[0].parse::<u8>().ok()? != sound::VERSION {
+    if f.len() != 10 + sound::PRINT || f[0].parse::<u8>().ok()? != sound::VERSION {
         return None;
     }
     let n = |i: usize| f[i].parse::<f32>().ok().filter(|v| v.is_finite());
     let key = Key { size: f[1].parse().ok()?, suffix: f[2].to_string() };
-    Some((key, Sound { bpm: n(3)?, key: f[4].parse().ok()?, energy: n(5)?, intro: n(6)?, outro: n(7)?, lufs: n(8)? }))
+    let mut print = [0f32; sound::PRINT];
+    for (i, p) in print.iter_mut().enumerate() {
+        *p = n(10 + i)?;
+    }
+    Some((key, Sound { bpm: n(3)?, key: f[4].parse().ok()?, energy: n(5)?, intro: n(6)?, outro: n(7)?, lufs: n(8)?, steady: n(9)?, print }))
 }
 
 /// A suffix as a `.snd` line keeps it: one word.
@@ -176,7 +181,8 @@ impl Store {
     pub fn save_sound(&mut self, id: &str, key: &Key, s: &Sound) -> io::Result<()> {
         let path = self.path(id).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "unsafe id"))?.with_extension("snd");
         let suffix = clean_suffix(&key.suffix);
-        let line = format!("{} {} {suffix} {} {} {} {} {} {}\n", sound::VERSION, key.size, s.bpm, s.key, s.energy, s.intro, s.outro, s.lufs);
+        let print: Vec<String> = s.print.iter().map(f32::to_string).collect();
+        let line = format!("{} {} {suffix} {} {} {} {} {} {} {} {}\n", sound::VERSION, key.size, s.bpm, s.key, s.energy, s.intro, s.outro, s.lufs, s.steady, print.join(" "));
         let tmp = path.with_extension("snd.tmp");
         std::fs::write(&tmp, line)?;
         std::fs::rename(&tmp, &path)?;
@@ -265,7 +271,9 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("rwf-snd-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let mut s = Store::open(dir.clone()).unwrap();
-        let snd = Sound { bpm: 123.4, key: 20, energy: 0.61, intro: 0.3, outro: 0.7, lufs: -9.2 };
+        let mut print = [0.5f32; sound::PRINT];
+        print[3] = -2.25;
+        let snd = Sound { bpm: 123.4, key: 20, energy: 0.61, intro: 0.3, outro: 0.7, lufs: -9.2, steady: 0.75, print };
         s.save_sound("a", &key(5), &snd).unwrap();
         std::fs::write(dir.join("old.snd"), "0 1 flac 120 1 0.5 0.5 0.5 -9\n").unwrap(); // another version
         std::fs::write(dir.join("bad.snd"), "garbage").unwrap();

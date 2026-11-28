@@ -96,7 +96,7 @@ impl Lib {
                     let energy = (base + (rng.f32() - 0.5) * 0.12).clamp(0.02, 0.98);
                     let bpm = f.bpm * (1.0 + (rng.f32() - 0.5) * 0.14) * if odd && f.energy > 0.5 { 0.8 } else { 1.0 };
                     let edge = |r: &mut fastrand::Rng| (energy + (r.f32() - 0.6) * 0.12).clamp(0.02, 0.98);
-                    let sound = Sound { bpm, key: rng.u8(1..=24), energy, intro: edge(&mut rng), outro: edge(&mut rng) };
+                    let sound = Sound { bpm, key: rng.u8(1..=24), energy, intro: edge(&mut rng), outro: edge(&mut rng), ..Sound::default() };
                     let id = format!("{}-{a}-{n}", f.name);
                     let genres: Vec<Value> = f.genres.iter().map(|g| json!({"name": g})).collect();
                     let json = json!({"id": id, "title": title, "artist": artist, "albumId": format!("{}-{a}", f.name),
@@ -408,7 +408,8 @@ fn print() {
 }
 
 /// Sittings on real songs: a TSV from re-with's sound_eval (path, artist, title, album, genres, bpm, camelot, energy,
-/// intro, outro) with real acoustics and tags. Navidrome's similar songs are stood in for by songs sharing genre tags.
+/// intro, outro, then from re-with 2: steady, print, moods, LUFS) with real acoustics and tags; each sitting runs with
+/// prints and moods and again without them. Navidrome's similar songs are stood in for by songs sharing genre tags.
 /// SOUND_EVAL=list SOUND_TSV=lib.tsv cargo test -p re-with --release sound_eval -- --ignored, then
 /// DJ_REAL_TSV=lib.tsv cargo test --offline -p rela-core --release dj::scenarios::real_library -- --ignored --nocapture
 #[test]
@@ -417,26 +418,44 @@ fn real_library() {
     let path = std::env::var("DJ_REAL_TSV").expect("DJ_REAL_TSV");
     let text = std::fs::read_to_string(path).unwrap();
     let mut songs: Vec<(Value, Sound, Vec<String>)> = vec![];
+    let mut moods_of: Vec<Vec<String>> = vec![];
     for (i, line) in text.lines().enumerate() {
         let f: Vec<&str> = line.split('\t').collect();
-        if f.len() != 10 || f[1].is_empty() {
+        if !(f.len() == 10 || f.len() == 14) || f[1].is_empty() {
             continue;
         }
         let genres: Vec<String> = f[4].split([';', ',', '/']).map(|g| g.trim().to_string()).filter(|g| !g.is_empty()).collect();
         let n = |i: usize| f[i].parse::<f32>().unwrap_or(0.0);
-        let sound = Sound { bpm: n(5), key: f[6].parse().unwrap_or(0), energy: n(7), intro: n(8), outro: n(9) };
+        let mut sound = Sound { bpm: n(5), key: f[6].parse().unwrap_or(0), energy: n(7), intro: n(8), outro: n(9), ..Sound::default() };
+        let mut moods = vec![];
+        if f.len() == 14 {
+            sound.steady = n(10);
+            let p: Vec<f32> = f[11].split(',').filter_map(|x| x.parse().ok()).collect();
+            sound.print = p.try_into().ok().map(|mut p: [f32; crate::dj::index::PRINT]| {
+                p[17] = p[17].clamp(0.0, 1e4).ln_1p(); // a file from before the pulse was kept as its log
+                p
+            });
+            moods = f[12].split(';').map(|m| m.trim().to_string()).filter(|m| !m.is_empty()).collect();
+        }
         let gs: Vec<Value> = genres.iter().map(|g| json!({"name": g})).collect();
         let json = json!({"id": format!("s{i}"), "title": f[2], "artist": f[1], "album": f[3], "albumId": f[3],
-            "genre": genres.first().cloned().unwrap_or_default(), "genres": gs, "playCount": 3, "created": "2020-01-01T00:00:00Z"});
+            "genre": genres.first().cloned().unwrap_or_default(), "genres": gs, "moods": moods, "playCount": 3, "created": "2020-01-01T00:00:00Z"});
         songs.push((json, sound, genres));
+        moods_of.push(moods);
     }
     assert!(songs.len() > 100, "{} songs", songs.len());
     let by_id: HashMap<String, usize> = songs.iter().enumerate().map(|(i, s)| (s.0["id"].as_str().unwrap().to_string(), i)).collect();
-    let brain = || {
+    let brain = |feel: bool| {
         let mut b = super::tests::brain();
         for (j, s, _) in &songs {
-            b.index.upsert(j, DAY);
-            b.index.set_sound(j["id"].as_str().unwrap(), *s);
+            let mut j = j.clone();
+            let mut s = *s;
+            if !feel {
+                j["moods"] = json!([]);
+                s.print = None;
+            }
+            b.index.upsert(&j, DAY);
+            b.index.set_sound(j["id"].as_str().unwrap(), s);
         }
         b.genres = b.genres_later()();
         b
@@ -456,8 +475,8 @@ fn real_library() {
         v.sort_by(|a, b| b.0.total_cmp(&a.0));
         v.into_iter().take(50).map(|(_, i)| songs[i].0.clone()).collect()
     };
-    let run = |seed: usize, k: &Knobs, steps: usize, r: u64| -> Vec<usize> {
-        let mut b = brain();
+    let run = |seed: usize, k: &Knobs, steps: usize, r: u64, feel: bool| -> Vec<usize> {
+        let mut b = brain(feel);
         let mut rng = fastrand::Rng::with_seed(r);
         let mut queue = vec![songs[seed].0.clone()];
         let mut idx = 0;
@@ -500,23 +519,30 @@ fn real_library() {
             .collect();
         tempo.sort_by(f64::total_cmp);
         let genre = q.windows(2).filter(|w| songs[w[1]].2.iter().any(|g| songs[w[0]].2.contains(g))).count() as f64 / steps;
-        (jumps, tempo[tempo.len() / 2], genre)
+        // of the steps where both songs have mood tags: how many share one of the rarer half of the words
+        let tagged: Vec<&[usize]> = q.windows(2).filter(|w| !moods_of[w[0]].is_empty() && !moods_of[w[1]].is_empty()).collect();
+        let shared = tagged.iter().filter(|w| moods_of[w[1]].iter().filter(|m| moods_of[w[0]].contains(m)).count() >= 3).count() as f64 / tagged.len().max(1) as f64;
+        (jumps, tempo[tempo.len() / 2], genre, shared)
     };
     let mut rng = fastrand::Rng::with_seed(5);
     let seeds: Vec<usize> = (0..12).map(|_| rng.usize(..songs.len())).collect();
-    for (name, k) in [("smooth 50", Knobs::default()), ("smooth 100", Knobs { smooth: 100, ..Knobs::default() }), ("smooth 0", Knobs { smooth: 0, ..Knobs::default() })] {
-        let (mut j, mut t, mut g) = (0.0, 0.0, 0.0);
-        for &s in &seeds {
-            let m = measure(&run(s, &k, 25, 1));
-            j += m.0 / seeds.len() as f64;
-            t += m.1 / seeds.len() as f64;
-            g += m.2 / seeds.len() as f64;
+    for feel in [true, false] {
+        for (name, k) in [("smooth 50", Knobs::default()), ("smooth 100", Knobs { smooth: 100, ..Knobs::default() }), ("smooth 0", Knobs { smooth: 0, ..Knobs::default() })] {
+            let (mut j, mut t, mut g, mut m3) = (0.0, 0.0, 0.0, 0.0);
+            for &s in &seeds {
+                for r in 1..=3 {
+                    let m = measure(&run(s, &k, 25, r, feel));
+                    let w = 1.0 / (3 * seeds.len()) as f64;
+                    (j, t, g, m3) = (j + m.0 * w, t + m.1 * w, g + m.2 * w, m3 + m.3 * w);
+                }
+            }
+            let with = if feel { "prints+moods" } else { "without" };
+            println!("{with:12} {name}: energy jumps {:.1} %, tempo change median {t:.1} %, shares a genre {:.1} %, 3+ moods {:.1} %", j * 100.0, g * 100.0, m3 * 100.0);
         }
-        println!("{name}: energy jumps {:.1} %, tempo change median {t:.1} %, shares a genre with the song before {:.1} %", j * 100.0, g * 100.0);
     }
     for &s in &seeds[..3] {
         println!();
-        for i in run(s, &Knobs::default(), 16, 1) {
+        for i in run(s, &Knobs::default(), 16, 1, true) {
             let (j, snd, g) = &songs[i];
             let cut = |s: &str, n: usize| s.chars().take(n).collect::<String>();
             println!("{:<22} {:<28} {:>5.0} bpm  {:>3}  energy {:.2} ({:.2}->{:.2})  {}", cut(j["artist"].as_str().unwrap(), 22), cut(j["title"].as_str().unwrap(), 28), snd.bpm, snd.key, snd.energy, snd.intro, snd.outro, cut(&g.join(", "), 40));
@@ -545,7 +571,7 @@ fn server_library() {
         }
         let s = &v["sound"];
         let f = |k: &str| s[k].as_f64().unwrap_or(0.0) as f32;
-        let sound = Sound { bpm: f("bpm"), key: s["key"].as_u64().unwrap_or(0) as u8, energy: f("energy"), intro: f("intro"), outro: f("outro") };
+        let sound = Sound { bpm: f("bpm"), key: s["key"].as_u64().unwrap_or(0) as u8, energy: f("energy"), intro: f("intro"), outro: f("outro"), ..Sound::default() };
         v["playCount"] = 3.into();
         if v["genre"] == "" {
             v["genre"] = v["genres"][0]["name"].clone(); // Subsonic sends the first genre

@@ -106,6 +106,6 @@ async fn sounds(State(c): State<Ctx>, h: HeaderMap, body: axum::body::Bytes) -> 
     };
     let r = |v: f32| (f64::from(v) * 1000.0).round() / 1000.0;
     let out: serde_json::Map<String, Value> =
-        found.into_iter().map(|(id, s)| (id, serde_json::json!([r(s.bpm), s.key, r(s.energy), r(s.intro), r(s.outro)]))).collect();
+        found.into_iter().map(|(id, s)| (id, serde_json::json!([r(s.bpm), s.key, r(s.energy), r(s.intro), r(s.outro), r(s.steady), s.print.map(r)]))).collect();
     ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "private, no-store")], Value::Object(out).to_string()).into_response()
 }

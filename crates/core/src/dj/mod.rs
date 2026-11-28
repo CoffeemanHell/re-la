@@ -1,6 +1,7 @@
 //! The DJ: picks for the queue end. Navidrome's similar songs, in Navidrome's order, are the backbone; the DJ only
 //! bends that order softly: towards the language and the genres that play, towards this sitting's taste, and away
 //! from jumps in tempo and energy (re-with's acoustics). Nothing is remembered between sittings.
+pub mod feel;
 pub mod genres;
 pub mod index;
 pub mod knobs;
@@ -12,6 +13,7 @@ mod scenarios;
 #[cfg(test)]
 mod ui_tables;
 
+use feel::Feel;
 use genres::{Genres, UserGenres};
 use index::{Index, Song, Sound};
 pub use knobs::Knobs;
@@ -73,6 +75,8 @@ pub struct Parts {
     pub lang: f64,
     /// tempo, energy and key after the song before it (≤ 0, a matching key a little above)
     pub flow: f64,
+    /// sounds like the song before it and what plays now, and shares their moods
+    pub feel: f64,
     /// starred or rated in Navidrome
     pub taste: f64,
     /// Navidrome says it was played lately (≤ 0)
@@ -81,7 +85,7 @@ pub struct Parts {
 
 impl Parts {
     pub fn total(&self) -> f64 {
-        self.similar + self.fit + self.genre + self.lang + self.flow + self.taste + self.recent
+        self.similar + self.fit + self.genre + self.lang + self.flow + self.feel + self.taste + self.recent
     }
 }
 
@@ -119,6 +123,7 @@ pub struct Row {
     pub genre: f64,
     pub lang: f64,
     pub flow: f64,
+    pub feel: f64,
     pub taste: f64,
     pub recent: f64,
     pub bpm: f32,
@@ -174,7 +179,8 @@ fn keys_mix(a: u8, b: u8) -> bool {
 }
 
 /// How well `next` follows `prev`, from re-with's acoustics (Navidrome's BPM tags when there are none): −2.2..0.15.
-/// Tempo counts half and double time as close; energy rising is worse than falling.
+/// Tempo counts half and double time as close, and less for songs whose tempo wanders; energy rising is worse than
+/// falling.
 pub fn flow(prev: &Song, next: &Song) -> f64 {
     let (a, b) = (prev.sound, next.sound);
     let bpm = |s: &Song, snd: Option<Sound>| snd.map(|x| x.bpm).filter(|b| *b > 0.0).unwrap_or(f32::from(s.bpm));
@@ -184,7 +190,9 @@ pub fn flow(prev: &Song, next: &Song) -> f64 {
         let r = f64::from(bb / ba).ln();
         // half and double time are near too, a little less so
         let d = [r.abs(), (r - 2f64.ln()).abs() + 0.05, (r + 2f64.ln()).abs() + 0.05].into_iter().fold(f64::MAX, f64::min);
-        f -= 0.8 * (d / 0.15).powi(2).min(1.0); // 15 % apart: the whole penalty
+        // a song whose tempo wanders (prog, classical) is not held to its average one
+        let steady = f64::from(a.map_or(1.0, |x| x.steady).min(b.map_or(1.0, |x| x.steady)));
+        f -= (0.3 + 0.7 * steady) * 0.8 * (d / 0.15).powi(2).min(1.0); // 15 % apart: the whole penalty
     }
     if let (Some(a), Some(b)) = (a, b) {
         // each on its own: a quieter song overall must not hide a loud entrance
@@ -320,6 +328,10 @@ fn weigh(
     let mut context: Vec<u32> = heard.iter().rev().take(3).chain(tail.last()).flat_map(|s| s.genres.iter().copied()).collect();
     context.sort_unstable();
     context.dedup();
+    // the same songs for how alike they sound and feel
+    let feel = Feel::of(ix);
+    let now: Vec<&Song> = heard.iter().rev().take(3).chain(tail.last()).copied().collect();
+    let moods = feel.context(&now);
     let rank: HashMap<&str, usize> = similar.iter().enumerate().map(|(i, id)| (id.as_str(), i)).collect();
     let similar_w = if searching { 0.5 } else { 1.0 };
     let smooth = 2.0 * f64::from(k.smooth.clamp(0, 100)) / 100.0;
@@ -350,6 +362,7 @@ fn weigh(
             genre: 0.0,
             lang: lang_part(ix, s, lang, k),
             flow: 0.0,
+            feel: 0.0,
             taste: if s.starred { 0.3 } else { 0.0 } + if s.rating > 0 { 0.15 * (f64::from(s.rating) - 3.0) } else { 0.0 },
             recent: repeat_penalty(days_ago(s, day), k),
         };
@@ -373,6 +386,7 @@ fn weigh(
         for (i, c) in cands.iter().enumerate() {
             parts[i].flow = prev.map_or(0.0, |p| smooth * flow(p, c.s));
             parts[i].genre = genre_part(ix, &brain.genres, c.near_context, prev, c.s);
+            parts[i].feel = feel.part(c.s, prev, &now, &moods);
         }
         let ok = |i: usize| !used[i] && cands[i].artists.iter().all(|a| *per_artist.get(a).unwrap_or(&0) < k.artist_max);
         let idx: Vec<usize> = (0..cands.len()).filter(|&i| ok(i)).collect();
@@ -403,11 +417,13 @@ fn weigh(
     for (i, c) in cands.iter().enumerate() {
         final_parts[i].flow = tail.last().map_or(0.0, |p| smooth * flow(p, c.s));
         final_parts[i].genre = genre_part(ix, &brain.genres, c.near_context, tail.last().copied(), c.s);
+        final_parts[i].feel = feel.part(c.s, tail.last().copied(), &now, &moods);
     }
     let mut before = tail.last().copied();
     for &i in &chosen {
         final_parts[i].flow = before.map_or(0.0, |p| smooth * flow(p, cands[i].s));
         final_parts[i].genre = genre_part(ix, &brain.genres, cands[i].near_context, before, cands[i].s);
+        final_parts[i].feel = feel.part(cands[i].s, before, &now, &moods);
         before = Some(cands[i].s);
     }
 
@@ -449,6 +465,7 @@ fn weigh(
             genre: p.genre,
             lang: p.lang,
             flow: p.flow,
+            feel: p.feel,
             taste: p.taste,
             recent: p.recent,
             bpm: c.s.sound.map_or(f32::from(c.s.bpm), |x| x.bpm),
@@ -494,6 +511,10 @@ pub fn extra_ids(brain: &Brain, history: &[Value], upcoming: &[Value], k: &Knobs
     let mut tmp = Session::default();
     let session = taste_now(brain, &tail, &mut tmp, k);
     let lang = seed_lang(ix, &tail);
+    // songs that sound and feel like the last ones heard come in too, not only the ones Navidrome calls similar
+    let feel = Feel::of(ix);
+    let now: Vec<&Song> = tail.iter().rev().take(4).copied().collect();
+    let moods = feel.context(&now);
     let have: HashSet<&str> = history.iter().chain(upcoming).map(|m| text(&m["id"])).collect();
     let mut all: Vec<(f64, &str)> = ix
         .songs
@@ -501,7 +522,7 @@ pub fn extra_ids(brain: &Brain, history: &[Value], upcoming: &[Value], k: &Knobs
         .filter(|s| !have.contains(s.id.as_str()) && !brain.gone.contains(&s.id))
         .filter(|s| s.artists.iter().all(|a| *per_artist.get(a).unwrap_or(&0) < k.artist_max)) // "nobody" is never counted
         .map(|s| {
-            let v = f64::from(session.fit(s, ix)) + lang_part(ix, s, lang, k) + repeat_penalty(days_ago(s, day), k);
+            let v = f64::from(session.fit(s, ix)) + lang_part(ix, s, lang, k) + repeat_penalty(days_ago(s, day), k) + feel.part(s, now.first().copied(), &now, &moods);
             (v + 0.2 * rng.f64(), s.id.as_str())
         })
         .collect();
@@ -694,7 +715,7 @@ mod tests {
                     "genres": gs, "year": 1960 + i % 60, "playCount": i % 40, "created": "2023-05-01T00:00:00Z"}),
                 DAY,
             );
-            b.index.set_sound(&format!("song-{i:08}-abcdef"), Sound { bpm: 80.0 + (i % 90) as f32, key: (i % 24) as u8 + 1, energy: 0.5, intro: 0.4, outro: 0.4 });
+            b.index.set_sound(&format!("song-{i:08}-abcdef"), Sound { bpm: 80.0 + (i % 90) as f32, key: (i % 24) as u8 + 1, energy: 0.5, intro: 0.4, outro: 0.4, ..Sound::default() });
         }
         let t = Instant::now();
         b.genres = b.genres_later()();
@@ -738,15 +759,17 @@ mod tests {
 
     #[test]
     fn flow_parts() {
-        let s = |bpm: f32, energy: f32| Song { sound: Some(Sound { bpm, key: 0, energy, intro: energy, outro: energy }), ..Song::default() };
+        let s = |bpm: f32, energy: f32| Song { sound: Some(Sound { bpm, key: 0, energy, intro: energy, outro: energy, ..Sound::default() }), ..Song::default() };
         assert_eq!(flow(&s(120.0, 0.5), &s(120.0, 0.5)), 0.0);
         assert!(flow(&s(120.0, 0.5), &s(60.0, 0.5)) > -0.2, "half time is close");
         assert!(flow(&s(120.0, 0.5), &s(90.0, 0.5)) <= -0.79, "25 % apart");
+        let wandering = Song { sound: Some(Sound { bpm: 90.0, energy: 0.5, intro: 0.5, outro: 0.5, steady: 0.2, ..Sound::default() }), ..Song::default() };
+        assert!(flow(&s(120.0, 0.5), &wandering) > -0.4, "a wandering tempo counts less");
         let up = flow(&s(100.0, 0.2), &s(100.0, 0.5));
         let down = flow(&s(100.0, 0.5), &s(100.0, 0.2));
         assert!(up < down && down < -0.5, "{up} {down}");
         // a loud entrance is not hidden by a quieter song overall
-        let edge = |energy: f32, intro: f32, outro: f32| Song { sound: Some(Sound { bpm: 100.0, key: 0, energy, intro, outro }), ..Song::default() };
+        let edge = |energy: f32, intro: f32, outro: f32| Song { sound: Some(Sound { bpm: 100.0, key: 0, energy, intro, outro, ..Sound::default() }), ..Song::default() };
         assert!(flow(&edge(0.95, 0.5, 0.1), &edge(0.05, 0.7, 0.3)) < -0.6);
         // only Navidrome's BPM tags: tempo still counts
         let tag = |bpm: u16| Song { bpm, ..Song::default() };
@@ -756,8 +779,8 @@ mod tests {
 
     #[test]
     fn parts_total() {
-        let p = Parts { similar: 0.8, fit: 0.5, genre: 0.4, lang: 0.96, flow: -0.3, taste: 0.3, recent: -0.4 };
-        assert!((p.total() - 2.26).abs() < 1e-9);
+        let p = Parts { similar: 0.8, fit: 0.5, genre: 0.4, lang: 0.96, flow: -0.3, feel: 0.1, taste: 0.3, recent: -0.4 };
+        assert!((p.total() - 2.36).abs() < 1e-9);
     }
 
     #[test]

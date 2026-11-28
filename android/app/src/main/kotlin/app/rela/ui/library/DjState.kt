@@ -72,7 +72,8 @@ fun DjState() {
                         val parts = if (open == id) listOf(
                             str(R.string.dj_part_similar, fmt(r.num("similar"))), str(R.string.dj_part_fit, fmt(r.num("fit"))),
                             str(R.string.dj_part_genre, fmt(r.num("genre"))), str(R.string.dj_part_lang, fmt(r.num("lang"))),
-                            str(R.string.dj_part_flow, fmt(r.num("flow"))), str(R.string.dj_part_recent, fmt(r.num("recent"))),
+                            str(R.string.dj_part_flow, fmt(r.num("flow"))), str(R.string.dj_part_feel, fmt(r.num("feel"))),
+                            str(R.string.dj_part_recent, fmt(r.num("recent"))),
                             str(R.string.dj_bpm, r.num("bpm").toInt()).takeIf { r.num("bpm") > 0 },
                             str(R.string.dj_energy, "%.2f".format(r.num("energy"))).takeIf { r.num("energy") >= 0 },
                             r["lastPlayedDays"].text().toIntOrNull()?.let { plural(R.plurals.dj_played_days_ago, it) },

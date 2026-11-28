@@ -260,6 +260,7 @@
     <string name="dj_part_genre">Genre: %1$s</string>
     <string name="dj_part_lang">Language: %1$s</string>
     <string name="dj_part_flow">Flow: %1$s</string>
+    <string name="dj_part_feel">Feel: %1$s</string>
     <string name="dj_bpm">%1$d BPM</string>
     <string name="dj_energy">Energy %1$s</string>
     <plurals name="dj_played_days_ago">

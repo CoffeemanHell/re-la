@@ -474,6 +474,11 @@
         <translation>Flow</translation>
     </message>
     <message>
+        <location filename="../themes/default/DjStateDialog.qml" line="23"/>
+        <source>His</source>
+        <translation>Feel</translation>
+    </message>
+    <message>
         <location filename="../themes/default/DjStateDialog.qml" line="30"/>
         <source>DJ durumu</source>
         <translation>DJ state</translation>
@@ -569,6 +574,11 @@
         <location filename="../themes/nothing/DjStateDialog.qml" line="25"/>
         <source>AKIŞ</source>
         <translation>FLOW</translation>
+    </message>
+    <message>
+        <location filename="../themes/nothing/DjStateDialog.qml" line="25"/>
+        <source>HİS</source>
+        <translation>FEEL</translation>
     </message>
     <message>
         <location filename="../themes/nothing/DjStateDialog.qml" line="33"/>

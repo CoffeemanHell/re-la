@@ -212,13 +212,15 @@ mod tests {
                 use std::io::Write;
                 let clean = |s: String| s.replace(['\t', '\n'], " ");
                 let (artist, title, album, genre) = (clean(tag(&f, "ARTIST")), clean(tag(&f, "TITLE")), clean(tag(&f, "ALBUM")), clean(tag(&f, "GENRE")));
-                writeln!(out, "{}\t{artist}\t{title}\t{album}\t{genre}\t{}\t{}\t{}\t{}\t{}", f.display(), s.bpm, s.key, s.energy, s.intro, s.outro).unwrap();
+                let mood = [tag(&f, "MOOD"), tag(&f, "mood")].into_iter().find(|m| !m.is_empty()).unwrap_or_default();
+                let print: Vec<String> = s.print.iter().map(f32::to_string).collect();
+                writeln!(out, "{}\t{artist}\t{title}\t{album}\t{genre}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", f.display(), s.bpm, s.key, s.energy, s.intro, s.outro, s.steady, print.join(","), clean(mood), s.lufs).unwrap();
             }
             if !key.is_empty() {
                 key_n += 1;
                 keys += usize::from(key.eq_ignore_ascii_case(&camelot_name(s.key)));
             }
-            println!("{verdict:5} tag {want:>5.0} got {:>6.1}  key {:>3} (tag {key:>3})  energy {:.2} ({:.2}->{:.2})  {:>5.1} LUFS  {}", s.bpm, camelot_name(s.key), s.energy, s.intro, s.outro, s.lufs, f.display());
+            println!("{verdict:5} tag {want:>5.0} got {:>6.1} steady {:.2}  key {:>3} (tag {key:>3})  energy {:.2} ({:.2}->{:.2})  {:>5.1} LUFS  {}", s.bpm, s.steady, camelot_name(s.key), s.energy, s.intro, s.outro, s.lufs, f.display());
         }
         println!("\n{n} with a BPM tag: {exact} within 4 %, {octave} half/double, {third} 3:2 or 4:3, {} other", n - exact - octave - third);
         println!("key tags: {keys}/{key_n} the same; {secs:.0} s of analysis in all");
