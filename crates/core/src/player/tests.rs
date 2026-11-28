@@ -2018,76 +2018,6 @@ fn extra_from_index() {
 
 
 #[test]
-fn less_like_this_skips_without_penalty() {
-    let mut t = T::new("dj-less");
-    t.c.set_dj(true);
-    t.c.play(songs(3), 0);
-    t.at(10.0);
-    t.c.dj_feedback(song("s0"), -1);
-    assert_eq!(t.c.idx, 1, "on to the next song");
-    assert!((heard_a(&mut t) + 3.0).abs() < 1e-5, "the push alone, no skip on top");
-    let now = t.c.clock_ms;
-    t.at(10.0);
-    t.c.next();
-    assert!(!t.c.dj_brain().session.searching(now, &Knobs::default()), "it was no early skip");
-}
-
-// "less like this" near the end: the advance it makes is no full listen
-#[test]
-fn less_like_this_at_the_end_is_no_listen() {
-    let mut t = T::new("dj-less-end");
-    t.c.set_dj(true);
-    t.c.play(songs(3), 0);
-    t.at(195.0);
-    t.c.dj_feedback(song("s0"), -1);
-    assert_eq!(t.c.idx, 1);
-    assert!((heard_a(&mut t) + 3.0).abs() < 1e-5);
-}
-
-// "less like this" on the last song: nothing to move on to, so it stops, and no skip counts
-#[test]
-fn less_like_this_on_the_last_song_stops() {
-    let mut t = T::new("dj-less-last");
-    t.c.set_dj(true);
-    t.c.play(songs(1), 0);
-    t.at(10.0);
-    t.c.dj_feedback(song("s0"), -1);
-    assert!(!t.c.playing);
-}
-
-
-
-// "less like this" while looking around: the song does not become the new direction
-#[test]
-fn less_like_this_is_not_a_catch() {
-    let mut t = T::new("dj-less-search");
-    t.c.set_dj(true);
-    t.c.play(songs(4), 0);
-    t.at(20.0);
-    t.c.next();
-    t.at(20.0);
-    t.c.next();
-    let now = t.c.clock_ms;
-    assert!(t.c.dj_brain().session.searching(now, &Knobs::default()));
-    t.at(130.0); // past half: would hold a searching listener
-    t.c.dj_feedback(song("s2"), -1);
-    let b = t.c.dj_brain();
-    let a = b.index.word_id("A").unwrap();
-    assert!(b.session.weight(crate::dj::session::Tag::Artist(a)) < 0.0, "{}", b.session.weight(crate::dj::session::Tag::Artist(a)));
-}
-
-
-
-
-
-
-
-
-
-
-
-
-#[test]
 fn reset_dj_settings_restores() {
     let mut t = T::new("dj-settings-reset");
     t.c.set_option("djSmooth", json!(90));
@@ -2356,10 +2286,12 @@ fn weekly_full_drops_gone_songs_only_when_complete() {
 }
 
 #[test]
-fn unset_theme_is_kirigami() {
-    assert_eq!(empty("theme-unset").c.theme, "kirigami");
+fn unset_theme_is_default() {
+    assert_eq!(empty("theme-unset").c.theme, "default");
     let dir = tmp("theme-saved");
     let settings: Arc<dyn Settings> = Arc::new(JsonSettings::open(dir.join("settings.json")));
     settings.set("theme", json!("nothing"));
-    assert_eq!(T::with("theme-saved", dir, settings).c.theme, "nothing");
+    assert_eq!(T::with("theme-saved", dir, settings.clone()).c.theme, "nothing");
+    settings.set("theme", json!("kirigami")); // removed
+    assert_eq!(T::with("theme-removed", tmp("theme-removed"), settings).c.theme, "default");
 }

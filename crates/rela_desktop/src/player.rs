@@ -126,10 +126,6 @@ pub mod ffi {
         #[cxx_name = "resetDjSettings"]
         fn reset_dj_settings(self: &RustPlayer);
         #[qinvokable]
-        /// "more like this" (1), "less like this" (-1), neither (0)
-        #[cxx_name = "djFeedbackJson"]
-        fn dj_feedback_json(self: &RustPlayer, song_json: &QString, dir: i32);
-        #[qinvokable]
         fn login(self: &RustPlayer, server: &QString, user: &QString, password: &QString);
         #[qinvokable]
         fn logout(self: &RustPlayer);
@@ -422,10 +418,6 @@ impl ffi::RustPlayer {
     }
     fn reset_dj_settings(&self) {
         player().call(|c| c.reset_dj_settings());
-    }
-    fn dj_feedback_json(&self, song_json: &QString, dir: i32) {
-        let song = json_value(song_json);
-        player().call(move |c| c.dj_feedback(song, dir.clamp(-1, 1) as i8));
     }
     fn login(&self, server: &QString, user: &QString, password: &QString) {
         let (s, u, p) = (server.to_string(), user.to_string(), password.to_string());

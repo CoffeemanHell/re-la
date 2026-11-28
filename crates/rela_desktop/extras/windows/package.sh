@@ -24,8 +24,7 @@ rm -rf dist/re-la dist/re-la-windows-x64.zip
 mkdir -p "$out"
 cp target/release/re-la.exe "$LIBMPV/libmpv-2.dll" "$out/"
 cp -r LICENSE LICENSES README.md crates/rela_desktop/themes/nothing/fonts/OFL-*.txt "$out/"
-# the QML the themes import, and the style main.rs picks at run time (no QML file imports it; Kirigami too, so
-# the zip has them even if a build is made without the Kirigami theme); the SVG tray icon and WebP/JPEG covers are plugins
+# the QML the themes import, and the style main.rs picks at run time (no QML file imports it); the SVG tray icon and WebP/JPEG covers are plugins
 # nothing links
 style=$(mktemp -d)
 printf 'import org.kde.desktop\nimport org.kde.kirigami\n' > "$style/style.qml"
@@ -42,10 +41,11 @@ cp "$plugins"/kf6/kirigami/platform/*.dll "$out/kf6/kirigami/platform/"
 cp "$plugins"/styles/*breeze*.dll "$out/styles/" # breeze6.dll (the name is not checked here)
 cp /ucrt64/bin/data/icons/breeze/breeze-icons.rcc "$out/data/icons/breeze/"
 cp -r /ucrt64/bin/data/color-schemes "$out/data/"
-# KDE's Qt Quick style and what it imports: windeployqt finds Kirigami but not these (its scanner skips a style module)
+# KDE's Qt Quick style and what it imports, Kirigami among them (its Dialog needs org.kde.kirigami.dialogs):
+# windeployqt's scanner skips a style module, and no theme imports Kirigami
 qml=$(qmake6 -query QT_INSTALL_QML)
 mkdir -p "$out/qml/org/kde"
-cp -r "$qml"/org/kde/desktop "$qml"/org/kde/qqc2desktopstyle "$qml"/org/kde/sonnet "$out/qml/org/kde/"
+cp -r "$qml"/org/kde/desktop "$qml"/org/kde/qqc2desktopstyle "$qml"/org/kde/sonnet "$qml"/org/kde/kirigami "$out/qml/org/kde/"
 # windeployqt copies Qt's own DLLs; the MinGW runtime and the other MSYS2 libraries they load come from ldd
 find "$out" -name '*.dll' -o -name '*.exe' | while read -r f; do ldd "$f"; done \
     | awk '$3 ~ /^\/ucrt64\// {print $3}' | sort -u | while read -r d; do cp -n "$d" "$out/"; done

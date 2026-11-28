@@ -76,14 +76,6 @@ NowPlayingData {
                 spacing: 12
                 Heart { item: root.cur }
                 Stars { item: root.cur }
-                component Fb: Pill {
-                    required property int dir
-                    visible: Player.dj
-                    implicitHeight: 24
-                    onClicked: Player.djFeedback(root.cur, dir) // a push for this sitting
-                }
-                Fb { objectName: "djMore"; dir: 1; text: qsTr("▲ DAHA ÇOK") }
-                Fb { objectName: "djLess"; dir: -1; text: qsTr("▼ DAHA AZ") }
             }
             Item { Layout.fillHeight: true }
         }
@@ -134,13 +126,14 @@ NowPlayingData {
                             id: queueList
                             anchors.fill: parent
                             clip: true
-                            model: Player.queue
+                            // a new array would reset the list to the top: the model is set by hand and the scroll place kept
+                            property var songs: Player.queue
+                            onSongsChanged: { const y = contentY; model = songs; contentY = y }
                             delegate: SongRow { required property var modelData; song: modelData; inQueue: true }
                             ScrollBar.vertical: Scroll {}
-                            currentIndex: Player.index
-                            highlightFollowsCurrentItem: false
-                            onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
-                            Component.onCompleted: positionViewAtIndex(currentIndex, ListView.Center)
+                            Component.onCompleted: { model = songs; positionViewAtIndex(Player.index, ListView.Center) }
+                            property int playing: Player.index // its signal also fires for other state: the handler only on a real change
+                            onPlayingChanged: Qt.callLater(() => positionViewAtIndex(playing, ListView.Contain)) // after a queue change in the same update (stateChanged comes first)
                         }
                         Mono {
                             anchors.centerIn: parent; visible: Player.queueLength === 0

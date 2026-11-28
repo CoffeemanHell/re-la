@@ -30,7 +30,7 @@ pub fn readable(method: &str) -> bool {
 
 /// What a theme may ask for: a Subsonic call above, or the DJ's own answers, which the core makes itself.
 pub fn askable(method: &str, write: bool) -> bool {
-    if write { writable(method) } else { readable(method) || matches!(method, "djState" | "djFeedback") }
+    if write { writable(method) } else { readable(method) || method == "djState" }
 }
 
 /// Methods QML may call through Player.set: favorites and playlist edits, nothing else.
@@ -459,13 +459,11 @@ mod tests {
 
     #[test]
     fn askable_lets_the_djs_own_reads_through() {
-        for m in ["djState", "djFeedback", "getAlbum"] {
+        for m in ["djState", "getAlbum"] {
             assert!(askable(m, false), "{m}");
         }
-        for m in ["djState", "djFeedback"] {
-            assert!(!askable(m, true), "{m}");
-            assert!(!readable(m), "{m}: not a Subsonic call");
-        }
+        assert!(!askable("djState", true));
+        assert!(!readable("djState"), "not a Subsonic call");
         assert!(askable("star", true) && !askable("star", false));
     }
 

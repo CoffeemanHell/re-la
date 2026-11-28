@@ -391,10 +391,6 @@ private fun More(song: Song?, fav: Fav?, live: Boolean, dj: Boolean, onFade: () 
                 { Text(str(R.string.dj_mode)) }, { close(); Rela.core?.setDj(!dj) },
                 leadingIcon = { Text("DJ", fontWeight = FontWeight.Bold) }, trailingIcon = { if (dj) Icon(painterResource(R.drawable.ic_check), null) },
             )
-            if (dj && song != null) {
-                DropdownMenuItem({ Text(str(R.string.dj_more)) }, { close(); Rela.core?.djFeedback(song.json.toString(), 1) }, leadingIcon = { Text("▲") })
-                DropdownMenuItem({ Text(str(R.string.dj_less)) }, { close(); Rela.core?.djFeedback(song.json.toString(), -1) }, leadingIcon = { Text("▼") })
-            }
         }
         if (song != null) HorizontalDivider()
     }

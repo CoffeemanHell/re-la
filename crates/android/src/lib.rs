@@ -475,11 +475,6 @@ impl Core {
     pub fn reset_dj_settings(&self) {
         self.player.call(|c| c.reset_dj_settings());
     }
-    /// "More like this" (1) or "less like this" (-1): a push for this sitting; 0 does nothing.
-    pub fn dj_feedback(&self, song_json: String, dir: i8) {
-        let song = serde_json::from_str(&song_json).unwrap_or(Value::Null);
-        self.player.call(move |c| c.dj_feedback(song, dir));
-    }
     pub fn demo(&self) {
         self.player.call(|c| c.demo());
     }

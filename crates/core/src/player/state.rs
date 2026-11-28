@@ -326,7 +326,6 @@ pub struct PlayerCore {
     pub(super) brain: Option<(String, Brain)>, // the DJ's, for the account it was opened for
     pub(super) swap: Option<Swap>,
     pub(super) by_listener: bool,              // a command from someone in the room is running
-    pub(super) less_id: String,                // "less like this" moved past it: leaving it says nothing more
     pub(super) index_busy: bool,               // the DJ's library index is being walked
     pub(super) index_next: f64,                // clock ms: no walk before it
     pub(super) genres_seq: u64,                // the latest genre rebuild asked for
@@ -378,7 +377,10 @@ impl PlayerCore {
             station_port,
             client: None,
             status: String::new(),
-            theme: if s.contains("theme") { s.get_string("theme") } else { "kirigami".into() },
+            theme: match s.contains("theme").then(|| s.get_string("theme")) {
+                Some(t) if t != "kirigami" => t, // a theme that was removed: back to Default
+                _ => "default".into(),
+            },
             qhash: String::new(),
             queue: Arc::default(),
             queue_sent: Arc::default(),
@@ -434,7 +436,6 @@ impl PlayerCore {
             rng: fastrand::Rng::new(),
             data_dir,
             brain: None,
-            less_id: String::new(),
             swap: None,
             by_listener: false,
             index_busy: false,
@@ -1217,9 +1218,6 @@ impl PlayerCore {
         }
         let song = self.queue[self.idx as usize].clone();
         let id = text(&song["id"]);
-        if std::mem::take(&mut self.less_id) == id {
-            return false; // "less like this" already said it, and it never holds a searching listener
-        }
         let (pos, dur) = (self.position(), self.duration());
         let wave = crate::waveform::cached(&self.cache_dir.join("waveforms"), &self.login.server, &id);
         let k = self.knobs();
@@ -1256,33 +1254,6 @@ impl PlayerCore {
         }
     }
 
-    /// "More like this" (1) or "less like this" (-1: on to the next song if it is the one playing): a strong push for
-    /// this sitting only. 0 does nothing.
-    pub fn dj_feedback(&mut self, song: Value, dir: i8) {
-        let id = text(&song["id"]);
-        if id.is_empty() {
-            return;
-        }
-        let (day, dir) = (crate::dj::day(self.clock_ms), dir.clamp(-1, 1));
-        let b = self.dj_brain();
-        if b.index.get(&id).is_none() {
-            b.index.upsert(&song, day);
-        }
-        if dir != 0
-            && let Some(s) = b.index.get(&id).cloned()
-        {
-            b.session.nudge(&s, 3.0 * f32::from(dir), &b.genres, &b.index);
-        }
-        if dir < 0 && self.valid(self.idx) && text(&self.queue[self.idx as usize]["id"]) == id {
-            let at = self.idx;
-            self.less_id = id;
-            self.next();
-            self.less_id.clear();
-            if self.idx == at && !self.following() {
-                self.stop_here(); // nothing comes after it
-            }
-        }
-    }
 
     /// The DJ's settings back to how they came.
     pub fn reset_dj_settings(&mut self) {
