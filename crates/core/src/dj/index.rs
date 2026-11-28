@@ -12,9 +12,9 @@ fn text(v: &Value) -> &str {
 }
 
 /// Best-effort language of a song from its own tags, and whether the clue is strong. Strong: Turkish-only letters or a
-/// Turkish genre tag ("tr"), letters only a few languages use (German ä/ß, Spanish ñ, Portuguese ã/õ, French é/è/ê/œ),
-/// or a non-Latin script (its name: "Cyrillic", "Arabic", ...). Weak: common words of Turkish or English in the
-/// title or album. ("", false) when there is no clue.
+/// Turkish genre tag ("tr"), Turkish letters or a non-Latin script (its name: "Cyrillic", "Arabic", ...). Weak:
+/// letters only a few languages use (German ä/ß, Spanish ñ, Portuguese ã/õ, French é/è/ê/œ), since an English band
+/// names songs "Rêverie" or "Sœur angelique" too, and common words of Turkish or English in the title or album. ("", false) when there is no clue.
 /// shortcut: letters and a short word list; an artist's songs vote together (Index::lang), which covers most titles.
 pub fn guess_language(song: &Value) -> (String, bool) {
     let names = song["genres"].as_array().into_iter().flatten().map(|g| text(&g["name"]));
@@ -27,6 +27,8 @@ pub fn guess_language(song: &Value) -> (String, bool) {
     if all.contains(['ğ', 'Ğ', 'ş', 'Ş', 'ı', 'İ']) {
         return ("tr".into(), true);
     }
+    // a script is strong wherever it is; the first accent only if none comes
+    let mut accent = None;
     for c in all.chars() {
         let lang = match c {
             'ä' | 'Ä' | 'ß' => "de",
@@ -41,7 +43,10 @@ pub fn guess_language(song: &Value) -> (String, bool) {
                 continue;
             }
         };
-        return (lang.into(), true);
+        accent = accent.or(Some(lang));
+    }
+    if let Some(lang) = accent {
+        return (lang.into(), false);
     }
     // the artist's name says nothing about the words: only the title and album
     let words = format!("{} {}", text(&song["title"]), text(&song["album"])).to_lowercase();
@@ -119,6 +124,9 @@ pub struct Index {
     pub full_day: u32,
 }
 
+/// The file's version: 2 since accented Latin letters became a weak language clue (songs saved before keep a strong one).
+const VERSION: u32 = 2;
+
 fn day_of(iso: &str) -> Option<u32> {
     let t = time::OffsetDateTime::parse(iso, &time::format_description::well_known::Rfc3339).ok()?;
     u32::try_from(t.unix_timestamp() / 86_400).ok()
@@ -130,8 +138,8 @@ impl Index {
         let f = std::fs::read(&path)
             .ok()
             .and_then(|b| serde_json::from_slice::<File>(&b).ok())
-            .filter(|f| f.v == 1 && !f.words.is_empty())
-            .unwrap_or(File { v: 1, words: vec![String::new()], ..Default::default() });
+            .filter(|f| f.v == VERSION && !f.words.is_empty())
+            .unwrap_or(File { v: VERSION, words: vec![String::new()], ..Default::default() });
         let mut ix = Index {
             path,
             word_ids: f.words.iter().enumerate().map(|(i, w)| (w.clone(), i as u32)).collect(),
@@ -152,7 +160,7 @@ impl Index {
         if let Some(d) = self.path.parent() {
             std::fs::create_dir_all(d)?;
         }
-        let f = File { v: 1, words: self.words.clone(), songs: self.songs.clone(), full_day: self.full_day };
+        let f = File { v: VERSION, words: self.words.clone(), songs: self.songs.clone(), full_day: self.full_day };
         crate::disk::write_atomic_private(&self.path, &serde_json::to_vec(&f).map_err(std::io::Error::other)?)
     }
 
@@ -345,8 +353,9 @@ mod tests {
         assert!(g("Кино", "Цой", "Pop").1);
         assert_eq!(g("Love of My Life", "Queen", "Rock"), ("en".into(), false));
         assert_eq!(g("Gel Bu Gece", "X", "Pop"), ("tr".into(), false));
-        assert_eq!(g("Mädchen", "X", "Pop"), ("de".into(), true));
+        assert_eq!(g("Mädchen", "X", "Pop"), ("de".into(), false));
         assert_eq!(g("Café", "Şebnem", "Pop"), ("tr".into(), true), "Turkish letters before a shared accent");
+        assert!(g("Café", "Цой", "Pop").1, "a script after an accent still counts");
         assert_eq!(g("Song", "The Who", "Rock"), (String::new(), false), "the artist's name is not a clue");
     }
 
