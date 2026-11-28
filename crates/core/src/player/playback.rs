@@ -546,6 +546,39 @@ impl PlayerCore {
         self.index_next = self.clock_ms + if ok { 6.0 * 3_600_000.0 } else { 15.0 * 60_000.0 };
         let _ = self.dj_brain().index.save();
         self.dj_rebuild_genres();
+        self.sounds_fetch();
+    }
+
+    /// re-with's sounds (tempo, key, energy) for the index's songs that have none yet: the DJ's flow goes by them.
+    /// shortcut: a song's sound is fetched once; a newer analysis on the relay reaches the app only with a new index.
+    fn sounds_fetch(&mut self) {
+        if !self.online || self.login.token.is_empty() {
+            return;
+        }
+        let relay = text(self.options.get("relayUrl").unwrap_or(&Value::Null));
+        let Some(url) = crate::relay::url(&self.login.server, &relay, &["sounds"]) else { return };
+        let ids: Vec<&str> = self.dj_brain().index.songs.iter().filter(|s| s.sound.is_none()).map(|s| s.id.as_str()).collect();
+        if ids.is_empty() {
+            return;
+        }
+        let body = serde_json::to_vec(&ids).unwrap_or_default();
+        let generation = self.generation;
+        let then = move |c: &mut PlayerCore, r: Option<Vec<u8>>| {
+            if generation != c.generation {
+                return; // another account's
+            }
+            let Some(b) = r else { return };
+            let found = crate::relay::sounds(&b);
+            if found.is_empty() {
+                return;
+            }
+            let ix = &mut c.dj_brain().index;
+            for (id, s) in found {
+                ix.set_sound(&id, s);
+            }
+            let _ = ix.save();
+        };
+        self.jobs.push(super::Job::Relay { url, login: self.login.clone(), body, then: Box::new(then) });
     }
 
     fn index_page(&mut self, offset: usize, mut ids: HashSet<String>) {

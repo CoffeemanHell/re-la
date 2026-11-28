@@ -52,7 +52,12 @@ pub enum Job {
     CancelDownload,
     /// Slow work off the player thread; what it returns runs on the player thread when done.
     Work { run: Box<dyn FnOnce() -> Then + Send> },
+    /// A POST of `body` (JSON) to the relay with the login in headers; `then` gets a 2xx answer's body, None otherwise.
+    Relay { url: url::Url, login: crate::subsonic::Login, body: Vec<u8>, then: RelayThen },
 }
+
+/// What a `Job::Relay` hands its answer to, on the player thread.
+pub type RelayThen = Box<dyn FnOnce(&mut PlayerCore, Option<Vec<u8>>) + Send>;
 
 /// What a `Job::Work` hands back to run on the player thread.
 pub type Then = Box<dyn FnOnce(&mut PlayerCore) + Send>;

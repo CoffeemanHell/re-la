@@ -181,6 +181,8 @@ mod tests {
             }));
         }
         let (mut n, mut exact, mut octave, mut third, mut keys, mut key_n, mut secs) = (0, 0, 0, 0, 0, 0, 0.0);
+        // SOUND_TSV=<file>: every result with its tags, for the DJ's real-library test (rela-core dj::scenarios)
+        let mut tsv = std::env::var("SOUND_TSV").ok().map(|p| std::fs::File::create(p).unwrap());
         for t in tasks {
             let (f, s, took) = t.await.unwrap();
             let Ok(s) = s else { continue };
@@ -205,6 +207,12 @@ mod tests {
             };
             if want > 0.0 {
                 n += 1;
+            }
+            if let Some(out) = tsv.as_mut() {
+                use std::io::Write;
+                let clean = |s: String| s.replace(['\t', '\n'], " ");
+                let (artist, title, album, genre) = (clean(tag(&f, "ARTIST")), clean(tag(&f, "TITLE")), clean(tag(&f, "ALBUM")), clean(tag(&f, "GENRE")));
+                writeln!(out, "{}\t{artist}\t{title}\t{album}\t{genre}\t{}\t{}\t{}\t{}\t{}", f.display(), s.bpm, s.key, s.energy, s.intro, s.outro).unwrap();
             }
             if !key.is_empty() {
                 key_n += 1;

@@ -243,6 +243,12 @@ impl T {
                     }
                     Job::CancelDownload => calls.push("cancel download".into()),
                     Job::Work { run } => run()(&mut self.c),
+                    Job::Relay { url, body, then, .. } => {
+                        let path = url.path().to_string();
+                        calls.push(format!("relay {path} {}", String::from_utf8_lossy(&body)));
+                        let r = answer(&format!("relay {path}"), &[]).map(|v| v.to_string().into_bytes());
+                        then(&mut self.c, r);
+                    }
                 }
             }
         }
@@ -2173,6 +2179,31 @@ fn full_scan_pages() {
     let b = t.c.dj_brain();
     assert!(b.index.get("L519").is_some() && b.index.get("L0").is_some());
     assert_eq!(b.index.full_day, day);
+}
+
+// after the walk the index asks re-with for its songs' sounds; the next time only for those still without one
+#[test]
+fn sounds_after_the_walk() {
+    let mut t = indexing("ix-sounds");
+    t.c.tick();
+    let calls = t.run(false, |m, q| match m {
+        "search3" => library(q, 3),
+        "relay /re-with/sounds" => Some(json!({"L1": [124.0, 20, 0.7, 0.5, 0.8]})),
+        _ => None,
+    });
+    let posted = calls.iter().find(|c| c.starts_with("relay /re-with/sounds")).expect("posted");
+    assert!(posted.contains("\"L0\"") && posted.contains("\"L2\""), "{posted}");
+    let s = t.c.dj_brain().index.get("L1").unwrap().sound.unwrap();
+    assert_eq!((s.bpm, s.key), (124.0, 20));
+    t.advance(7.0 * 3_600_000.0);
+    t.c.tick();
+    let calls = t.run(false, |m, q| match m {
+        "getAlbumList2" => ok(json!({"albumList2": {}})),
+        "search3" => library(q, 3),
+        _ => None,
+    });
+    let posted = calls.iter().find(|c| c.starts_with("relay /re-with/sounds")).expect("posted again");
+    assert!(!posted.contains("\"L1\""), "L1 has one: {posted}");
 }
 
 #[test]
