@@ -12,7 +12,9 @@ fn waveforms() -> Result<WaveformConfig, String> {
     let password = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
     let password = password.trim_end_matches(['\r', '\n']).to_string();
     let ffmpeg = var("FFMPEG").unwrap_or_else(|_| "ffmpeg".into());
-    Ok(WaveformConfig { dir, account: Account { user, password }, ffmpeg, poll: Duration::from_secs(60) })
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let workers = var("ANALYZE_WORKERS").ok().and_then(|w| w.parse().ok()).filter(|w| *w > 0).unwrap_or(cores);
+    Ok(WaveformConfig { dir, account: Account { user, password }, ffmpeg, poll: Duration::from_secs(60), workers })
 }
 
 fn main() -> std::process::ExitCode {

@@ -51,21 +51,45 @@ fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-/// Listen-together groups now (None: re-with is not answering, so there is nobody to interrupt).
-fn groups(status: &Path) -> Option<u64> {
-    crate::status::read(status).ok()?["sync"]["groups"].as_u64()
+/// Nobody listening together would be cut off: re-with says it has no groups, or the service is not running at all.
+/// A socket that does not answer while the service runs counts as busy.
+fn idle(status: &Path) -> bool {
+    match crate::status::read(status).ok().and_then(|v| v["sync"]["groups"].as_u64()) {
+        Some(g) => g == 0,
+        None => !Command::new("systemctl").args(["is-active", "--quiet", "re-with"]).status().is_ok_and(|s| s.success()),
+    }
 }
 
 fn restart() -> bool {
     Command::new("systemctl").args(["restart", "re-with"]).status().is_ok_and(|s| s.success())
 }
 
-/// The restarted service answers on its status socket with `version` within 30 s.
+/// The restarted service answers on its status socket with `version` within 30 s (a read takes 2 s at most).
 fn came_back(status: &Path, version: &str) -> bool {
-    (0..30).any(|_| {
+    let end = std::time::Instant::now() + Duration::from_secs(30);
+    while std::time::Instant::now() < end {
         std::thread::sleep(Duration::from_secs(1));
-        crate::status::read(status).is_ok_and(|v| v["version"] == version)
-    })
+        if crate::status::read(status).is_ok_and(|v| v["version"] == version) {
+            return true;
+        }
+    }
+    false
+}
+
+/// What `exe --version` prints, given 10 s; None if it fails or hangs (then it is killed).
+fn version_of(exe: &Path) -> Option<String> {
+    let mut child = Command::new(exe).arg("--version").stdout(std::process::Stdio::piped()).spawn().ok()?;
+    let end = std::time::Instant::now() + Duration::from_secs(10);
+    while child.try_wait().ok()?.is_none() {
+        if std::time::Instant::now() > end {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let out = child.wait_with_output().ok()?;
+    Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -110,8 +134,8 @@ fn update(status: &Path, force: bool) -> Result<String, String> {
     if !newer(&version, crate::VERSION) {
         return Ok(format!("up to date ({})", crate::VERSION));
     }
-    if !force && groups(status).is_some_and(|g| g > 0) {
-        return Ok(format!("{version} is out, but a listen-together session is on: next time"));
+    if !force && !idle(status) {
+        return Ok(format!("{version} is out, but a listen-together session is on (or re-with does not answer): next time"));
     }
 
     let want = sum_of(&String::from_utf8_lossy(&fetch(&http, &sum_url)?)).ok_or("the sha256 file reads wrong")?;
@@ -121,12 +145,17 @@ fn update(status: &Path, force: bool) -> Result<String, String> {
         return Err(format!("{bin_url}: sha256 {got}, the release says {want}"));
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    // one update at a time (the timer and one run by hand): they share the two files below
+    let lock = std::fs::File::create(exe.with_file_name(".re-with.update.lock")).map_err(|e| format!("lock: {e}"))?;
+    if lock.try_lock().is_err() {
+        return Ok("another update is running".into());
+    }
     let (new, prev) = (exe.with_file_name(".re-with.new"), exe.with_file_name("re-with.prev"));
     std::fs::write(&new, &bin).map_err(|e| format!("{}: {e}", new.display()))?;
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
     // it runs here and is what it says
-    let says = Command::new(&new).arg("--version").output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).ok();
+    let says = version_of(&new);
     if says.as_deref() != Some(version.as_str()) {
         let _ = std::fs::remove_file(&new);
         return Err(format!("the new binary says {says:?}, not {version}"));

@@ -24,11 +24,26 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
-  version: # the release tag; the rpm and the apk carry it too
+  version: # the release tag; the rpm and the apk carry it too. app: false when only the relay changed (Cargo.lock too)
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      app: ${{ steps.app.outputs.app }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: app
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [[ $EVENT == pull_request || ($EVENT == push && $GITHUB_REF == refs/heads/main) ]]; then
+            echo "app=$(python3 .github/scripts/app-changed.py "$BASE" "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
+          else
+            echo "app=true" >> "$GITHUB_OUTPUT" # a tag, a manual run: always
+          fi
       - id: tag
         env:
           GH_TOKEN: ${{ github.token }}
@@ -43,6 +58,7 @@ jobs:
 
   linux:
     needs: version
+    if: needs.version.outputs.app == 'true'
     runs-on: ubuntu-latest
     container: fedora:45 # the rpm uses the system Qt, so the desktop style and colors work; it is for this Fedora
     env:
@@ -93,6 +109,7 @@ jobs:
 
   windows:
     needs: version
+    if: needs.version.outputs.app == 'true'
     runs-on: windows-latest
     defaults:
       run:
@@ -183,7 +200,7 @@ jobs:
 
   android:
     needs: version
-    if: github.event_name != 'pull_request' # android.yml runs by itself there
+    if: github.event_name != 'pull_request' && needs.version.outputs.app == 'true' # android.yml runs by itself there
     uses: $/.github/workflows/android.yml
     with:
       version: ${{ needs.version.outputs.tag }}

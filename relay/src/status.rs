@@ -40,10 +40,8 @@ pub struct Progress {
     pub total: usize,
     pub done: usize,
     pub failed: usize,
-    /// "artist – title" and when it started.
-    pub current: Option<(String, Instant)>,
-    /// what is being done to the current song: "download", "sound", "waveform"
-    pub step: Option<&'static str>,
+    /// the songs being worked on now, oldest first
+    pub working: Vec<Working>,
     /// of `total`, how many need a waveform and how many a sound
     pub need_wave: usize,
     pub need_sound: usize,
@@ -64,12 +62,10 @@ impl Progress {
             "total": self.total,
             "done": self.done,
             "failed": self.failed,
-            "current": self.current.as_ref().map(|c| &c.0),
-            "current_s": self.current.as_ref().map(|c| secs(&c.1)),
+            "working": self.working.iter().map(|w| json!([w.title, w.step, secs(&w.started)])).collect::<Vec<_>>(),
             "pass_s": self.pass_start.as_ref().map(secs),
             "last_error": self.last_error,
             "stored": stored,
-            "step": self.step,
             "need_wave": self.need_wave,
             "need_sound": self.need_sound,
             "sound_failed": self.sound_failed,
@@ -78,6 +74,17 @@ impl Progress {
             "silent": counts.map(|c| c.2),
         })
     }
+}
+
+/// One song being worked on.
+#[derive(Debug)]
+pub struct Working {
+    pub id: String,
+    /// "artist – title"
+    pub title: String,
+    /// "download", "sound" or "waveform"
+    pub step: &'static str,
+    pub started: Instant,
 }
 
 /// This process's resident memory in kB (Linux), None elsewhere.
@@ -180,20 +187,23 @@ pub fn render(v: &Value) -> String {
     if total > 0 && nw + ns > 0 {
         line(format!("  bu tur     {total} şarkı · {nw} dalga formu · {ns} ses analizi"));
     }
-    if let Some(c) = w["current"].as_str() {
-        let step = match w["step"].as_str() {
+    let working = w["working"].as_array().cloned().unwrap_or_default();
+    for (i, x) in working.iter().enumerate() {
+        let step = match x[1].as_str() {
             Some("download") => " · indiriliyor",
             Some("sound") => " · ses analizi",
             Some("waveform") => " · dalga formu",
             _ => "",
         };
-        line(format!("  şimdi      {c}{step} ({})", span(n(&w["current_s"]).unwrap_or(0))));
+        let label = if i == 0 { "  şimdi      " } else { "             " };
+        line(format!("{label}{}{step} ({})", x[0].as_str().unwrap_or("?"), span(n(&x[2]).unwrap_or(0))));
     }
     if w["phase"] == "working"
         && let Some(p) = n(&w["pass_s"]).filter(|p| *p > 0 && seen > 0)
     {
         let left = total.saturating_sub(seen) * p / seen;
-        line(format!("  hız        ~{}/dk · kalan ~{}", seen * 60 / p, span(left)));
+        let at_once = if working.len() > 1 { format!(" · {} şarkı aynı anda", working.len()) } else { String::new() };
+        line(format!("  hız        ~{}/dk · kalan ~{}{at_once}", seen * 60 / p, span(left)));
     }
     if failed > 0 {
         let last = w["last_error"].as_str().map(|e| format!(" · son: {e}")).unwrap_or_default();
@@ -276,12 +286,12 @@ mod tests {
             "version": "0.1.0", "uptime_s": 11520, "rss_kb": 60416,
             "sync": {"online": 3, "groups": 1},
             "waveforms": {"phase": "working", "scanning": false, "last_scan": "2026-11-22T14:02:00Z",
-                "total": 7268, "done": 3118, "failed": 2, "current": "Artist – Song", "current_s": 12,
+                "total": 7268, "done": 3118, "failed": 2, "working": [["Artist – Song", "sound", 12], ["Other – One", "download", 1]],
                 "pass_s": 4920, "last_error": "Bad – One: ffmpeg: invalid data", "stored": 3120,
-                "step": "sound", "need_wave": 12, "need_sound": 7268, "sound_failed": 1, "waves": 7268, "sounds": 3100, "silent": 2}
+                "need_wave": 12, "need_sound": 7268, "sound_failed": 1, "waves": 7268, "sounds": 3100, "silent": 2}
         });
         let s = render(&v);
-        for want in ["3120 / 7268", "%43", "Artist – Song · ses analizi (12 sn)", "Bad – One: ffmpeg", "3 çevrimiçi · 1 grup", "59 MB",
+        for want in ["3120 / 7268", "%43", "Artist – Song · ses analizi (12 sn)", "Other – One · indiriliyor (1 sn)", "2 şarkı aynı anda", "Bad – One: ffmpeg", "3 çevrimiçi · 1 grup", "59 MB",
             "12 dalga formu · 7268 ses analizi", "7268 dalga formu · 3100 ses (2 sessiz)", "ses hatası 1"] {
             assert!(s.contains(want), "no {want:?} in:\n{s}");
         }

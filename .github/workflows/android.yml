@@ -30,7 +30,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes: # pull requests: false when only the relay changed (Cargo.lock too); called from build.yml it is skipped
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.app.outputs.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: app
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: echo "app=$(python3 .github/scripts/app-changed.py "$BASE" "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
+
   android:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result == 'skipped' || needs.changes.outputs.app == 'true') }}
     runs-on: ubuntu-latest # has the Android SDK, an NDK (ANDROID_NDK_HOME) and JDK 21
     env:
       RELA_VERSION: ${{ inputs.version }}

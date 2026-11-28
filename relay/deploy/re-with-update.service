@@ -5,6 +5,8 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
+# a hung download or a hung new binary must not hold the timer forever
+TimeoutStartSec=10min
 # root: it replaces /usr/local/bin/re-with and restarts re-with.service; it rolls back if the new one does not come up
 ExecStart=/usr/local/bin/re-with update
 ProtectSystem=strict
