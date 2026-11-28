@@ -219,18 +219,29 @@ pub fn render(v: &Value) -> String {
     out
 }
 
+/// One snapshot from the running re-with's socket.
+#[cfg(unix)]
+pub fn read(path: &Path) -> std::io::Result<Value> {
+    use std::io::Read;
+    let mut s = std::os::unix::net::UnixStream::connect(path)?;
+    s.set_read_timeout(Some(Duration::from_secs(2)))?;
+    let mut b = vec![];
+    s.read_to_end(&mut b)?;
+    serde_json::from_slice::<Value>(&b).map_err(std::io::Error::other)
+}
+
+#[cfg(not(unix))]
+pub fn read(_: &Path) -> std::io::Result<Value> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
 /// `re-with status`: redraws every second on a terminal, prints once otherwise.
 #[cfg(unix)]
 pub fn client(path: &Path) -> std::process::ExitCode {
-    use std::io::{IsTerminal, Read, Write};
+    use std::io::{IsTerminal, Write};
     let live = std::io::stdout().is_terminal();
     loop {
-        let got = std::os::unix::net::UnixStream::connect(path).and_then(|mut s| {
-            s.set_read_timeout(Some(Duration::from_secs(2)))?;
-            let mut b = vec![];
-            s.read_to_end(&mut b)?;
-            serde_json::from_slice::<Value>(&b).map_err(std::io::Error::other)
-        });
+        let got = read(path);
         let screen = match got {
             Ok(v) => render(&v),
             Err(e) if !live => {

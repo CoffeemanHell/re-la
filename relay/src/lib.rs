@@ -4,6 +4,7 @@ pub mod auth;
 pub mod hub;
 pub mod status;
 pub mod transcodings;
+pub mod update;
 pub mod waveform;
 
 use axum::Router;
@@ -23,6 +24,12 @@ use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::mpsc::{Sender, channel};
 use tokio::task::AbortHandle;
 use tokio::time::{Instant, interval, interval_at, timeout};
+
+/// "0.2.57": the CI build sets the last number (the run that made it, so newer builds count up); a local build is "-dev".
+pub const VERSION: &str = match option_env!("RE_WITH_VERSION") {
+    Some(v) => v,
+    None => concat!(env!("CARGO_PKG_VERSION"), "-dev"),
+};
 
 pub const MAX_MESSAGE: usize = 1 << 20;
 const PING_EVERY: Duration = Duration::from_secs(20);
@@ -107,7 +114,7 @@ pub fn app(cfg: Config) -> Router {
                 (st.ids().len(), st.counts())
             }).unzip();
             json!({
-                "version": env!("CARGO_PKG_VERSION"),
+                "version": VERSION,
                 "uptime_s": started.elapsed().as_secs(),
                 "rss_kb": status::rss_kb(),
                 "sync": {"online": online, "groups": groups},

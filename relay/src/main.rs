@@ -16,9 +16,18 @@ fn waveforms() -> Result<WaveformConfig, String> {
 }
 
 fn main() -> std::process::ExitCode {
-    if std::env::args().nth(1).as_deref() == Some("status") {
-        let path = std::env::var_os("STATUS_SOCKET").unwrap_or_else(|| "/run/re-with/status.sock".into());
-        return re_with::status::client(std::path::Path::new(&path));
+    let status_path = || std::path::PathBuf::from(std::env::var_os("STATUS_SOCKET").unwrap_or_else(|| "/run/re-with/status.sock".into()));
+    match std::env::args().nth(1).as_deref() {
+        Some("status") => return re_with::status::client(&status_path()),
+        Some("--version") => {
+            println!("{}", re_with::VERSION);
+            return std::process::ExitCode::SUCCESS;
+        }
+        Some("update") => {
+            let force = std::env::args().any(|a| a == "--force");
+            return re_with::update::run(&status_path(), force);
+        }
+        _ => {}
     }
     serve();
     std::process::ExitCode::SUCCESS

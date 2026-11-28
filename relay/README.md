@@ -57,7 +57,28 @@ cargo build -p re-with --release
 sudo install -m 755 target/release/re-with /usr/local/bin/
 ```
 
-For an ARM64 server (Debian 13 or any glibc 2.39+), CI builds it: on GitHub, Actions → the latest `relay` run on `main` → Artifacts → `re-with-aarch64`.
+For an ARM64 server (Debian 13 or any glibc 2.39+), CI builds it: every `relay` run on `main` publishes a GitHub
+release `re-with-v<version>` with `re-with-aarch64` and its `.sha256` (not marked latest: that is the app's).
+
+## Versions and updates
+
+`re-with --version` prints the version: `0.2.57` is `relay/Cargo.toml`'s major.minor and the CI run that built it, so
+newer builds always count up (a local build says `0.2.0-dev`). `re-with status` shows it in its first line.
+
+`re-with update` (as root) installs the newest release if it is newer than the running one: it checks the sha256,
+that the new binary runs and names the expected version, keeps the old one as `/usr/local/bin/re-with.prev`, restarts
+`re-with` and waits for it to answer with the new version; otherwise it puts the old one back and restarts again.
+While a listen-together session is on it waits for the next run (`--force` does not; a restart drops every session,
+apps reconnect in seconds). The timer runs it every hour:
+
+```bash
+sudo cp deploy/re-with-update.service deploy/re-with-update.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now re-with-update.timer
+journalctl -u re-with-update   # what each run did
+```
+
+It trusts GitHub over HTTPS and the release's own sha256 (which catches a broken download, not a forged release).
 
 ## Install (systemd + Caddy)
 

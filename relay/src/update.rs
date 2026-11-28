@@ -1,0 +1,178 @@
+//! `re-with update`: installs the newest re-with the CI published on GitHub (a release tagged `re-with-v<version>`
+//! with the binary and its sha256), restarts the service and checks that it came back; if not, the old binary goes
+//! back. Run as root by the `re-with-update` timer. A listen-together session in progress waits for the next run
+//! (`--force` does not wait).
+#![cfg_attr(not(unix), allow(dead_code, unused_imports))] // the Windows build (tests only) has no update
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::path::Path;
+use std::process::{Command, ExitCode};
+use std::time::Duration;
+
+/// Where the releases are; `RE_WITH_REPO` (owner/name) for a fork.
+const REPO: &str = "CoffeemanHell/re-la";
+const TAG: &str = "re-with-v";
+
+/// The newest re-with release for this machine: (version, binary url, sha256 url).
+pub fn newest(releases: &Value, arch: &str) -> Option<(String, String, String)> {
+    let asset = format!("re-with-{arch}");
+    let url = |r: &Value, name: &str| {
+        let a = r["assets"].as_array()?.iter().find(|a| a["name"] == name)?;
+        Some(a["browser_download_url"].as_str()?.to_string())
+    };
+    releases
+        .as_array()?
+        .iter()
+        .filter(|r| r["draft"] != true)
+        .filter_map(|r| {
+            let v = r["tag_name"].as_str()?.strip_prefix(TAG)?;
+            Some((v.to_string(), url(r, &asset)?, url(r, &format!("{asset}.sha256"))?))
+        })
+        .max_by_key(|(v, ..)| numbers(v))
+}
+
+/// "0.2.57" as [0, 2, 57]; anything after a dash ("-dev") does not count.
+fn numbers(v: &str) -> Vec<u64> {
+    v.split('-').next().unwrap_or("").split('.').map(|n| n.parse().unwrap_or(0)).collect()
+}
+
+/// `candidate` is newer than `running`. A local "-dev" build is never replaced by the same number.
+pub fn newer(candidate: &str, running: &str) -> bool {
+    numbers(candidate) > numbers(running)
+}
+
+/// The first word of a `sha256sum` line, lowercase.
+fn sum_of(line: &str) -> Option<String> {
+    let h = line.split_whitespace().next()?.to_ascii_lowercase();
+    (h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit())).then_some(h)
+}
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// Listen-together groups now (None: re-with is not answering, so there is nobody to interrupt).
+fn groups(status: &Path) -> Option<u64> {
+    crate::status::read(status).ok()?["sync"]["groups"].as_u64()
+}
+
+fn restart() -> bool {
+    Command::new("systemctl").args(["restart", "re-with"]).status().is_ok_and(|s| s.success())
+}
+
+/// The restarted service answers on its status socket with `version` within 30 s.
+fn came_back(status: &Path, version: &str) -> bool {
+    (0..30).any(|_| {
+        std::thread::sleep(Duration::from_secs(1));
+        crate::status::read(status).is_ok_and(|v| v["version"] == version)
+    })
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn fetch(http: &reqwest::Client, url: &str) -> Result<Vec<u8>, String> {
+    let r = http.get(url).send().await.map_err(|e| format!("{url}: {e}"))?;
+    let r = r.error_for_status().map_err(|e| format!("{url}: {e}"))?;
+    Ok(r.bytes().await.map_err(|e| format!("{url}: {e}"))?.to_vec())
+}
+
+pub fn run(status: &Path, force: bool) -> ExitCode {
+    match update(status, force) {
+        Ok(msg) => {
+            println!("{msg}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("re-with update: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// re-with runs on Linux; Windows only builds it for re-la's tests.
+#[cfg(not(unix))]
+fn update(_: &Path, _: bool) -> Result<String, String> {
+    Err("only on Linux".into())
+}
+
+#[cfg(unix)]
+fn update(status: &Path, force: bool) -> Result<String, String> {
+    let repo = std::env::var("RE_WITH_REPO").unwrap_or_else(|_| REPO.into());
+    let http = reqwest::Client::builder()
+        .user_agent(concat!("re-with/", env!("CARGO_PKG_VERSION")))
+        .timeout(Duration::from_secs(120))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let list = fetch(&http, &format!("https://api.github.com/repos/{repo}/releases?per_page=50"))?;
+    let list: Value = serde_json::from_slice(&list).map_err(|e| format!("releases: {e}"))?;
+    let Some((version, bin_url, sum_url)) = newest(&list, std::env::consts::ARCH) else {
+        return Ok(format!("no re-with release for {} yet; running {}", std::env::consts::ARCH, crate::VERSION));
+    };
+    if !newer(&version, crate::VERSION) {
+        return Ok(format!("up to date ({})", crate::VERSION));
+    }
+    if !force && groups(status).is_some_and(|g| g > 0) {
+        return Ok(format!("{version} is out, but a listen-together session is on: next time"));
+    }
+
+    let want = sum_of(&String::from_utf8_lossy(&fetch(&http, &sum_url)?)).ok_or("the sha256 file reads wrong")?;
+    let bin = fetch(&http, &bin_url)?;
+    let got = hex(&Sha256::digest(&bin));
+    if got != want {
+        return Err(format!("{bin_url}: sha256 {got}, the release says {want}"));
+    }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let (new, prev) = (exe.with_file_name(".re-with.new"), exe.with_file_name("re-with.prev"));
+    std::fs::write(&new, &bin).map_err(|e| format!("{}: {e}", new.display()))?;
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+    // it runs here and is what it says
+    let says = Command::new(&new).arg("--version").output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).ok();
+    if says.as_deref() != Some(version.as_str()) {
+        let _ = std::fs::remove_file(&new);
+        return Err(format!("the new binary says {says:?}, not {version}"));
+    }
+    std::fs::copy(&exe, &prev).map_err(|e| format!("{}: {e}", prev.display()))?;
+    std::fs::rename(&new, &exe).map_err(|e| format!("{}: {e}", exe.display()))?;
+    if restart() && came_back(status, &version) {
+        return Ok(format!("{} -> {version} (old one kept as {})", crate::VERSION, prev.display()));
+    }
+    std::fs::rename(&prev, &exe).map_err(|e| format!("rollback: {e}"))?;
+    restart();
+    Err(format!("{version} did not come back up; {} is running again", crate::VERSION))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn rel(tag: &str, arch: &str) -> Value {
+        let a = |n: String| json!({"name": n, "browser_download_url": format!("https://x/{tag}/{n}")});
+        json!({"tag_name": tag, "draft": false, "assets": [a(format!("re-with-{arch}")), a(format!("re-with-{arch}.sha256"))]})
+    }
+
+    #[test]
+    fn newest_release_for_this_arch() {
+        let list = json!([rel("v0.0.9-alpha", "aarch64"), rel("re-with-v0.2.9", "aarch64"), rel("re-with-v0.2.10", "aarch64"),
+            rel("re-with-v0.2.11", "x86_64")]);
+        let (v, bin, sum) = newest(&list, "aarch64").unwrap();
+        assert_eq!(v, "0.2.10", "numbers, not text: 10 > 9; app releases and other machines left out");
+        assert!(bin.ends_with("/re-with-aarch64") && sum.ends_with(".sha256"));
+        assert!(newest(&json!([]), "aarch64").is_none());
+    }
+
+    #[test]
+    fn versions() {
+        assert!(newer("0.2.10", "0.2.9"));
+        assert!(newer("0.2.1", "0.2.0-dev"));
+        assert!(!newer("0.2.0", "0.2.0-dev") && !newer("0.2.9", "0.2.9") && !newer("0.1.99", "0.2.0"));
+    }
+
+    #[test]
+    fn sha256_line() {
+        let h = "D77D4EA4C4477B09C68032C80D5E1BC5F8A2079424DD580A27F8BA4FD24B9711";
+        assert_eq!(sum_of(&format!("{h}  re-with-aarch64\n")).as_deref(), Some(h.to_ascii_lowercase().as_str()));
+        assert_eq!(sum_of("abc  file"), None);
+        assert_eq!(hex(&Sha256::digest(b"")), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    }
+}
