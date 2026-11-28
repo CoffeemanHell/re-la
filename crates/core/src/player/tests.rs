@@ -2111,14 +2111,16 @@ fn full_scan_pages() {
     assert_eq!(b.index.full_day, day);
 }
 
-// after the walk the index asks re-with for its songs' sounds; the next time only for those still without one
+// after the walk the index asks re-with for its songs' sounds; the next time only for those still without one, or with
+// an older re-with's (no print)
 #[test]
 fn sounds_after_the_walk() {
     let mut t = indexing("ix-sounds");
     t.c.tick();
+    let print = vec![0.0; crate::dj::index::PRINT];
     let calls = t.run(false, |m, q| match m {
         "search3" => library(q, 3),
-        "relay /re-with/sounds" => Some(json!({"L1": [124.0, 20, 0.7, 0.5, 0.8]})),
+        "relay /re-with/sounds" => Some(json!({"L1": [124.0, 20, 0.7, 0.5, 0.8, 1.0, print], "L2": [90.0, 8, 0.5, 0.5, 0.5]})),
         _ => None,
     });
     let posted = calls.iter().find(|c| c.starts_with("relay /re-with/sounds")).expect("posted");
@@ -2134,6 +2136,7 @@ fn sounds_after_the_walk() {
     });
     let posted = calls.iter().find(|c| c.starts_with("relay /re-with/sounds")).expect("posted again");
     assert!(!posted.contains("\"L1\""), "L1 has one: {posted}");
+    assert!(posted.contains("\"L2\""), "L2's is an older re-with's: {posted}");
 }
 
 #[test]

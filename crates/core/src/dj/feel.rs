@@ -49,8 +49,11 @@ impl Feel {
         }
         let mean: [f32; PRINT] = std::array::from_fn(|i| (sum[i] / n.max(1) as f64) as f32);
         let sd: [f32; PRINT] = std::array::from_fn(|i| ((sq[i] / n.max(1) as f64 - f64::from(mean[i]).powi(2)).max(0.0).sqrt() as f32).max(1e-6));
-        let idf = count.into_iter().map(|(m, c)| (m, (1.0 + tagged as f32 / c as f32).ln())).collect();
-        Feel { sd, idf, energetic: ix.word_id("Energetic"), mellow: ix.word_id("Mellow") }
+        let idf: HashMap<u32, f32> = count.into_iter().map(|(m, c)| (m, (1.0 + tagged as f32 / c as f32).ln())).collect();
+        // only a word the library's mood tags use: the word list also holds artists, albums and genres
+        let used = |w: &str| ix.word_id(w).filter(|m| idf.contains_key(m));
+        let (energetic, mellow) = (used("Energetic"), used("Mellow"));
+        Feel { sd, idf, energetic, mellow }
     }
 
     /// How alike two songs sound, 0..1 (a song of the same album ~0.5, a random one ~0.3); None without both prints.
@@ -82,14 +85,15 @@ impl Feel {
         c
     }
 
-    /// How much of the song's moods the context shares, rare words counting more, 0..1; None when either has none.
+    /// How much of the song's moods the context shares, rare words counting more, 0..1 (a guessed mood, of the song or
+    /// of the context, counts for its weight); None when either has none.
     pub fn moods_near(&self, s: &Song, context: &HashMap<u32, f32>) -> Option<f32> {
         let mine = self.moods(s);
         if mine.is_empty() || context.is_empty() {
             return None;
         }
         let idf = |m: u32| self.idf.get(&m).copied().unwrap_or(1.0);
-        let all: f32 = mine.iter().map(|&(m, w)| w * idf(m)).sum();
+        let all: f32 = mine.iter().map(|&(m, _)| idf(m)).sum();
         let shared: f32 = mine.iter().map(|&(m, w)| w * context.get(&m).copied().unwrap_or(0.0) * idf(m)).sum();
         Some(shared / all.max(1e-6))
     }
@@ -106,7 +110,7 @@ impl Feel {
         };
         let sound = sound.map_or(0.0, |v| 0.45 * (f64::from(v) - 0.35));
         let mood = self.moods_near(s, moods).map_or(0.0, |v| 0.4 * (f64::from(v) - 0.3));
-        sound + mood
+        (sound + mood).clamp(-0.25, 0.4)
     }
 }
 
@@ -131,7 +135,8 @@ mod tests {
 
     #[test]
     fn alike_sounds_and_moods() {
-        let ix = ix();
+        let mut ix = ix();
+        ix.upsert(&json!({"id": "m", "title": "m", "artist": "Mellow"}), 1);
         let f = Feel::of(&ix);
         let g = |id: &str| ix.get(id).unwrap();
         let (near, far) = (f.like(g("dark1"), g("dark2")).unwrap(), f.like(g("dark1"), g("calm")).unwrap());
@@ -140,7 +145,8 @@ mod tests {
         let ctx = f.context(&[g("dark1")]);
         assert_eq!(f.moods_near(g("dark2"), &ctx), Some(1.0));
         assert_eq!(f.moods_near(g("calm"), &ctx), Some(0.0));
-        // untagged: guessed from energy, at half weight; Mellow is not a word this library uses, so none
+        // untagged: guessed from energy, at half weight; Mellow is not a word this library's moods use, so none
+        // (not even with an artist named so)
         assert_eq!(f.moods(g("none")), vec![]);
         assert!(f.moods(g("loud")).is_empty(), "no Energetic tag in the library either");
         let after_dark = f.part(g("dark2"), Some(g("dark1")), &[g("dark1")], &ctx);
@@ -157,5 +163,14 @@ mod tests {
         let e = ix.word_id("Energetic").unwrap();
         assert_eq!(f.moods(ix.get("loud").unwrap()), vec![(e, MADE)]);
         assert_eq!(f.moods(ix.get("none").unwrap()), vec![(ix.word_id("Mellow").unwrap(), MADE)]);
+        // a guessed mood shares at half weight, whichever side it is on
+        let tagged = f.context(&[ix.get("t").unwrap()]);
+        assert_eq!(f.moods_near(ix.get("loud").unwrap(), &tagged), Some(MADE));
+        let guessed = f.context(&[ix.get("loud").unwrap()]);
+        let e_only = Song { moods: vec![e], ..Song::default() };
+        assert_eq!(f.moods_near(&e_only, &guessed), Some(MADE));
+        // the feel part stays in its range
+        let p = f.part(ix.get("t").unwrap(), Some(ix.get("t").unwrap()), &[ix.get("t").unwrap()], &tagged);
+        assert!(p <= 0.4, "{p}");
     }
 }

@@ -431,10 +431,7 @@ fn real_library() {
         if f.len() == 14 {
             sound.steady = n(10);
             let p: Vec<f32> = f[11].split(',').filter_map(|x| x.parse().ok()).collect();
-            sound.print = p.try_into().ok().map(|mut p: [f32; crate::dj::index::PRINT]| {
-                p[17] = p[17].clamp(0.0, 1e4).ln_1p(); // a file from before the pulse was kept as its log
-                p
-            });
+            sound.print = p.try_into().ok();
             moods = f[12].split(';').map(|m| m.trim().to_string()).filter(|m| !m.is_empty()).collect();
         }
         let gs: Vec<Value> = genres.iter().map(|g| json!({"name": g})).collect();
@@ -487,7 +484,17 @@ fn real_library() {
                 let cur = by_id[queue[idx]["id"].as_str().unwrap()];
                 let sim = similar(cur, &mut rng);
                 let ids: Vec<String> = sim.iter().map(|s| s["id"].as_str().unwrap().to_string()).collect();
-                let mut pool = sim.clone();
+                // without: the pool's own copies carry no moods either (pick puts them in the index)
+                let mut pool: Vec<Value> = sim
+                    .iter()
+                    .map(|s| {
+                        let mut s = s.clone();
+                        if !feel {
+                            s["moods"] = json!([]);
+                        }
+                        s
+                    })
+                    .collect();
                 let kk = Knobs { batch: need as i32, ..k.clone() };
                 pool.extend(extra_ids(&b, &queue[..=idx], &queue[idx + 1..], &kk, DAY, &mut rng).into_iter().map(|id| json!({ "id": id })));
                 let (h, u) = queue.split_at(idx + 1);
