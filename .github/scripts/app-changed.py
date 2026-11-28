@@ -26,7 +26,8 @@ def packages(rev):
         name, *rest = dep.split(" ", 2)
         source = rest[1].strip("()") if len(rest) > 1 else None
         return [p for p in by_name.get(name, [])
-                if (not rest or p["version"] == rest[0]) and (source is None or p.get("source") == source)]
+                if (not rest or p["version"] == rest[0])
+                and (source is None or (p.get("source") or "").split("#")[0] == source.split("#")[0])]  # git: no #commit in an edge
 
     # re-with: rela-core's tests run it, and relay.yml runs those tests for relay changes
     todo = [p for p in pkgs if "source" not in p and p["name"] != "re-with"]

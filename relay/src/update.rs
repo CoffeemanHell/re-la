@@ -149,6 +149,8 @@ fn update(status: &Path, force: bool) -> Result<String, String> {
         return Err(format!("{bin_url}: sha256 {got}, the release says {want}"));
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    // replaced while this one runs: Linux names the old file "<path> (deleted)"; the path is still where re-with lives
+    let exe = exe.to_str().and_then(|p| p.strip_suffix(" (deleted)")).map_or(exe.clone(), std::path::PathBuf::from);
     // one update at a time (the timer and one run by hand): they share the two files below
     let lock = std::fs::File::create(exe.with_file_name(".re-with.update.lock")).map_err(|e| format!("lock: {e}"))?;
     if lock.try_lock().is_err() {
