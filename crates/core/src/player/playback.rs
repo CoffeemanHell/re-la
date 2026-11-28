@@ -432,7 +432,9 @@ impl PlayerCore {
         let searching = self.dj_brain().session.searching(now, &w);
         let at = ((self.idx + 1).max(0) as usize).min(self.queue.len());
         let history = self.queue[..at].to_vec();
-        let extra = extra_ids(&self.brain.as_ref().unwrap().1, &history, &w, day, &mut self.rng);
+        let extra = extra_ids(&self.brain.as_ref().unwrap().1, &history, &self.queue[at..], &w, day, &mut self.rng);
+        // bare ({"id"}): fetched only if picked; after Navidrome's songs, so a song both sent stays whole
+        let extra: Vec<Value> = extra.iter().map(|id| serde_json::json!({ "id": id })).collect();
         let fetch = Arc::new(Mutex::new(Fetch { pool: vec![], similar: vec![], pending: 0 }));
         let finish = Arc::new(Mutex::new(Some(finish)));
         let mut calls = vec![("getSimilarSongs", q(&[("id", &seed_id), ("count", "50")]), "similarSongs", true)];
@@ -445,11 +447,10 @@ impl PlayerCore {
         }
         {
             let mut f = fetch.lock().unwrap();
-            f.pool.extend(extra.iter().map(|id| serde_json::json!({ "id": id }))); // bare: fetched only if picked
             f.pending = calls.len();
         }
         for (method, params, key, is_similar) in calls {
-            let (fetch, finish, w) = (fetch.clone(), finish.clone(), w.clone());
+            let (fetch, finish, w, extra) = (fetch.clone(), finish.clone(), w.clone(), extra.clone());
             self.api(method, params, true, move |c, r| {
                 let mut f = fetch.lock().unwrap();
                 let got = r.map(|r| songs_of(&r, key)).unwrap_or_default();
@@ -467,6 +468,7 @@ impl PlayerCore {
                     return; // another account or a new direction: these songs are not for this index
                 }
                 let at = ((c.idx + 1).max(0) as usize).min(c.queue.len());
+                f.pool.extend(extra);
                 let pool = similar_append(&c.queue, &f.pool);
                 c.dj_brain();
                 let brain = &mut c.brain.as_mut().unwrap().1;
@@ -503,6 +505,10 @@ impl PlayerCore {
                         {
                             let mut d = done.lock().unwrap();
                             if let Some(song) = r.map(|r| r["song"].clone()).filter(Value::is_object) {
+                                let row = c.brain.as_mut().and_then(|b| b.1.last_pick.as_mut()).into_iter().flat_map(|w| &mut w.rows);
+                                for row in row.filter(|row| row.id == id) {
+                                    (row.title, row.artist) = (text(&song["title"]).to_string(), text(&song["artist"]).to_string());
+                                }
                                 let why = d.0[i]["djWhy"].clone();
                                 d.0[i] = song;
                                 d.0[i]["djWhy"] = why;
@@ -558,10 +564,14 @@ impl PlayerCore {
         let relay = text(self.options.get("relayUrl").unwrap_or(&Value::Null));
         let Some(url) = crate::relay::url(&self.login.server, &relay, &["sounds"]) else { return };
         let ids: Vec<&str> = self.dj_brain().index.songs.iter().filter(|s| s.sound.is_none()).map(|s| s.id.as_str()).collect();
-        if ids.is_empty() {
-            return;
+        // re-with takes up to 50 000 ids (8 MiB) a request; each chunk lands on its own
+        let bodies: Vec<Vec<u8>> = ids.chunks(20_000).map(|c| serde_json::to_vec(c).unwrap_or_default()).collect();
+        for body in bodies {
+            self.sounds_ask(url.clone(), body);
         }
-        let body = serde_json::to_vec(&ids).unwrap_or_default();
+    }
+
+    fn sounds_ask(&mut self, url: url::Url, body: Vec<u8>) {
         let generation = self.generation;
         let then = move |c: &mut PlayerCore, r: Option<Vec<u8>>| {
             if generation != c.generation {

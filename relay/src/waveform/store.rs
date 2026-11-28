@@ -159,6 +159,15 @@ impl Store {
         self.sounds.get(id).map(|(_, s)| *s)
     }
 
+    /// Forgets the song's sound (made from a file that has changed since), so it is not served for the new one.
+    pub fn forget_sound(&mut self, id: &str) {
+        if self.sounds.remove(id).is_some()
+            && let Some(p) = self.path(id)
+        {
+            let _ = std::fs::remove_file(p.with_extension("snd"));
+        }
+    }
+
     pub fn save_sound(&mut self, id: &str, key: &Key, s: &Sound) -> io::Result<()> {
         let path = self.path(id).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "unsafe id"))?.with_extension("snd");
         let suffix = clean_suffix(&key.suffix);

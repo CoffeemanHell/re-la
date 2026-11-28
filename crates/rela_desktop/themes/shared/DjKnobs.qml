@@ -10,7 +10,7 @@ QtObject {
         { key: "radioLanguage", label: qsTr("Dil bağlılığı"), unit: "%", from: 0, to: 100, step: 10, def: 80, group: "pick", kind: "slider",
           hint: qsTr("Çalan şarkının dilinde ne kadar kalınsın. Yüksekken Türkçe bir şarkıdan sonra Türkçe şarkılar gelir; 0'da Navidrome'un önerdiği gibi karışık.") },
         { key: "djSmooth", label: qsTr("Geçiş yumuşaklığı"), unit: "%", from: 0, to: 100, step: 10, def: 50, group: "pick", kind: "slider",
-          hint: qsTr("Bir şarkıdan ötekine tempo ve enerji ne kadar az sıçrasın. Yüksekken sakin bir şarkının ardından birden hareketli bir şarkı gelmez.") }
+          hint: qsTr("Bir şarkıdan ötekine tempo ve enerji ne kadar az sıçrasın. Yüksekken sakin bir şarkının ardından birden hareketli bir şarkı gelmesi zorlaşır.") }
     ]
     // the entries of one settings page, in table order
     function of(group) { return knobs.filter(k => k.group === group) }

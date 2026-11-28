@@ -19,7 +19,7 @@ With **DJ modu** on (Settings → DJ; on the desktop also the **DJ** button in t
 - **Why this song?** Each song the DJ adds says why under its name, in the queue and on Now Playing: "similar to …", "in line with the shoegaze you just heard", "more in Turkish", "keeps the tempo and energy".
 - **More like this / Less like this:** in a song's menu (desktop) or on Now Playing. A strong push for this sitting. *Less like this* also moves on to the next song without counting a skip. Early skips push the sitting away too; a few in a row mean you are looking for something else, and the DJ's upcoming picks make way.
 - **DJ durumu** (DJ state, in Settings → DJ): the songs the DJ weighed for its last pick, best first, with each score's parts: Navidrome's "similar", fit with this sitting, genre, language, flow (tempo and energy), played lately. The picked ones stand out, numbered in playing order.
-- **Settings:** two. **Dil bağlılığı** (how strongly to stay in the language that plays; 0 takes Navidrome's mix as it comes) and **Geçiş yumuşaklığı** (how little tempo and energy may jump; high never follows a calm song with a loud one). **Varsayılanlara dön** puts them back.
+- **Settings:** two. **Dil bağlılığı** (how strongly to stay in the language that plays; 0 takes Navidrome's mix as it comes) and **Geçiş yumuşaklığı** (how little tempo and energy may jump; high makes a loud song after a calm one much less likely). **Varsayılanlara dön** puts them back.
 
 ## SUB/WAVE radio
 

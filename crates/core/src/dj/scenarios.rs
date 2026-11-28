@@ -194,7 +194,7 @@ fn sit(lib: &Lib, seed: &str, k: &Knobs, steps: usize, rng_seed: u64, skip: impl
             pool.extend(lib.random_genre(&cur, 50, &mut rng));
             let history = &queue[..=idx];
             let kk = Knobs { batch: need as i32, ..k.clone() };
-            for id in extra_ids(&b, history, &kk, DAY, &mut rng) {
+            for id in extra_ids(&b, history, &queue[idx + 1..], &kk, DAY, &mut rng) {
                 pool.push(json!({ "id": id }));
             }
             let (h, u) = queue.split_at(idx + 1);
@@ -470,7 +470,7 @@ fn real_library() {
                 let ids: Vec<String> = sim.iter().map(|s| s["id"].as_str().unwrap().to_string()).collect();
                 let mut pool = sim.clone();
                 let kk = Knobs { batch: need as i32, ..k.clone() };
-                pool.extend(extra_ids(&b, &queue[..=idx], &kk, DAY, &mut rng).into_iter().map(|id| json!({ "id": id })));
+                pool.extend(extra_ids(&b, &queue[..=idx], &queue[idx + 1..], &kk, DAY, &mut rng).into_iter().map(|id| json!({ "id": id })));
                 let (h, u) = queue.split_at(idx + 1);
                 let got: Vec<Value> = pick(&mut b, &pool, h, u, &ids, &kk, false, DAY, &mut rng)
                     .into_iter()

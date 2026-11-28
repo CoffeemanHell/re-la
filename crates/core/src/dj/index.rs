@@ -23,9 +23,12 @@ pub fn guess_language(song: &Value) -> (String, bool) {
         return ("tr".into(), true);
     }
     let all = format!("{} {} {}", text(&song["title"]), text(&song["artist"]), text(&song["album"]));
+    // Turkish letters first: "Café" on an album "Şarkılar" is Turkish, not French
+    if all.contains(['ğ', 'Ğ', 'ş', 'Ş', 'ı', 'İ']) {
+        return ("tr".into(), true);
+    }
     for c in all.chars() {
         let lang = match c {
-            'ğ' | 'Ğ' | 'ş' | 'Ş' | 'ı' | 'İ' => "tr",
             'ä' | 'Ä' | 'ß' => "de",
             'ñ' | 'Ñ' | '¿' | '¡' => "es",
             'ã' | 'õ' | 'Ã' | 'Õ' => "pt",
@@ -343,6 +346,7 @@ mod tests {
         assert_eq!(g("Love of My Life", "Queen", "Rock"), ("en".into(), false));
         assert_eq!(g("Gel Bu Gece", "X", "Pop"), ("tr".into(), false));
         assert_eq!(g("Mädchen", "X", "Pop"), ("de".into(), true));
+        assert_eq!(g("Café", "Şebnem", "Pop"), ("tr".into(), true), "Turkish letters before a shared accent");
         assert_eq!(g("Song", "The Who", "Rock"), (String::new(), false), "the artist's name is not a clue");
     }
 

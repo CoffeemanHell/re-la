@@ -22,7 +22,8 @@ pub async fn get(http: &reqwest::Client, url: url::Url, login: &Login) -> Option
         .send()
         .await
         .ok()?;
-    Some(r.error_for_status().ok()?.bytes().await.ok()?.into())
+    r.status().is_success().then_some(())?;
+    Some(r.bytes().await.ok()?.into())
 }
 
 /// The body of a 2xx answer to a POST of `body` (JSON), the login in headers.
@@ -37,7 +38,8 @@ pub async fn post(http: &reqwest::Client, url: url::Url, login: &Login, body: Ve
         .send()
         .await
         .ok()?;
-    Some(r.error_for_status().ok()?.bytes().await.ok()?.into())
+    r.status().is_success().then_some(())?;
+    Some(r.bytes().await.ok()?.into())
 }
 
 /// re-with's sounds (`POST /sounds`): {id: [bpm, camelot, energy, intro, outro]}; entries that do not read so are left
@@ -45,7 +47,7 @@ pub async fn post(http: &reqwest::Client, url: url::Url, login: &Login, body: Ve
 pub fn sounds(body: &[u8]) -> Vec<(String, crate::dj::index::Sound)> {
     let Ok(Value::Object(m)) = serde_json::from_slice::<Value>(body) else { return vec![] };
     let one = |v: &Value| {
-        let n = |i: usize| v.get(i)?.as_f64().filter(|x| x.is_finite());
+        let n = |i: usize| v.get(i)?.as_f64().filter(|x| (*x as f32).is_finite());
         Some(crate::dj::index::Sound {
             bpm: n(0)? as f32,
             key: n(1)?.clamp(0.0, 24.0) as u8,

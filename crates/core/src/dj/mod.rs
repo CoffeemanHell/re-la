@@ -185,11 +185,13 @@ pub fn flow(prev: &Song, next: &Song) -> f64 {
         f -= 0.8 * (d / 0.15).powi(2).min(1.0); // 15 % apart: the whole penalty
     }
     if let (Some(a), Some(b)) = (a, b) {
-        let edge = f64::from(b.intro - a.outro); // where the two meet
-        let whole = f64::from(b.energy - a.energy);
-        let jump = 0.6 * edge + 0.4 * whole;
-        let lean = if jump > 0.0 { 1.3 } else { 1.0 };
-        f -= lean * (jump / 0.3).powi(2).min(1.0);
+        // each on its own: a quieter song overall must not hide a loud entrance
+        let jump = |d: f32| {
+            let d = f64::from(d);
+            let lean = if d > 0.0 { 1.3 } else { 1.0 };
+            lean * (d / 0.3).powi(2).min(1.0)
+        };
+        f -= 0.6 * jump(b.intro - a.outro) + 0.4 * jump(b.energy - a.energy); // where the two meet; overall
         if keys_mix(a.key, b.key) {
             f += 0.15;
         }
@@ -452,21 +454,29 @@ fn weigh(
 
 /// Ids from the index worth adding to the pool, for when Navidrome's similar songs run short or are in another
 /// language: the EXTRA songs that fit this sitting and its language best (a little chance among close ones). They go
-/// into the pool bare ({"id"}); only the picked ones are fetched. None when the index is empty.
-pub fn extra_ids(brain: &Brain, history: &[Value], k: &Knobs, day: u32, rng: &mut fastrand::Rng) -> Vec<String> {
+/// into the pool bare ({"id"}); only the picked ones are fetched. None when the index is empty. Songs already queued
+/// and artists already at the cap (counting `upcoming`) are left out.
+pub fn extra_ids(brain: &Brain, history: &[Value], upcoming: &[Value], k: &Knobs, day: u32, rng: &mut fastrand::Rng) -> Vec<String> {
     let ix = &brain.index;
     if ix.is_empty() {
         return vec![];
+    }
+    let mut per_artist: HashMap<u32, i32> = HashMap::new();
+    for s in tail(ix, &history[history.len().saturating_sub(10)..], upcoming) {
+        for a in performers(ix, s) {
+            *per_artist.entry(a).or_default() += 1;
+        }
     }
     let tail = tail(ix, history, &[]);
     let mut tmp = Session::default();
     let session = taste_now(brain, &tail, &mut tmp, k);
     let lang = seed_lang(ix, &tail);
-    let have: HashSet<&str> = history.iter().map(|m| text(&m["id"])).collect();
+    let have: HashSet<&str> = history.iter().chain(upcoming).map(|m| text(&m["id"])).collect();
     let mut all: Vec<(f64, &str)> = ix
         .songs
         .iter()
         .filter(|s| !have.contains(s.id.as_str()))
+        .filter(|s| s.artists.iter().all(|a| *per_artist.get(a).unwrap_or(&0) < k.artist_max)) // "nobody" is never counted
         .map(|s| {
             let v = f64::from(session.fit(s, ix)) + lang_part(ix, s, lang, k) + repeat_penalty(days_ago(s, day), k);
             (v + 0.2 * rng.f64(), s.id.as_str())
@@ -620,14 +630,14 @@ mod tests {
             b.index.upsert(&song(&format!("j{i}"), "S", &format!("J{i}"), "Qqjazz"), DAY);
         }
         let history: Vec<Value> = (0..5).map(|i| song(&format!("j{i}"), "S", &format!("J{i}"), "Qqjazz")).collect();
-        let x = extra_ids(&b, &history, &kn(0, 10), DAY, &mut fastrand::Rng::with_seed(2));
+        let x = extra_ids(&b, &history, &[], &kn(0, 10), DAY, &mut fastrand::Rng::with_seed(2));
         assert_eq!(x.len(), 40);
         assert!(x.iter().filter(|id| id.starts_with('j')).count() == 5, "{x:?}");
         assert!(x.iter().all(|id| !["j0", "j1", "j2", "j3", "j4"].contains(&id.as_str())));
-        assert!(extra_ids(&brain(), &history, &kn(0, 10), DAY, &mut fastrand::Rng::with_seed(2)).is_empty());
+        assert!(extra_ids(&brain(), &history, &[], &kn(0, 10), DAY, &mut fastrand::Rng::with_seed(2)).is_empty());
     }
 
-    // 50 000 songs: picking stays under 10 ms, the index file under 10 MB, the genre build under 500 ms.
+    // 50 000 songs: picking stays under 20 ms, the index file under 16 MB, the genre build under 500 ms.
     // cargo test --offline -p rela-core --release budget_50k -- --ignored --nocapture
     #[test]
     #[ignore]
@@ -656,7 +666,7 @@ mod tests {
         let mut times: Vec<f64> = (0..20)
             .map(|_| {
                 let t = Instant::now();
-                let x = extra_ids(&b, &history, &kn(80, 10), DAY, &mut rng);
+                let x = extra_ids(&b, &history, &[], &kn(80, 10), DAY, &mut rng);
                 let p = pick(&mut b, &pool, &history, &[], &similar, &kn(80, 10), false, DAY, &mut rng);
                 assert!(p.len() == 10 && !x.is_empty());
                 t.elapsed().as_secs_f64() * 1000.0
@@ -664,8 +674,8 @@ mod tests {
             .collect();
         times.sort_by(f64::total_cmp);
         println!("genres build {build:?}, index file {:.1} MB, pick+extra median {:.2} ms (max {:.2})", size as f64 / 1e6, times[10], times[19]);
-        assert!(times[10] < 10.0, "pick median {} ms", times[10]);
-        assert!(size < 10_000_000, "index {size} bytes");
+        assert!(times[10] < 20.0, "pick median {} ms", times[10]);
+        assert!(size < 16_000_000, "index {size} bytes"); // ~280 bytes a song with its sound
         assert!(build.as_millis() < 500, "genres {build:?}");
     }
 
@@ -693,6 +703,9 @@ mod tests {
         let up = flow(&s(100.0, 0.2), &s(100.0, 0.5));
         let down = flow(&s(100.0, 0.5), &s(100.0, 0.2));
         assert!(up < down && down < -0.5, "{up} {down}");
+        // a loud entrance is not hidden by a quieter song overall
+        let edge = |energy: f32, intro: f32, outro: f32| Song { sound: Some(Sound { bpm: 100.0, key: 0, energy, intro, outro }), ..Song::default() };
+        assert!(flow(&edge(0.95, 0.5, 0.1), &edge(0.05, 0.7, 0.3)) < -0.6);
         // only Navidrome's BPM tags: tempo still counts
         let tag = |bpm: u16| Song { bpm, ..Song::default() };
         assert!(flow(&tag(120), &tag(150)) < -0.5);

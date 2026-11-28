@@ -79,7 +79,7 @@ impl Shared {
 /// Router with the WebSocket endpoint at `/`, waveforms at `/waveform/{id}` and `/transcodings` (Caddy strips the
 /// `/re-with` prefix). Must be called inside a tokio runtime: it starts the grace-period ticker and the waveform scanner.
 pub fn app(cfg: Config) -> Router {
-    let http = reqwest::Client::builder().timeout(Duration::from_secs(10)).build().expect("http client");
+    let http = reqwest::Client::builder().timeout(Duration::from_secs(10)).referer(false).build().expect("http client");
     let progress = Arc::new(Mutex::new(status::Progress::default()));
     let nd = cfg.waveforms.as_ref().map(|w| waveform::Navidrome::new(http.clone(), cfg.navidrome.clone(), w.account.clone()));
     let transcodings = transcodings::router(nd, http.clone(), cfg.navidrome.clone());

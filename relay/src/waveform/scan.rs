@@ -125,6 +125,7 @@ async fn pass(nd: &Navidrome, store: &Mutex<Store>, ffmpeg: &str, last: &Option<
             };
             if let Err(e) = made.and_then(|s| store.lock().unwrap().save_sound(&song.id, &song.key, &s).map_err(|e| e.to_string())) {
                 eprintln!("sound {}: {e}", song.id);
+                store.lock().unwrap().forget_sound(&song.id); // the old one was made from another file
             }
         }
         let made = match fetched {

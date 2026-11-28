@@ -1,6 +1,7 @@
 //! `GET /waveform/{id}`: a made song's levels for a logged-in client that can see the song.
 //! `POST /sounds` (a JSON array of song ids): the sounds of those songs, for a logged-in client. Only ids the client
 //! sends: it knows them from its own library walk, so nobody learns of songs they could not list.
+use super::sound::Sound;
 use super::{Store, body, safe_id};
 use axum::Router;
 use axum::extract::{Path, State};
@@ -84,8 +85,8 @@ async fn waveform(State(c): State<Ctx>, Path(id): Path<String>, h: HeaderMap) ->
     }
 }
 
-/// The most ids one request may ask for: a big library in one go.
-const MAX_IDS: usize = 200_000;
+/// The most ids one request may ask for; with ids up to ~160 characters they fit the 8 MiB body cap.
+const MAX_IDS: usize = 50_000;
 
 async fn sounds(State(c): State<Ctx>, h: HeaderMap, body: axum::body::Bytes) -> Response {
     let Some(store) = &c.store else { return StatusCode::NOT_FOUND.into_response() };
@@ -98,15 +99,13 @@ async fn sounds(State(c): State<Ctx>, h: HeaderMap, body: axum::body::Bytes) -> 
         Can::NotFound | Can::Denied => return StatusCode::UNAUTHORIZED.into_response(),
         Can::Unavailable => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
     }
-    let st = store.lock().unwrap();
-    let mut out = serde_json::Map::new();
-    for id in ids {
-        // energy < 0: nothing to hear in it
-        if let Some(s) = st.sound(&id).filter(|s| s.energy >= 0.0) {
-            let r = |v: f32| (f64::from(v) * 1000.0).round() / 1000.0;
-            out.insert(id, serde_json::json!([r(s.bpm), s.key, r(s.energy), r(s.intro), r(s.outro)]));
-        }
-    }
-    drop(st);
+    // energy < 0: nothing to hear in it. Copied out so the store is not held while the answer is built.
+    let found: Vec<(String, Sound)> = {
+        let st = store.lock().unwrap();
+        ids.into_iter().filter_map(|id| st.sound(&id).filter(|s| s.energy >= 0.0).map(|s| (id, s))).collect()
+    };
+    let r = |v: f32| (f64::from(v) * 1000.0).round() / 1000.0;
+    let out: serde_json::Map<String, Value> =
+        found.into_iter().map(|(id, s)| (id, serde_json::json!([r(s.bpm), s.key, r(s.energy), r(s.intro), r(s.outro)]))).collect();
     ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "private, no-store")], Value::Object(out).to_string()).into_response()
 }
