@@ -512,7 +512,7 @@ impl PlayerCore {
                                 let why = d.0[i]["djWhy"].clone();
                                 d.0[i] = song;
                                 d.0[i]["djWhy"] = why;
-                            } else if let Some(b) = c.brain.as_mut() {
+                            } else if let Some(b) = c.brain.as_mut().filter(|_| generation == c.generation) {
                                 b.1.gone.insert(id.clone());
                             }
                             d.1 -= 1;

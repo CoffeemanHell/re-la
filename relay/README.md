@@ -71,8 +71,9 @@ Add `deploy/Caddyfile.snippet` to your Navidrome site block in the Caddyfile, th
 
 ## Status
 
-On the server, `sudo re-with status` shows what re-with is doing, redrawn every second (Ctrl-C quits): the waveform
-pass (done / total, the song now, rate and time left, errors), Navidrome's scan, and how many people are listening
+On the server, `sudo re-with status` shows what re-with is doing, redrawn every second (Ctrl-C quits): the analysis
+pass (done / total, how many songs need a waveform and how many a sound, the song now and its step: download, sound
+or waveform; rate and time left, errors, waveforms and sounds on disk), Navidrome's scan, and how many people are listening
 together (counts only). It reads the unix socket `/run/re-with/status.sock` (the unit's `RuntimeDirectory`), never
 a TCP port, so nothing of it reaches the internet. Piped, it prints once. `STATUS_SOCKET` points it elsewhere.
 

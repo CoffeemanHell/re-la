@@ -145,6 +145,11 @@ impl Store {
         v
     }
 
+    /// (waveforms, sounds, sounds with nothing to hear)
+    pub fn counts(&self) -> (usize, usize, usize) {
+        (self.keys.len(), self.sounds.len(), self.sounds.values().filter(|(_, s)| s.energy < 0.0).count())
+    }
+
     /// The key the song's sound was made from.
     pub fn sound_key(&self, id: &str) -> Option<&Key> {
         self.sounds.get(id).map(|(k, _)| k)

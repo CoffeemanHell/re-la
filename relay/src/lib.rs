@@ -102,13 +102,16 @@ pub fn app(cfg: Config) -> Router {
         let (s, started) = (shared.clone(), std::time::Instant::now());
         let snapshot = move || {
             let (online, groups) = s.hub.lock().unwrap().summary();
-            let stored = store.as_ref().map(|st| st.lock().unwrap().ids().len());
+            let (stored, counts) = store.as_ref().map(|st| {
+                let st = st.lock().unwrap();
+                (st.ids().len(), st.counts())
+            }).unzip();
             json!({
                 "version": env!("CARGO_PKG_VERSION"),
                 "uptime_s": started.elapsed().as_secs(),
                 "rss_kb": status::rss_kb(),
                 "sync": {"online": online, "groups": groups},
-                "waveforms": progress.lock().unwrap().json(stored),
+                "waveforms": progress.lock().unwrap().json(stored, counts),
             })
         };
         if let Err(e) = status::serve(path, snapshot) {
