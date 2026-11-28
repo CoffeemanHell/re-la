@@ -394,7 +394,7 @@ fn weigh(
     }
 
     let en = crate::i18n::english();
-    let seed = history.last();
+    let seed = upcoming.last().or(history.last()); // what the batch follows on from: the last song queued
     let seed_title = seed.map_or("", |m| text(&m["title"]));
     let mut place: Vec<Option<usize>> = vec![None; cands.len()];
     for (n, &i) in chosen.iter().enumerate() {
