@@ -819,8 +819,8 @@ Item {
         function test_dj_knob_table() {
             const k = DjKnobs.knobs.filter(e => e.key === "djSmooth")[0]
             verify(DjKnobs.isDefault(k, 50) && DjKnobs.isDefault(k, undefined) && !DjKnobs.isDefault(k, 60))
-            compare(DjKnobs.of("pick").length, 2)
-            compare(DjKnobs.knobs.length, 2)
+            compare(DjKnobs.of("pick").length, 3)
+            compare(DjKnobs.knobs.length, 3)
         }
         function test_dj_why_in_queue() {
             const r = make(songRow, { inQueue: true, song: { id: "s1", title: "Song", artist: "A", djWhy: "Sürpriz" } })

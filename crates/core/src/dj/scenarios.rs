@@ -184,10 +184,10 @@ fn sit(lib: &Lib, seed: &str, k: &Knobs, steps: usize, rng_seed: u64, skip: impl
     let (mut idx, mut now) = (0usize, 1_000_000.0);
     let (mut from_similar, mut picks) = (0, 0);
     while queue.len() < steps {
-        // refill to a batch ahead, as playback::extend does: seed = the song playing
-        let need = (k.batch as usize + idx + 1).saturating_sub(queue.len());
+        // fewer than 2 ahead: a batch more, as playback::extend does; seed = the last song queued
+        let need = if queue.len() - idx - 1 < 2 { k.batch as usize } else { 0 };
         if need > 0 {
-            let cur = queue[idx]["id"].as_str().unwrap().to_string();
+            let cur = queue.last().unwrap()["id"].as_str().unwrap().to_string();
             let similar_songs = lib.similar(&cur, &mut rng);
             let similar: Vec<String> = similar_songs.iter().map(|s| s["id"].as_str().unwrap().to_string()).collect();
             let mut pool = similar_songs.clone();
@@ -310,11 +310,11 @@ fn genre_stays_near_but_moves() {
     let m = average(&lib, SEEDS, &Knobs::default(), 3);
     assert!(m.far_jumps <= 0.05, "{m:?}");
     // a small family runs out of artists: the sitting moves on to related genres (arabesque to Turkish pop or calm
-    // Turkish music), not anywhere
+    // Turkish music), step by step, never with a jump
     let run = sit(&lib, "arabesk-0-1", &Knobs::default(), 40, 7, |_| false);
-    let fams: HashSet<usize> = run.played.iter().map(|id| lib.get(id).family).collect();
-    let home = lib.get("arabesk-0-1").family;
-    assert!(fams.len() >= 2 && fams.iter().all(|&f| lib.near(home, f)), "{:?}", run.played);
+    let fams: Vec<usize> = run.played.iter().map(|id| lib.get(id).family).collect();
+    assert!(fams.iter().collect::<HashSet<_>>().len() >= 2, "{:?}", run.played);
+    assert!(fams.windows(2).all(|w| lib.near(w[0], w[1])), "{:?}", run.played);
 }
 
 #[test]

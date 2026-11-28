@@ -301,9 +301,12 @@ fn weigh(
     let tail = tail(ix, history, upcoming);
     let mut tmp = Session::default();
     let session = taste_now(brain, &tail, &mut tmp, k);
-    let lang = seed_lang(ix, &tail[..tail.len().min(history.len())]);
-    // genres of the last 3 songs: where the music is now
-    let mut context: Vec<u32> = tail.iter().rev().take(3).flat_map(|s| s.genres.iter().copied()).collect();
+    let heard = &tail[..tail.len().min(history.len())];
+    let lang = seed_lang(ix, heard);
+    // genres of the last 3 songs heard and of the last one queued (the batch follows on from it): where the music is
+    // now. Heard songs anchor it, so a long queue cannot walk it away genre by genre.
+    let mut context: Vec<u32> = heard.iter().rev().take(3).chain(tail.last()).flat_map(|s| s.genres.iter().copied()).collect();
+    context.sort_unstable();
     context.dedup();
     let rank: HashMap<&str, usize> = similar.iter().enumerate().map(|(i, id)| (id.as_str(), i)).collect();
     let similar_w = if searching { 0.5 } else { 1.0 };

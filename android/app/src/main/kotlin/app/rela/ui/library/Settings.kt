@@ -297,12 +297,12 @@ private fun DjHeader(label: String, valueText: String, mark: Boolean, reset: () 
     if (mark) ResetMark(reset)
 }
 
-/** Segments: one button per step of the range. */
+/** Segments: one button per preset, or per step of the range when there are none. */
 @Composable
 private fun SegRow(k: Knob, value: Int, enabled: Boolean, hint: String, mark: Boolean, reset: () -> Unit, set: (Int) -> Unit) = Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
     DjHeader(str(k.label), knobText(k, value), mark, reset)
     if (hint.isNotEmpty()) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    val steps = (k.from..k.to step k.step).toList()
+    val steps = k.presets.ifEmpty { (k.from..k.to step k.step).toList() }
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 6.dp)) {
         steps.forEachIndexed { i, v ->
             SegmentedButton(
@@ -310,7 +310,7 @@ private fun SegRow(k: Knob, value: Int, enabled: Boolean, hint: String, mark: Bo
                 onClick = { set(v) },
                 enabled = enabled,
                 shape = SegmentedButtonDefaults.itemShape(i, steps.size),
-                label = { Text(knobText(k, v)) },
+                label = { Text(if (k.presets.isEmpty()) knobText(k, v) else "$v") }, // the header says "songs"
             )
         }
     }
