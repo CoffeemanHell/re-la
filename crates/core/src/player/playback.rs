@@ -512,6 +512,8 @@ impl PlayerCore {
                                 let why = d.0[i]["djWhy"].clone();
                                 d.0[i] = song;
                                 d.0[i]["djWhy"] = why;
+                            } else if let Some(b) = c.brain.as_mut() {
+                                b.1.gone.insert(id.clone());
                             }
                             d.1 -= 1;
                         }
@@ -623,7 +625,9 @@ impl PlayerCore {
                 }
                 // a server that never stops: keep what came, prune nothing, count it as walked
             } else {
-                c.dj_brain().index.retain(&ids); // the end: songs the walk did not meet are gone
+                let brain = c.dj_brain();
+                brain.index.retain(&ids); // the end: songs the walk did not meet are gone
+                brain.gone.clear();
             }
             c.dj_brain().index.full_day = day;
             c.index_done(true);

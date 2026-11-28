@@ -111,11 +111,15 @@ async fn pass(nd: &Navidrome, store: &Mutex<Store>, ffmpeg: &str, last: &Option<
     for song in todo {
         progress.lock().unwrap().current = Some((song.title.clone(), std::time::Instant::now()));
         let file = work.join(&song.id);
-        let fetched = nd.download(&song.id, &file).await;
         let (need_wave, need_sound) = {
-            let st = store.lock().unwrap();
-            (st.key(&song.id) != Some(&song.key), !st.sound_current(&song.id, &song.key))
+            let mut st = store.lock().unwrap();
+            let need = (st.key(&song.id) != Some(&song.key), !st.sound_current(&song.id, &song.key));
+            if need.1 {
+                st.forget_sound(&song.id); // made from another file (or none): not served while the new one is made
+            }
+            need
         };
+        let fetched = nd.download(&song.id, &file).await;
         if fetched.is_ok() && need_sound {
             // its own result: a song whose sound can't be worked out still gets its waveform, and the other way round
             let made = match decode::sound(ffmpeg, &file, DECODE_LIMIT).await {
@@ -125,7 +129,6 @@ async fn pass(nd: &Navidrome, store: &Mutex<Store>, ffmpeg: &str, last: &Option<
             };
             if let Err(e) = made.and_then(|s| store.lock().unwrap().save_sound(&song.id, &song.key, &s).map_err(|e| e.to_string())) {
                 eprintln!("sound {}: {e}", song.id);
-                store.lock().unwrap().forget_sound(&song.id); // the old one was made from another file
             }
         }
         let made = match fetched {

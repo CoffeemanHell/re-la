@@ -33,6 +33,8 @@ pub struct Brain {
     pub session: Session,
     /// what the last pick weighed, for a state page
     pub last_pick: Option<Weighed>,
+    /// index songs whose fetch failed (gone from the library since the last walk): not offered again until the next
+    pub gone: HashSet<String>,
     user: UserGenres,
 }
 
@@ -48,7 +50,7 @@ impl Brain {
     pub fn open_lazy(cache: &Path, data: &Path) -> Brain {
         let index = Index::open(cache.join("dj-index.json"));
         let user = UserGenres::load(&data.join("dj-genres.json"));
-        Brain { index, genres: Genres::default(), session: Session::default(), last_pick: None, user }
+        Brain { index, genres: Genres::default(), session: Session::default(), last_pick: None, gone: HashSet::new(), user }
     }
 
     /// Builds genre closeness from a copy of what it needs now, on whatever thread calls it.
@@ -475,7 +477,7 @@ pub fn extra_ids(brain: &Brain, history: &[Value], upcoming: &[Value], k: &Knobs
     let mut all: Vec<(f64, &str)> = ix
         .songs
         .iter()
-        .filter(|s| !have.contains(s.id.as_str()))
+        .filter(|s| !have.contains(s.id.as_str()) && !brain.gone.contains(&s.id))
         .filter(|s| s.artists.iter().all(|a| *per_artist.get(a).unwrap_or(&0) < k.artist_max)) // "nobody" is never counted
         .map(|s| {
             let v = f64::from(session.fit(s, ix)) + lang_part(ix, s, lang, k) + repeat_penalty(days_ago(s, day), k);
@@ -634,6 +636,8 @@ mod tests {
         assert_eq!(x.len(), 40);
         assert!(x.iter().filter(|id| id.starts_with('j')).count() == 5, "{x:?}");
         assert!(x.iter().all(|id| !["j0", "j1", "j2", "j3", "j4"].contains(&id.as_str())));
+        b.gone.insert("j5".into());
+        assert!(!extra_ids(&b, &history, &[], &kn(0, 10), DAY, &mut fastrand::Rng::with_seed(2)).contains(&"j5".to_string()), "gone");
         assert!(extra_ids(&brain(), &history, &[], &kn(0, 10), DAY, &mut fastrand::Rng::with_seed(2)).is_empty());
     }
 
