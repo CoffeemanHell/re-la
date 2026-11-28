@@ -4,6 +4,7 @@ pub mod levels;
 pub mod navidrome;
 pub mod route;
 pub mod scan;
+pub mod sound;
 pub mod store;
 
 pub use levels::{Accumulator, BINS, Levels};

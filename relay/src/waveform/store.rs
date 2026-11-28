@@ -1,5 +1,7 @@
-//! `<dir>/<id>.wf`: a song's levels and the key (size, suffix) they were made from. Written to a temp file
-//! and renamed, so a crash never leaves half a file.
+//! `<dir>/<id>.wf`: a song's levels and the key (size, suffix) they were made from; `<dir>/<id>.snd`: its sound
+//! (tempo, key, energy), one line of text with the key and the analysis version. Written to a temp file and
+//! renamed, so a crash never leaves half a file.
+use super::sound::{self, Sound};
 use super::{BINS, Levels};
 use std::collections::HashMap;
 use std::io;
@@ -70,10 +72,28 @@ fn peek(path: &std::path::Path) -> Option<Key> {
     (bins > 0 && len == at as u64 + 2 + 2 * bins).then_some(key)
 }
 
-/// The folder of `.wf` files, with every file's key in memory.
+/// A `.snd` line: `version size suffix bpm key energy intro outro lufs`; None when broken or of another version.
+fn parse_sound(line: &str) -> Option<(Key, Sound)> {
+    let f: Vec<&str> = line.split_whitespace().collect();
+    if f.len() != 9 || f[0].parse::<u8>().ok()? != sound::VERSION {
+        return None;
+    }
+    let n = |i: usize| f[i].parse::<f32>().ok().filter(|v| v.is_finite());
+    let key = Key { size: f[1].parse().ok()?, suffix: f[2].to_string() };
+    Some((key, Sound { bpm: n(3)?, key: f[4].parse().ok()?, energy: n(5)?, intro: n(6)?, outro: n(7)?, lufs: n(8)? }))
+}
+
+/// A suffix as a `.snd` line keeps it: one word.
+fn clean_suffix(s: &str) -> String {
+    let c: String = s.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    if c.is_empty() { "-".into() } else { c }
+}
+
+/// The folder of `.wf` and `.snd` files, with every waveform's key and every sound in memory.
 pub struct Store {
     dir: PathBuf,
     keys: HashMap<String, Key>,
+    sounds: HashMap<String, (Key, Sound)>,
 }
 
 impl Store {
@@ -82,20 +102,31 @@ impl Store {
         let work = dir.join(".work");
         let _ = std::fs::remove_dir_all(&work);
         std::fs::create_dir_all(&work)?;
-        let mut keys = HashMap::new();
+        let (mut keys, mut sounds) = (HashMap::new(), HashMap::new());
         for e in std::fs::read_dir(&dir)? {
             let path = e?.path();
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
-            if name.ends_with(".wf.tmp") {
+            if name.ends_with(".wf.tmp") || name.ends_with(".snd.tmp") {
                 let _ = std::fs::remove_file(&path);
             } else if let Some(id) = name.strip_suffix(".wf")
                 && safe_id(id)
                 && let Some(key) = peek(&path)
             {
                 keys.insert(id.to_string(), key);
+            } else if let Some(id) = name.strip_suffix(".snd")
+                && safe_id(id)
+            {
+                match std::fs::read_to_string(&path).ok().as_deref().and_then(parse_sound) {
+                    Some(s) => {
+                        sounds.insert(id.to_string(), s);
+                    }
+                    None => {
+                        let _ = std::fs::remove_file(&path); // broken or an older analysis: made again
+                    }
+                }
             }
         }
-        Ok(Store { dir, keys })
+        Ok(Store { dir, keys, sounds })
     }
 
     pub fn work_dir(&self) -> PathBuf {
@@ -106,8 +137,37 @@ impl Store {
         self.keys.get(id)
     }
 
+    /// Every song with a waveform or a sound.
     pub fn ids(&self) -> Vec<String> {
-        self.keys.keys().cloned().collect()
+        let mut v: Vec<String> = self.keys.keys().chain(self.sounds.keys()).cloned().collect();
+        v.sort_unstable();
+        v.dedup();
+        v
+    }
+
+    /// The key the song's sound was made from.
+    pub fn sound_key(&self, id: &str) -> Option<&Key> {
+        self.sounds.get(id).map(|(k, _)| k)
+    }
+
+    /// The song's sound was made from a file with this key (by this analysis: older ones are not loaded).
+    pub fn sound_current(&self, id: &str, key: &Key) -> bool {
+        self.sound_key(id).is_some_and(|k| k.size == key.size && k.suffix == clean_suffix(&key.suffix))
+    }
+
+    pub fn sound(&self, id: &str) -> Option<Sound> {
+        self.sounds.get(id).map(|(_, s)| *s)
+    }
+
+    pub fn save_sound(&mut self, id: &str, key: &Key, s: &Sound) -> io::Result<()> {
+        let path = self.path(id).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "unsafe id"))?.with_extension("snd");
+        let suffix = clean_suffix(&key.suffix);
+        let line = format!("{} {} {suffix} {} {} {} {} {} {}\n", sound::VERSION, key.size, s.bpm, s.key, s.energy, s.intro, s.outro, s.lufs);
+        let tmp = path.with_extension("snd.tmp");
+        std::fs::write(&tmp, line)?;
+        std::fs::rename(&tmp, &path)?;
+        self.sounds.insert(id.to_string(), (Key { size: key.size, suffix }, *s));
+        Ok(())
     }
 
     fn path(&self, id: &str) -> Option<PathBuf> {
@@ -126,9 +186,11 @@ impl Store {
 
     pub fn remove(&mut self, id: &str) {
         if let Some(p) = self.path(id) {
+            let _ = std::fs::remove_file(p.with_extension("snd"));
             let _ = std::fs::remove_file(p);
         }
         self.keys.remove(id);
+        self.sounds.remove(id);
     }
 
     pub fn read(&self, id: &str) -> Option<Vec<u8>> {
@@ -181,6 +243,25 @@ mod tests {
         std::fs::write(dir.join("a.wf"), &full[..full.len() - 100]).unwrap(); // power cut: header whole, body short
         let s = Store::open(dir.clone()).unwrap();
         assert_eq!(s.key("a"), None, "a cut file must be made again");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sounds_round_trip_and_versions() {
+        let dir = std::env::temp_dir().join(format!("rwf-snd-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut s = Store::open(dir.clone()).unwrap();
+        let snd = Sound { bpm: 123.4, key: 20, energy: 0.61, intro: 0.3, outro: 0.7, lufs: -9.2 };
+        s.save_sound("a", &key(5), &snd).unwrap();
+        std::fs::write(dir.join("old.snd"), "0 1 flac 120 1 0.5 0.5 0.5 -9\n").unwrap(); // another version
+        std::fs::write(dir.join("bad.snd"), "garbage").unwrap();
+        let mut s = Store::open(dir.clone()).unwrap();
+        assert_eq!((s.sound("a"), s.sound_key("a")), (Some(snd), Some(&key(5))));
+        assert!(s.sound_current("a", &key(5)) && !s.sound_current("a", &key(6)));
+        assert!(s.sound("old").is_none() && !dir.join("old.snd").exists() && !dir.join("bad.snd").exists());
+        assert_eq!(s.ids(), ["a"]);
+        s.remove("a");
+        assert!(s.sound("a").is_none() && !dir.join("a.snd").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -564,3 +564,52 @@ async fn transcodings_are_the_servers_profiles() {
     }
     assert_eq!(lib.lock().unwrap().listings, 1, "kept for a moment: Navidrome limits logins");
 }
+
+/// 12 s of 50 ms beeps twice a second (120 BPM) as FLAC: long enough for a sound.
+fn beeps(dir: &Path) -> Vec<u8> {
+    let out = dir.join("beeps.flac");
+    let src = "aevalsrc=0.5*sin(440*2*PI*t)*lt(mod(t\\,0.5)\\,0.05):s=44100:d=12";
+    let ok = std::process::Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", src]).arg(&out).status().unwrap().success();
+    assert!(ok);
+    std::fs::read(out).unwrap()
+}
+
+async fn post_sounds(base: &str, body: &str, login: bool) -> reqwest::Response {
+    let mut r = reqwest::Client::new().post(format!("{base}/sounds")).body(body.to_string());
+    if login {
+        let s = "cafe";
+        let t: String = Md5::digest(format!("{PASSWORD}{s}").as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+        r = r.header("X-Subsonic-User", "re-with").header("X-Subsonic-Token", t).header("X-Subsonic-Salt", s);
+    }
+    r.send().await.unwrap()
+}
+
+// the sound is made in the same pass as the waveform; a 1 s song has none to give; only asked ids come back
+#[tokio::test]
+async fn sounds_endpoint() {
+    let src = temp("snd-src");
+    let lib = new_lib(&src, &[("short", "flac", 0.5)]);
+    {
+        let b = beeps(&src);
+        let mut l = lib.lock().unwrap();
+        l.songs.push(("long".into(), b.len() as u64, "flac".into()));
+        l.audio.insert("long".into(), b);
+    }
+    let (base, dir) = relay("snd", lib).await;
+    until(&dir, &["long", "short"]).await;
+    for _ in 0..100 {
+        if dir.join("long.snd").exists() && dir.join("short.snd").exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let r = post_sounds(&base, r#"["long","short","nope"]"#, true).await;
+    assert_eq!(r.status(), 200);
+    let v: serde_json::Value = serde_json::from_slice(&r.bytes().await.unwrap()).unwrap();
+    let o = v.as_object().unwrap();
+    assert_eq!(o.keys().collect::<Vec<_>>(), ["long"], "{v}");
+    let bpm = o["long"][0].as_f64().unwrap();
+    assert!([60.0, 120.0, 240.0].iter().any(|b| (bpm - b).abs() < 2.0), "{bpm}");
+    assert_eq!(post_sounds(&base, r#"["long"]"#, false).await.status(), 401);
+    assert_eq!(post_sounds(&base, "not json", true).await.status(), 400);
+}

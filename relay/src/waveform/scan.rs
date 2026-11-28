@@ -1,6 +1,7 @@
-//! Follows Navidrome's library scans: after each one (and at start) every song without a current waveform is
-//! made, one ffmpeg at a time; songs gone from the library lose theirs.
+//! Follows Navidrome's library scans: after each one (and at start) every song without a current waveform or sound
+//! is made, one song at a time (downloaded once for both); songs gone from the library lose theirs.
 use super::navidrome::{Account, Fetch, Navidrome};
+use super::sound::Sound;
 use super::{Store, decode, safe_id};
 use crate::status::{Phase, Progress};
 use std::collections::HashSet;
@@ -91,7 +92,7 @@ async fn pass(nd: &Navidrome, store: &Mutex<Store>, ffmpeg: &str, last: &Option<
                 st.remove(&id);
             }
         }
-        songs.iter().filter(|s| safe_id(&s.id) && st.key(&s.id) != Some(&s.key)).cloned().collect()
+        songs.iter().filter(|s| safe_id(&s.id) && (st.key(&s.id) != Some(&s.key) || !st.sound_current(&s.id, &s.key))).cloned().collect()
     };
     if !todo.is_empty() {
         eprintln!("waveforms: {} songs to make", todo.len());
@@ -111,7 +112,27 @@ async fn pass(nd: &Navidrome, store: &Mutex<Store>, ffmpeg: &str, last: &Option<
         progress.lock().unwrap().current = Some((song.title.clone(), std::time::Instant::now()));
         let file = work.join(&song.id);
         let fetched = nd.download(&song.id, &file).await;
+        let (need_wave, need_sound) = {
+            let st = store.lock().unwrap();
+            (st.key(&song.id) != Some(&song.key), !st.sound_current(&song.id, &song.key))
+        };
+        if fetched.is_ok() && need_sound {
+            // its own result: a song whose sound can't be worked out still gets its waveform, and the other way round
+            let made = match decode::sound(ffmpeg, &file, DECODE_LIMIT).await {
+                // nothing to hear (silence, a few seconds): kept as such, not tried again every pass
+                Err(e) if e == "no audio" => Ok(Sound { bpm: 0.0, key: 0, energy: -1.0, intro: -1.0, outro: -1.0, lufs: -70.0 }),
+                r => r,
+            };
+            if let Err(e) = made.and_then(|s| store.lock().unwrap().save_sound(&song.id, &song.key, &s).map_err(|e| e.to_string())) {
+                eprintln!("sound {}: {e}", song.id);
+            }
+        }
         let made = match fetched {
+            Ok(()) if !need_wave => {
+                let _ = std::fs::remove_file(&file);
+                progress.lock().unwrap().done += 1;
+                continue;
+            }
             Ok(()) => decode::levels(ffmpeg, &file, DECODE_LIMIT).await,
             Err(Fetch::Unreachable(e)) => {
                 let _ = std::fs::remove_file(&file);
