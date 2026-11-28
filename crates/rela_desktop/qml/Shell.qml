@@ -17,7 +17,7 @@ QtObject {
         let w = make(url)
         if (!w) {
             Player.setStatus(qsTr("Tema yüklenemedi: %1 (%2)").arg(url).arg(why))
-            // a missing module (Kirigami not installed) must not end the app: Default needs only Qt. The saved choice stays.
+            // a broken or missing theme must not end the app: Default needs only Qt. The saved choice stays.
             if (!win && Player.theme !== "default")
                 w = make(App.load("default"))
             if (!w) {

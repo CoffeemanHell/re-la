@@ -166,7 +166,7 @@ fn main() {
 
     #[cfg(windows)]
     {
-        // KDE's Breeze on Windows too, for every theme: the Kirigami theme needs it, and all look as they do on KDE
+        // KDE's Breeze on Windows too, for every theme: they look as they do on KDE
         if std::env::var_os("QT_QUICK_CONTROLS_STYLE").is_none() {
             set_env_for_qt(c"QT_QUICK_CONTROLS_STYLE", c"org.kde.desktop");
         }

@@ -24,8 +24,8 @@ rm -rf dist/re-la dist/re-la-windows-x64.zip
 mkdir -p "$out"
 cp target/release/re-la.exe "$LIBMPV/libmpv-2.dll" "$out/"
 cp -r LICENSE LICENSES README.md crates/rela_desktop/themes/nothing/fonts/OFL-*.txt "$out/"
-# the QML the themes import, and the style main.rs picks at run time (no QML file imports it; Kirigami too, so
-# the zip has them even if a build is made without the Kirigami theme); the SVG tray icon and WebP/JPEG covers are plugins
+# the QML the themes import, and the style main.rs picks at run time (no QML file imports it, nor Kirigami, which the
+# style uses); the SVG tray icon and WebP/JPEG covers are plugins
 # nothing links
 style=$(mktemp -d)
 printf 'import org.kde.desktop\nimport org.kde.kirigami\n' > "$style/style.qml"

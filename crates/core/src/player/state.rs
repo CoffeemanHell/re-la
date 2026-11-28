@@ -378,7 +378,10 @@ impl PlayerCore {
             station_port,
             client: None,
             status: String::new(),
-            theme: if s.contains("theme") { s.get_string("theme") } else { "kirigami".into() },
+            theme: match s.contains("theme").then(|| s.get_string("theme")) {
+                Some(t) if t != "kirigami" => t, // a theme that was removed: back to Default
+                _ => "default".into(),
+            },
             qhash: String::new(),
             queue: Arc::default(),
             queue_sent: Arc::default(),

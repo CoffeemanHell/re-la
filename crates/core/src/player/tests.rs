@@ -2356,10 +2356,12 @@ fn weekly_full_drops_gone_songs_only_when_complete() {
 }
 
 #[test]
-fn unset_theme_is_kirigami() {
-    assert_eq!(empty("theme-unset").c.theme, "kirigami");
+fn unset_theme_is_default() {
+    assert_eq!(empty("theme-unset").c.theme, "default");
     let dir = tmp("theme-saved");
     let settings: Arc<dyn Settings> = Arc::new(JsonSettings::open(dir.join("settings.json")));
     settings.set("theme", json!("nothing"));
-    assert_eq!(T::with("theme-saved", dir, settings).c.theme, "nothing");
+    assert_eq!(T::with("theme-saved", dir, settings.clone()).c.theme, "nothing");
+    settings.set("theme", json!("kirigami")); // removed
+    assert_eq!(T::with("theme-removed", tmp("theme-removed"), settings).c.theme, "default");
 }
