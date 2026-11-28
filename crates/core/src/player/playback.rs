@@ -242,10 +242,11 @@ impl PlayerCore {
         self.notify_position();
         self.fill_cache();
 
-        // The queue never runs dry, also while skipping or paused: DJ keeps a batch of songs ahead, without DJ at least 2.
+        // The queue never runs dry, also while skipping or paused: with fewer than 2 songs ahead the DJ adds a batch (the
+        // listener's "songs each time"), without DJ the queue is topped up to 2.
         let ahead = self.queue.len() as i64 - self.idx - 1;
-        let want = if self.dj { i64::from(Knobs::default().batch) } else { 2 };
-        if ahead < want
+        let want = if self.dj { ahead + i64::from(self.knobs().batch) } else { 2 };
+        if ahead < 2
             && self.online
             && !self.extending
             && self.opt("autoContinue")
@@ -372,7 +373,9 @@ impl PlayerCore {
     /// for when it has few, picked by dj::pick; a listener looking for something else also gets a wider pool. Only the
     /// root extends; followers get the songs with its next state.
     pub(super) fn extend(&mut self, need: i32) {
-        let seed = self.queue[self.idx as usize].clone();
+        // DJ: the batch follows on from the last song queued, so each one continues the one before; without DJ the
+        // current song
+        let seed = if self.dj { self.queue.last().cloned().unwrap_or_default() } else { self.queue[self.idx as usize].clone() };
         let seed_id = text(&seed["id"]);
         let generation = self.generation;
         self.extend_seq += 1;
@@ -394,8 +397,8 @@ impl PlayerCore {
             }
             let mut add = similar_append(&c.queue, &songs);
             if dj {
-                let batch = i64::from(Knobs::default().batch);
-                let room = (batch - (c.queue.len() as i64 - c.idx - 1)).max(0) as usize; // skips while waiting
+                let batch = i64::from(c.knobs().batch);
+                let room = (batch + 1 - (c.queue.len() as i64 - c.idx - 1)).max(0) as usize; // skips while waiting
                 add.truncate(room);
             } else {
                 for s in &mut add {

@@ -7,7 +7,7 @@ import org.junit.Test
 class DjKnobsTest {
     // the core's rela_core::dj::knobs::RANGES: "back to defaults" resets exactly these
     @Test
-    fun sameKeysAsTheCore() = assertEquals(listOf("djSmooth", "radioLanguage"), djKnobs.map { it.key }.sorted())
+    fun sameKeysAsTheCore() = assertEquals(listOf("djSmooth", "radioBatch", "radioLanguage"), djKnobs.map { it.key }.sorted())
 
     // a slider lands on both ends only when its range is whole steps
     @Test

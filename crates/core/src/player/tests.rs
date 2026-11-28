@@ -1139,7 +1139,7 @@ fn extend_dj_marks_picks() {
     assert!(has_call(&calls, "getRandomSongs?size=50&genre=Pop"), "{calls:?}");
     assert!(!has_call(&calls, "getRandomSongs?size=100"), "no wide random pool unless searching: {calls:?}");
     let q = t.c.snapshot().queue;
-    assert_eq!(q.len(), 11, "a batch ahead");
+    assert_eq!(q.len(), 6, "a batch (5) ahead");
     assert!(q[1..].iter().all(|s| s["dj"] == true));
 }
 
@@ -1176,7 +1176,7 @@ fn dj_state_answers_offline() {
     let r = t.c.take_replies();
     let rows = r[0].1.as_ref().unwrap()["rows"].as_array().unwrap().clone();
     assert_eq!(rows.len(), 30);
-    assert_eq!(rows.iter().filter(|r| !r["picked"].is_null()).count(), 10);
+    assert_eq!(rows.iter().filter(|r| !r["picked"].is_null()).count(), 5);
     assert!(rows.windows(2).all(|w| w[0]["total"].as_f64() >= w[1]["total"].as_f64()), "by score");
 }
 

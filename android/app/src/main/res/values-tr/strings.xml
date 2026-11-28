@@ -256,6 +256,8 @@
     </plurals>
     <string name="dj_smooth">Geçiş yumuşaklığı</string>
     <string name="dj_smooth_hint">Bir şarkıdan ötekine tempo ve enerji ne kadar az sıçrasın. Yüksekken sakin bir şarkının ardından birden hareketli bir şarkı gelmesi zorlaşır.</string>
+    <string name="dj_batch">Her seferde eklenen</string>
+    <string name="dj_batch_hint">Sıra bitmeye yaklaşınca DJ\'in eklediği şarkı sayısı. Her parti sıranın son şarkısından devam eder; az olunca sıra dinlediğine daha yakın kalır.</string>
     <string name="dj_part_genre">Tür: %1$s</string>
     <string name="dj_part_lang">Dil: %1$s</string>
     <string name="dj_part_flow">Akış: %1$s</string>

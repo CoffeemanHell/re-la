@@ -257,6 +257,8 @@
     </plurals>
     <string name="dj_smooth">Smooth transitions</string>
     <string name="dj_smooth_hint">How little tempo and energy may jump from one song to the next. High: a loud song after a calm one gets much less likely.</string>
+    <string name="dj_batch">Added each time</string>
+    <string name="dj_batch_hint">How many songs the DJ adds when the queue runs low. Each batch follows on from the last song queued; fewer keeps the queue closer to what you hear.</string>
     <string name="dj_part_genre">Genre: %1$s</string>
     <string name="dj_part_lang">Language: %1$s</string>
     <string name="dj_part_flow">Flow: %1$s</string>

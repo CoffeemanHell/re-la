@@ -24,6 +24,7 @@ data class DjSwitch(val key: String, val label: Int, val hint: Int, val group: K
 val djKnobs = listOf(
     Knob("radioLanguage", R.string.language_affinity, R.string.dj_language_hint, Knob.Unit.PERCENT, 0, 100, 10, def = 80, group = Knob.Group.PICK, kind = Knob.Kind.SLIDER),
     Knob("djSmooth", R.string.dj_smooth, R.string.dj_smooth_hint, Knob.Unit.PERCENT, 0, 100, 10, def = 50, group = Knob.Group.PICK, kind = Knob.Kind.SLIDER),
+    Knob("radioBatch", R.string.dj_batch, R.string.dj_batch_hint, Knob.Unit.SONGS, 1, 30, 1, def = 5, group = Knob.Group.PICK, kind = Knob.Kind.SEG, presets = listOf(1, 3, 5, 10, 20)),
 )
 
 val djSwitches = emptyList<DjSwitch>()

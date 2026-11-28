@@ -834,8 +834,11 @@ Item {
         function test_dj_knob_table() {
             const k = DjKnobs.knobs.filter(e => e.key === "djSmooth")[0]
             verify(DjKnobs.isDefault(k, 50) && DjKnobs.isDefault(k, undefined) && !DjKnobs.isDefault(k, 60))
-            compare(DjKnobs.of("pick").length, 2)
-            compare(DjKnobs.knobs.length, 2)
+            compare(DjKnobs.of("pick").length, 3)
+            compare(DjKnobs.knobs.length, 3)
+            const b = DjKnobs.knobs.filter(e => e.key === "radioBatch")[0]
+            compare(DjKnobs.text(b, 5), "5 şarkı")
+            compare(b.presets, [1, 3, 5, 10, 20])
         }
         function test_dj_why_in_queue() {
             const r = make(songRow, { inQueue: true, song: { id: "s1", title: "Song", artist: "A", djWhy: "Sürpriz" } })

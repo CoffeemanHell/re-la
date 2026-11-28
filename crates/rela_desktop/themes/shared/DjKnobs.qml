@@ -5,12 +5,15 @@ pragma Singleton
 import QtQuick
 
 QtObject {
-    // group: "pick" (the settings page); kind: "slider"; unit: "%"
+    // group: "pick" (the settings page); kind: "slider" or "preset" (a button per preset); unit: "%" or "songs"
     readonly property var knobs: [
         { key: "radioLanguage", label: qsTr("Dil bağlılığı"), unit: "%", from: 0, to: 100, step: 10, def: 80, group: "pick", kind: "slider",
           hint: qsTr("Çalan şarkının dilinde ne kadar kalınsın. Yüksekken Türkçe bir şarkıdan sonra Türkçe şarkılar gelir; 0'da Navidrome'un önerdiği gibi karışık.") },
         { key: "djSmooth", label: qsTr("Geçiş yumuşaklığı"), unit: "%", from: 0, to: 100, step: 10, def: 50, group: "pick", kind: "slider",
-          hint: qsTr("Bir şarkıdan ötekine tempo ve enerji ne kadar az sıçrasın. Yüksekken sakin bir şarkının ardından birden hareketli bir şarkı gelmesi zorlaşır.") }
+          hint: qsTr("Bir şarkıdan ötekine tempo ve enerji ne kadar az sıçrasın. Yüksekken sakin bir şarkının ardından birden hareketli bir şarkı gelmesi zorlaşır.") },
+        { key: "radioBatch", label: qsTr("Her seferde eklenen"), unit: "songs", from: 1, to: 30, step: 1, def: 5, group: "pick", kind: "preset",
+          presets: [1, 3, 5, 10, 20],
+          hint: qsTr("Sıra bitmeye yaklaşınca DJ'in eklediği şarkı sayısı. Her parti sıranın son şarkısından devam eder; az olunca sıra dinlediğine daha yakın kalır.") }
     ]
     // the entries of one settings page, in table order
     function of(group) { return knobs.filter(k => k.group === group) }
@@ -24,6 +27,7 @@ QtObject {
     // a knob's value as the settings show it
     function text(k, v) {
         if (k.unit === "%") return qsTr("%%1").arg(v) // Turkish puts the sign first, English after
+        if (k.unit === "songs") return qsTr("%n şarkı", "", v)
         return String(v)
     }
 }

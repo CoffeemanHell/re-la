@@ -1,5 +1,6 @@
-//! The DJ's numbers. Only two are the listener's (the settings windows write them): how strongly to stay in the
-//! language that plays, and how smooth the flow from song to song should be. The rest are fixed.
+//! The DJ's numbers. Three are the listener's (the settings windows write them): how strongly to stay in the
+//! language that plays, how smooth the flow from song to song should be, and how many songs each refill adds. The rest
+//! are fixed.
 
 use serde_json::{Map, Value};
 
@@ -9,7 +10,7 @@ pub struct Knobs {
     pub language: i32,
     /// how strongly to avoid jumps in tempo and energy from one song to the next, 0-100
     pub smooth: i32,
-    /// songs picked per refill
+    /// songs added each time the queue runs low (the next refill follows on from the last of them)
     pub batch: i32,
     /// leaving before this share of a song (and before skip_max_sec) is an early skip
     pub skip_share: f64,
@@ -34,7 +35,7 @@ impl Default for Knobs {
         Knobs {
             language: 80,
             smooth: 50,
-            batch: 10,
+            batch: 5,
             skip_share: 0.3,
             skip_max_sec: 180.0,
             full_share: 0.9,
@@ -49,7 +50,7 @@ impl Default for Knobs {
 }
 
 /// (key, default, min, max) of the DJ options the settings windows show; "back to defaults" resets these.
-pub const RANGES: &[(&str, i64, i64, i64)] = &[("radioLanguage", 80, 0, 100), ("djSmooth", 50, 0, 100)];
+pub const RANGES: &[(&str, i64, i64, i64)] = &[("radioLanguage", 80, 0, 100), ("djSmooth", 50, 0, 100), ("radioBatch", 5, 1, 30)];
 
 impl Knobs {
     /// From the options; a missing or non-integer value takes the default, one out of range the nearest end.
@@ -58,7 +59,7 @@ impl Knobs {
             let (_, def, lo, hi) = RANGES.iter().find(|r| r.0 == k).copied().unwrap_or((k, 0, 0, 0));
             o.get(k).and_then(Value::as_i64).unwrap_or(def).clamp(lo, hi) as i32
         };
-        Knobs { language: get("radioLanguage"), smooth: get("djSmooth"), ..Knobs::default() }
+        Knobs { language: get("radioLanguage"), smooth: get("djSmooth"), batch: get("radioBatch"), ..Knobs::default() }
     }
 }
 
@@ -79,8 +80,8 @@ mod tests {
 
     #[test]
     fn bad_values_fall_back() {
-        let o = json!({"radioLanguage": "abc", "djSmooth": 1000});
+        let o = json!({"radioLanguage": "abc", "djSmooth": 1000, "radioBatch": 0});
         let k = Knobs::from_options(o.as_object().unwrap());
-        assert_eq!((k.language, k.smooth), (80, 100));
+        assert_eq!((k.language, k.smooth, k.batch), (80, 100, 1));
     }
 }
