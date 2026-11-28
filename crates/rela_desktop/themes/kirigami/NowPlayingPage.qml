@@ -187,7 +187,7 @@ NowPlayingData {
                             ScrollBar.vertical: Scroll {}
                             Component.onCompleted: { model = songs; positionViewAtIndex(Player.index, ListView.Center) }
                             property int playing: Player.index // its signal also fires for other state: the handler only on a real change
-                            onPlayingChanged: positionViewAtIndex(playing, ListView.Contain)
+                            onPlayingChanged: Qt.callLater(() => positionViewAtIndex(playing, ListView.Contain)) // after a queue change in the same update (stateChanged comes first)
                         }
                         Plain {
                             anchors.centerIn: parent; visible: Player.queueLength === 0

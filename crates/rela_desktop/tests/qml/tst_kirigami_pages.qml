@@ -263,7 +263,10 @@ Item {
             compare(ql.count, 61)
             compare(ql.contentY, 1200)
             Player.index = 0 // the playing song still pulls the list to it
-            verify(ql.contentY < 1200)
+            tryVerify(() => ql.contentY < 1200)
+            Player.index = 61 // the app sends the index before the longer queue: the list still goes there
+            Player.queue = q.concat([{ id: "n1", title: "N1" }, { id: "n2", title: "N2" }])
+            tryVerify(() => ql.contentY > 1200)
         }
         function test_nowplaying_lyrics_tab_is_live() {
             live()
