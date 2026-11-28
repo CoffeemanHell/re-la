@@ -12,10 +12,10 @@ Dialog {
     property string cat: "Genel"
     function show(c) { cat = c || "Genel"; open() }
     // [key, shown]: the key stays Turkish (cat, objectName, openSettings)
-    readonly property var cats: [["Genel", qsTr("GENEL")], ["Çalma", qsTr("ÇALMA")], ["DJ", "DJ"], ["Seçim", qsTr("SEÇİM")], ["Atlamalar", qsTr("ATLAMALAR")],
-        ["Hafıza", qsTr("HAFIZA")], ["İnce ayar", qsTr("İNCE AYAR")], ["Önbellek", qsTr("ÖNBELLEK")], ["Klavye", qsTr("KLAVYE")], ["Scrobble", "SCROBBLE"],
+    readonly property var cats: [["Genel", qsTr("GENEL")], ["Çalma", qsTr("ÇALMA")], ["DJ", "DJ"], ["Seçim", qsTr("SEÇİM")],
+        ["Önbellek", qsTr("ÖNBELLEK")], ["Klavye", qsTr("KLAVYE")], ["Scrobble", "SCROBBLE"],
         ["Hesap", qsTr("HESAP")], ["Hakkında", qsTr("HAKKINDA")]]
-    readonly property var djSubs: ["Seçim", "Atlamalar", "Hafıza", "İnce ayar"] // the DJ's pages, listed under DJ
+    readonly property var djSubs: ["Seçim"] // the DJ's pages, listed under DJ
 
     component Setting: ColumnLayout {
         id: st
@@ -110,7 +110,7 @@ Dialog {
     DjStateDialog { id: stateDialog; w: d.w }
 
     objectName: "settings"
-    onAboutToShow: { Player.refreshAudioDevices(); d.dj.refreshFeedback() } // not opened: that waits for the style's opening animation
+    onAboutToShow: { Player.refreshAudioDevices() } // not opened: that waits for the style's opening animation
     anchors.centerIn: Overlay.overlay
     modal: true
     width: Math.min(960, d.w.width - 40); height: Math.min(680, d.w.height - 40)
@@ -222,10 +222,9 @@ Dialog {
 
                 Page {
                     name: "DJ"
-                    onVisibleChanged: if (visible) d.dj.refreshFeedback()
                     SwitchRow {
                         label: qsTr("DJ MODU")
-                        hint: qsTr("KAPALIYKEN NAVIDROME'UN BENZER ŞARKILARI OLDUĞU GİBİ EKLENİR. AÇIKKEN AŞAĞIDAKİ AĞIRLIKLARLA, GENİŞ BİR HAVUZDAN SEÇİLİR.")
+                        hint: qsTr("KAPALIYKEN NAVIDROME'UN BENZER ŞARKILARI OLDUĞU GİBİ EKLENİR. AÇIKKEN NAVIDROME'UN BENZERLERİ DİL, TÜR VE GEÇİŞE GÖRE YUMUŞAKÇA YENİDEN SIRALANIR.")
                         checked: Player.dj
                         onToggled: on => Player.dj = on
                     }
@@ -234,57 +233,16 @@ Dialog {
                         Item { Layout.fillWidth: true }
                         Pill { text: qsTr("VARSAYILANLARA DÖN"); onClicked: Player.resetDjSettings() }
                     }
-                    Mono { text: qsTr("GERİ BİLDİRİMLERİN"); Layout.topMargin: 8 }
-                    Hint { visible: !d.dj.feedback.length; text: qsTr("HENÜZ YOK. BİR ŞARKININ MENÜSÜNDEN \"BUNUN GİBİ DAHA ÇOK\" YA DA \"BUNU DAHA AZ ÇAL\" DİYEBİLİRSİN.") }
-                    Repeater {
-                        model: d.dj.feedback
-                        delegate: RowLayout {
-                            id: fb
-                            required property var modelData
-                            Layout.fillWidth: true
-                            spacing: 12
-                            Mono { text: fb.modelData.dir > 0 ? "▲" : "▼"; color: fb.modelData.dir > 0 ? App.theme.accent : App.theme.muted }
-                            ColumnLayout {
-                                Layout.fillWidth: true; spacing: 2
-                                Mono { text: (fb.modelData.title || "").toUpperCase(); elide: Text.ElideRight; Layout.fillWidth: true }
-                                Hint {
-                                    readonly property string dir: fb.modelData.dir > 0 ? qsTr("DAHA ÇOK") : qsTr("DAHA AZ")
-                                    text: fb.modelData.artist ? qsTr("%1 · %2").arg(dir).arg(fb.modelData.artist.toUpperCase()) : dir
-                                }
-                            }
-                            Pill { objectName: "fbRemove_" + fb.modelData.id; text: qsTr("KALDIR"); onClicked: d.dj.toggle(fb.modelData, fb.modelData.dir) }
-                        }
-                    }
                     Hint { text: qsTr("DJ'NİN SON SEÇİMDE TARTTIĞI ŞARKILAR VE PUANLARI."); Layout.topMargin: 8 }
                     RowLayout {
                         Item { Layout.fillWidth: true }
                         Pill { text: qsTr("DJ DURUMU"); onClicked: stateDialog.show() }
-                    }
-                    Hint { text: qsTr("ATLAMALARI, DİNLEMELERİ VE GERİ BİLDİRİMLERİNİ SİLER. KÜTÜPHANE DİZİNİ KALIR.") }
-                    RowLayout {
-                        Item { Layout.fillWidth: true }
-                        Pill { text: qsTr("DJ HAFIZASINI SIFIRLA"); onClicked: { Player.resetDjMemory(); d.dj.feedback = [] } }
                     }
                 }
 
                 Page {
                     name: "Seçim"
                     Repeater { model: DjKnobs.of("pick"); delegate: DjKnob {} }
-                }
-
-                Page {
-                    name: "Atlamalar"
-                    Repeater { model: DjKnobs.of("skips"); delegate: DjKnob {} }
-                }
-
-                Page {
-                    name: "Hafıza"
-                    Repeater { model: DjKnobs.of("memory"); delegate: DjKnob {} }
-                }
-
-                Page {
-                    name: "İnce ayar"
-                    Repeater { model: DjKnobs.of("fine"); delegate: DjKnob {} }
                 }
 
                 Page {

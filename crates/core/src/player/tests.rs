@@ -243,6 +243,12 @@ impl T {
                     }
                     Job::CancelDownload => calls.push("cancel download".into()),
                     Job::Work { run } => run()(&mut self.c),
+                    Job::Relay { url, body, then, .. } => {
+                        let path = url.path().to_string();
+                        calls.push(format!("relay {path} {}", String::from_utf8_lossy(&body)));
+                        let r = answer(&format!("relay {path}"), &[]).map(|v| v.to_string().into_bytes());
+                        then(&mut self.c, r);
+                    }
                 }
             }
         }
@@ -1130,10 +1136,10 @@ fn extend_dj_marks_picks() {
         _ => None,
     });
     assert!(has_call(&calls, "getSimilarSongs?id=s0&count=50"), "{calls:?}");
-    assert!(has_call(&calls, "getRandomSongs?size=100&genre=Pop"), "{calls:?}");
-    assert!(has_call(&calls, "getRandomSongs?size=400"), "{calls:?}");
+    assert!(has_call(&calls, "getRandomSongs?size=50&genre=Pop"), "{calls:?}");
+    assert!(!has_call(&calls, "getRandomSongs?size=100"), "no wide random pool unless searching: {calls:?}");
     let q = t.c.snapshot().queue;
-    assert_eq!(q.len(), 11, "radioBatch ahead");
+    assert_eq!(q.len(), 11, "a batch ahead");
     assert!(q[1..].iter().all(|s| s["dj"] == true));
 }
 
@@ -1676,7 +1682,7 @@ fn a_gapless_move_counts_as_heard() {
     t.c.tick();
     ev(&mut t, 0, DeckEvent::StartFile);
     assert_eq!(t.current(), "s1");
-    assert!(t.c.dj_brain().memory.last_heard("s0").is_some());
+    assert!(heard_a(&mut t) > 0.0);
 }
 
 #[test]
@@ -1860,48 +1866,15 @@ fn an_unusable_saved_address_fails_like_a_server_down() {
     assert!(t.c.snapshot().login_failed && !t.c.snapshot().connecting);
 }
 
-// ------------------------------------------------------------------ the DJ learns
+// ------------------------------------------------------------------ the DJ's sitting
 
-fn dj_memory(t: &mut T) -> &crate::dj::memory::Memory {
-    &t.c.dj_brain().memory
+/// The sitting's weight for artist "A" (every test song's): + after songs heard in full, − after early skips.
+fn heard_a(t: &mut T) -> f32 {
+    let b = t.c.dj_brain();
+    b.index.word_id("A").map_or(0.0, |a| b.session.weight(crate::dj::session::Tag::Artist(a)))
 }
 
-fn skip_of(t: &mut T, id: &str) -> f32 {
-    let day = crate::dj::memory::day(t.c.clock_ms);
-    dj_memory(t).skip(id, day, &Knobs::default())
-}
 
-#[test]
-fn skip_learns() {
-    let mut t = T::new("dj-skip");
-    t.c.set_dj(true);
-    t.c.play(songs(4), 0);
-    t.at(20.0); // 20 s of a 200 s song
-    t.c.next();
-    assert_eq!(skip_of(&mut t, "s0"), 0.0, "held: it may start a search");
-    t.advance(120_000.0);
-    t.at(195.0);
-    t.c.next(); // no search came of it: the skip counts
-    assert_eq!(skip_of(&mut t, "s0"), 1.0);
-}
-
-// a lone early skip still counts when the app quits right after it
-#[test]
-fn quit_saves_memory_and_a_held_skip() {
-    let mut t = T::new("dj-quit");
-    t.c.set_dj(true);
-    t.c.play(songs(4), 0);
-    t.at(195.0);
-    t.c.next();
-    t.at(20.0);
-    t.c.next();
-    let _ = t.c.persist_now();
-    let file = t.dir.join("data/dj").join(crate::disk::hashed("https://music.example.com\nana")).join("dj-memory.json");
-    let m = crate::dj::memory::Memory::open(file);
-    let day = crate::dj::memory::day(t.c.clock_ms);
-    assert!(m.last_heard("s0").is_some());
-    assert_eq!(m.skip("s1", day, &Knobs::default()), 1.0);
-}
 
 // a listener in the room pressing next is not the root skipping
 #[test]
@@ -1916,10 +1889,7 @@ fn follower_next_learns_nothing() {
     assert_eq!(t.current(), "s2");
     let now = t.c.clock_ms;
     assert!(!t.c.dj_brain().session.searching(now, &Knobs::default()));
-    t.advance(120_000.0);
-    t.at(195.0);
-    t.c.next();
-    assert_eq!(skip_of(&mut t, "s0") + skip_of(&mut t, "s1"), 0.0);
+    assert_eq!(heard_a(&mut t), 0.0);
 }
 
 // late DJ replies for another account must not land in this account's index
@@ -1943,26 +1913,21 @@ fn late_extend_reply_stays_out_of_the_next_account() {
 }
 
 #[test]
-fn full_listen_learns_and_streak_does_not() {
+fn full_listen_and_skip_streak() {
     let mut t = T::new("dj-streak");
     t.c.set_dj(true);
     t.c.play(songs(6), 0);
     t.at(195.0); // heard to the end
     t.c.next();
-    assert!(dj_memory(&mut t).last_heard("s0").is_some());
-    // three quick early skips: the 2nd turns search mode on, from then on nothing is written
-    for _ in 0..3 {
+    assert!(heard_a(&mut t) > 0.0);
+    // quick early skips: the 2nd turns search mode on
+    for _ in 0..2 {
         t.at(5.0);
         t.c.next();
     }
     let now = t.c.clock_ms;
     assert!(t.c.dj_brain().session.searching(now, &Knobs::default()));
-    t.advance(120_000.0);
-    t.at(195.0);
-    t.c.next();
-    assert_eq!(skip_of(&mut t, "s1"), 0.0, "the skip that started the search is held back too");
-    assert_eq!(skip_of(&mut t, "s2"), 0.0);
-    assert_eq!(skip_of(&mut t, "s3"), 0.0);
+    assert!(heard_a(&mut t) < 0.0);
 }
 
 #[test]
@@ -1997,22 +1962,20 @@ fn following_learns_nothing() {
     t.follow("root");
     t.at(195.0);
     t.c.next();
-    assert!(dj_memory(&mut t).last_heard("s0").is_none());
+    assert_eq!(heard_a(&mut t), 0.0);
 }
 
 #[test]
-fn account_switch_keeps_memories_apart() {
+fn account_switch_keeps_sittings_apart() {
     let mut t = T::new("dj-account");
     t.c.set_dj(true);
     t.c.play(songs(3), 0);
     t.at(195.0);
     t.c.next();
-    assert!(dj_memory(&mut t).last_heard("s0").is_some());
+    assert!(heard_a(&mut t) > 0.0);
     t.c.logout();
     t.c.login("https://music.example.com", "bob", "pw");
-    assert!(dj_memory(&mut t).last_heard("s0").is_none(), "bob starts empty");
-    let ana = t.dir.join("data/dj").join(crate::disk::hashed("https://music.example.com\nana")).join("dj-memory.json");
-    assert!(ana.exists(), "ana's memory was saved: {ana:?}");
+    assert!(t.c.dj_brain().session.is_empty(), "bob starts empty");
 }
 
 #[test]
@@ -2030,7 +1993,7 @@ fn silent_tail_not_skip() {
     t.c.play(songs(3), 0);
     t.at(120.0); // 60 % in: the music ended at 50 %
     t.c.next();
-    assert!(dj_memory(&mut t).last_heard("s0").is_some(), "counted as heard in full");
+    assert!(heard_a(&mut t) > 0.0, "counted as heard in full");
 }
 
 #[test]
@@ -2053,16 +2016,6 @@ fn extra_from_index() {
     assert!(t.ids().iter().any(|id| id.starts_with('i')), "{:?}", t.ids());
 }
 
-#[test]
-fn reset_dj_memory_forgets() {
-    let mut t = T::new("dj-reset");
-    t.c.set_dj(true);
-    t.c.play(songs(3), 0);
-    t.at(195.0);
-    t.c.next();
-    t.c.reset_dj_memory();
-    assert!(dj_memory(&mut t).last_heard("s0").is_none());
-}
 
 #[test]
 fn less_like_this_skips_without_penalty() {
@@ -2072,9 +2025,11 @@ fn less_like_this_skips_without_penalty() {
     t.at(10.0);
     t.c.dj_feedback(song("s0"), -1);
     assert_eq!(t.c.idx, 1, "on to the next song");
-    assert_eq!(skip_of(&mut t, "s0"), 0.0);
-    assert_eq!(dj_memory(&mut t).feedback("s0"), -1);
-    assert!(t.c.held_skip.is_empty());
+    assert!((heard_a(&mut t) + 3.0).abs() < 1e-5, "the push alone, no skip on top");
+    let now = t.c.clock_ms;
+    t.at(10.0);
+    t.c.next();
+    assert!(!t.c.dj_brain().session.searching(now, &Knobs::default()), "it was no early skip");
 }
 
 // "less like this" near the end: the advance it makes is no full listen
@@ -2086,7 +2041,7 @@ fn less_like_this_at_the_end_is_no_listen() {
     t.at(195.0);
     t.c.dj_feedback(song("s0"), -1);
     assert_eq!(t.c.idx, 1);
-    assert!(dj_memory(&mut t).last_heard("s0").is_none());
+    assert!((heard_a(&mut t) + 3.0).abs() < 1e-5);
 }
 
 // "less like this" on the last song: nothing to move on to, so it stops, and no skip counts
@@ -2098,39 +2053,9 @@ fn less_like_this_on_the_last_song_stops() {
     t.at(10.0);
     t.c.dj_feedback(song("s0"), -1);
     assert!(!t.c.playing);
-    assert_eq!(skip_of(&mut t, "s0"), 0.0);
 }
 
-// three skips needed to start looking around: none of the three counts
-#[test]
-fn longer_search_streak_counts_no_skip() {
-    let mut t = T::new("dj-search-3");
-    t.c.set_dj(true);
-    t.c.set_option("djSearchSkips", json!(3));
-    t.c.play(songs(5), 0);
-    for _ in 0..3 {
-        t.at(20.0);
-        t.c.next();
-    }
-    let now = t.c.clock_ms;
-    let k = t.c.knobs();
-    assert!(t.c.dj_brain().session.searching(now, &k));
-    t.advance(100_000.0);
-    t.c.tick();
-    assert_eq!(skip_of(&mut t, "s0"), 0.0);
-    assert_eq!(skip_of(&mut t, "s1"), 0.0);
-}
 
-// the list is saved data: it shows before anything opened the DJ this run (DJ off, offline start)
-#[test]
-fn feedback_list_before_the_dj_opens() {
-    let mut t = T::new("dj-feedback-cold");
-    t.c.dj_feedback(song("x1"), 1);
-    t.c.brain = None; // as at start: saved, nothing open
-    assert!(t.c.request(6, "djFeedback", Map::new(), false));
-    let r = t.c.take_replies();
-    assert_eq!(r[0].1.as_ref().unwrap().as_array().map(Vec::len), Some(1));
-}
 
 // "less like this" while looking around: the song does not become the new direction
 #[test]
@@ -2151,174 +2076,26 @@ fn less_like_this_is_not_a_catch() {
     assert!(b.session.weight(crate::dj::session::Tag::Artist(a)) < 0.0, "{}", b.session.weight(crate::dj::session::Tag::Artist(a)));
 }
 
-#[test]
-fn feedback_list_names() {
-    let mut t = T::new("dj-feedback-list");
-    t.c.set_dj(true);
-    t.c.dj_feedback(song("x1"), 1);
-    assert!(t.c.request(5, "djFeedback", Map::new(), false));
-    let r = t.c.take_replies();
-    let list = r[0].1.as_ref().unwrap().as_array().unwrap().clone();
-    assert_eq!(list.len(), 1);
-    assert_eq!((list[0]["id"].as_str(), list[0]["title"].as_str(), list[0]["artist"].as_str(), list[0]["dir"].as_i64()), (Some("x1"), Some("T x1"), Some("A"), Some(1)));
-}
 
-#[test]
-fn reset_clears_feedback() {
-    let mut t = T::new("dj-feedback-reset");
-    t.c.dj_feedback(song("x1"), 1);
-    t.c.reset_dj_memory();
-    assert_eq!(dj_memory(&mut t).feedback("x1"), 0);
-}
 
-#[test]
-fn undo_skip_forgets_it() {
-    let mut t = T::new("dj-undo");
-    t.c.set_dj(true);
-    t.c.play(songs(3), 0);
-    t.at(195.0);
-    t.c.next();
-    let before = t.c.dj_brain().session.clone();
-    t.at(20.0);
-    t.c.next();
-    assert_eq!(t.c.snapshot().skip_undo["id"], "s1");
-    t.c.undo_skip();
-    assert!(t.c.snapshot().skip_undo.is_null());
-    assert!(t.c.dj_brain().session == before, "the sitting as before the skip");
-    t.advance(100_000.0);
-    t.c.tick();
-    assert_eq!(skip_of(&mut t, "s1"), 0.0);
-}
 
-#[test]
-fn undo_notice_expires() {
-    let mut t = T::new("dj-undo-expires");
-    t.c.set_dj(true);
-    t.c.play(songs(3), 0);
-    t.at(20.0);
-    t.c.next();
-    assert!(!t.c.snapshot().skip_undo.is_null());
-    t.advance(8_100.0);
-    t.c.tick();
-    assert!(t.c.snapshot().skip_undo.is_null());
-    t.c.undo_skip(); // too late: the notice is gone
-    t.advance(100_000.0);
-    t.c.tick();
-    assert_eq!(skip_of(&mut t, "s0"), 1.0, "the skip still counts");
-}
 
-// "more like this" between the skip and its undo stays
-#[test]
-fn undo_keeps_later_feedback() {
-    let mut t = T::new("dj-undo-feedback");
-    t.c.set_dj(true);
-    t.c.play(songs(3), 0);
-    t.at(20.0);
-    t.c.next();
-    let mut b = song("x1");
-    b["artist"] = "B".into();
-    t.c.dj_feedback(b, 1);
-    t.c.undo_skip();
-    let br = t.c.dj_brain();
-    let a = br.index.word_id("B").unwrap();
-    assert!(br.session.weight(crate::dj::session::Tag::Artist(a)) > 0.0);
-}
 
-// a station started after the skip: its ticks still take the notice down
-#[test]
-fn undo_notice_expires_on_a_station() {
-    let mut t = T::new("dj-undo-station");
-    t.c.set_dj(true);
-    t.c.play(songs(3), 0);
-    t.at(20.0);
-    t.c.next();
-    t.c.station.insert("id".into(), json!("st"));
-    t.advance(8_100.0);
-    t.c.tick();
-    assert!(t.c.snapshot().skip_undo.is_null());
-}
 
-// no tick came in time: a late undo still takes nothing back
-#[test]
-fn late_undo_does_nothing() {
-    let mut t = T::new("dj-undo-late");
-    t.c.set_dj(true);
-    t.c.play(songs(3), 0);
-    t.at(20.0);
-    t.c.next();
-    t.advance(8_100.0);
-    t.c.undo_skip();
-    t.advance(100_000.0);
-    t.c.tick();
-    assert_eq!(skip_of(&mut t, "s0"), 1.0, "the skip still counts");
-}
 
-#[test]
-fn no_undo_while_searching() {
-    let mut t = T::new("dj-undo-search");
-    t.c.set_dj(true);
-    t.c.play(songs(4), 0);
-    t.at(20.0);
-    t.c.next();
-    t.at(20.0);
-    t.c.next();
-    assert!(t.c.snapshot().skip_undo.is_null(), "skips while looking around do not count: nothing to undo");
-}
 
-#[test]
-fn logout_drops_undo() {
-    let mut t = T::new("dj-undo-logout");
-    t.c.set_dj(true);
-    t.c.play(songs(3), 0);
-    t.at(20.0);
-    t.c.next();
-    t.c.logout();
-    assert!(t.c.snapshot().skip_undo.is_null());
-    t.c.undo_skip();
-    assert!(t.c.held_skip.is_empty());
-}
 
-#[test]
-fn skip_switch_off_drops_held_skips() {
-    let mut t = T::new("dj-skip-off");
-    t.c.set_dj(true);
-    t.c.play(songs(3), 0);
-    t.at(20.0);
-    t.c.next();
-    assert!(!t.c.snapshot().skip_undo.is_null());
-    t.c.set_option("djSkipOn", json!(false));
-    assert!(t.c.held_skip.is_empty());
-    assert!(t.c.snapshot().skip_undo.is_null());
-    t.advance(120_000.0);
-    t.c.tick();
-    assert_eq!(skip_of(&mut t, "s0"), 0.0, "nothing was recorded as an early skip");
-}
 
-#[test]
-fn search_switch_off_ends_the_search_now() {
-    let mut t = T::new("dj-search-off");
-    t.c.set_dj(true);
-    t.c.play(songs(4), 0);
-    for _ in 0..2 {
-        t.at(5.0);
-        t.c.next();
-    }
-    let now = t.c.clock_ms;
-    assert!(t.c.dj_brain().session.searching(now, &Knobs::default()));
-    t.c.set_option("djSearchOn", json!(false));
-    t.c.set_option("djSearchOn", json!(true));
-    assert!(!t.c.dj_brain().session.searching(now, &Knobs::default()));
-}
 
 #[test]
 fn reset_dj_settings_restores() {
     let mut t = T::new("dj-settings-reset");
-    t.c.set_option("djArtistMax", json!(4));
-    t.c.set_option("radioExplore", json!(40));
+    t.c.set_option("djSmooth", json!(90));
+    t.c.set_option("radioLanguage", json!(10));
     t.c.take_changes();
     t.c.reset_dj_settings();
-    assert_eq!(t.c.options["djArtistMax"], json!(2));
-    assert_eq!(t.c.options["radioExplore"], json!(20));
+    assert_eq!(t.c.options["djSmooth"], json!(50));
+    assert_eq!(t.c.options["radioLanguage"], json!(80));
     assert!(t.c.take_changes().options);
 }
 
@@ -2333,22 +2110,9 @@ fn last_song_to_the_end_learns() {
     let k = t.c.cur;
     t.c.deck_event(k, DeckEvent::EndFile { reason: EndReason::Eof, error: String::new() });
     assert!(!t.c.snapshot().playing);
-    assert!(dj_memory(&mut t).last_heard("s0").is_some());
+    assert!(heard_a(&mut t) > 0.0);
 }
 
-// paused after one early skip: it counts once 90 s pass, without waiting for the next song
-#[test]
-fn held_skip_counts_on_tick() {
-    let mut t = T::new("dj-held-tick");
-    t.c.set_dj(true);
-    t.c.play(songs(3), 0);
-    t.at(20.0);
-    t.c.next();
-    t.c.toggle();
-    t.advance(91_000.0);
-    t.c.tick();
-    assert_eq!(skip_of(&mut t, "s0"), 1.0);
-}
 
 // genre closeness is built off the player thread; a result for an account that is gone does not land
 #[test]
@@ -2411,10 +2175,35 @@ fn full_scan_pages() {
     let calls = t.run(false, |m, q| if m == "search3" { library(q, 520) } else { None });
     assert!(has_call(&calls, "search3?query=&songCount=500&songOffset=0"), "{calls:?}");
     assert!(has_call(&calls, "search3?query=&songCount=500&songOffset=500"), "{calls:?}");
-    let day = crate::dj::memory::day(t.c.clock_ms);
+    let day = crate::dj::day(t.c.clock_ms);
     let b = t.c.dj_brain();
     assert!(b.index.get("L519").is_some() && b.index.get("L0").is_some());
     assert_eq!(b.index.full_day, day);
+}
+
+// after the walk the index asks re-with for its songs' sounds; the next time only for those still without one
+#[test]
+fn sounds_after_the_walk() {
+    let mut t = indexing("ix-sounds");
+    t.c.tick();
+    let calls = t.run(false, |m, q| match m {
+        "search3" => library(q, 3),
+        "relay /re-with/sounds" => Some(json!({"L1": [124.0, 20, 0.7, 0.5, 0.8]})),
+        _ => None,
+    });
+    let posted = calls.iter().find(|c| c.starts_with("relay /re-with/sounds")).expect("posted");
+    assert!(posted.contains("\"L0\"") && posted.contains("\"L2\""), "{posted}");
+    let s = t.c.dj_brain().index.get("L1").unwrap().sound.unwrap();
+    assert_eq!((s.bpm, s.key), (124.0, 20));
+    t.advance(7.0 * 3_600_000.0);
+    t.c.tick();
+    let calls = t.run(false, |m, q| match m {
+        "getAlbumList2" => ok(json!({"albumList2": {}})),
+        "search3" => library(q, 3),
+        _ => None,
+    });
+    let posted = calls.iter().find(|c| c.starts_with("relay /re-with/sounds")).expect("posted again");
+    assert!(!posted.contains("\"L1\""), "L1 has one: {posted}");
 }
 
 #[test]
@@ -2468,10 +2257,9 @@ fn demo_learns_nothing() {
     let mut t = T::new("dj-demo");
     t.c.set_dj(true);
     t.c.demo();
-    let first = t.current();
     t.at(t.c.duration() - 1.0);
     t.c.next();
-    assert!(dj_memory(&mut t).last_heard(&first).is_none());
+    assert!(t.c.dj_brain().session.is_empty());
 }
 
 // offline too: someone else's sign-in does not inherit the queue the DJ would learn from
@@ -2525,7 +2313,7 @@ fn login_while_online_fences_old_replies() {
 fn incremental_newest() {
     let mut t = indexing("ix-newest");
     t.set_now(20_000.0 * 86_400_000.0);
-    let day = crate::dj::memory::day(t.c.clock_ms);
+    let day = crate::dj::day(t.c.clock_ms);
     {
         let b = t.c.dj_brain();
         b.index.upsert(&json!({"id": "old", "albumId": "known"}), day);
@@ -2548,7 +2336,7 @@ fn incremental_newest() {
 fn weekly_full_drops_gone_songs_only_when_complete() {
     let mut t = indexing("ix-weekly");
     t.set_now(20_000.0 * 86_400_000.0);
-    let day = crate::dj::memory::day(t.c.clock_ms);
+    let day = crate::dj::day(t.c.clock_ms);
     {
         let b = t.c.dj_brain();
         b.index.upsert(&json!({"id": "gone"}), day);

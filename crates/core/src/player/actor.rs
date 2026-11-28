@@ -395,6 +395,13 @@ fn flush(core: &mut PlayerCore, tx: &mpsc::UnboundedSender<Msg>, listener: &dyn 
                     let _ = tx.send(Msg::Run(then));
                 });
             }
+            Job::Relay { url, login, body, then } => {
+                let http = http.clone();
+                tokio::spawn(async move {
+                    let r = crate::relay::post(&http, url, &login, body).await;
+                    let _ = tx.send(Msg::Run(Box::new(move |c| then(c, r))));
+                });
+            }
             Job::CancelDownload => {
                 if let Some(d) = download.cache.take().filter(|_| core.caching) {
                     d.task.abort();

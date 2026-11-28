@@ -8,9 +8,6 @@ mod tests {
     const QML: &str = include_str!("../../../rela_desktop/themes/shared/DjKnobs.qml");
     const KOTLIN: &str = include_str!("../../../../android/app/src/main/kotlin/app/rela/ui/library/DjKnobs.kt");
 
-    /// The five switches (the core reads them as bool options, default true).
-    const SWITCHES: &[&str] = &["djSkipOn", "djSearchOn", "djDislikeOn", "djRepeatOn", "djWildcardOn"];
-
     /// The value after `marker` in the table entry that names `key`, up to the entry's end.
     fn field(src: &str, key: &str, marker: &str) -> Option<String> {
         let at = src.find(&format!("\"{key}\""))?;
@@ -24,17 +21,13 @@ mod tests {
 
     #[test]
     fn ui_tables_carry_the_cores_defaults() {
-        let mut want: Vec<(&str, String)> = RANGES.iter().map(|r| (r.0, r.1.to_string())).collect();
-        want.extend([("radioLanguage", "80"), ("radioGenre", "50"), ("radioExplore", "20"), ("radioBatch", "10")]
-            .map(|(k, v)| (k, v.to_string())));
-        for (key, def) in &want {
-            assert_eq!(field(QML, key, "def: "), Some(def.clone()), "qml {key}");
-            assert_eq!(field(KOTLIN, key, "def = "), Some(def.clone()), "kotlin {key}");
+        for (key, def, ..) in RANGES {
+            assert_eq!(field(QML, key, "def: "), Some(def.to_string()), "qml {key}");
+            assert_eq!(field(KOTLIN, key, "def = "), Some(def.to_string()), "kotlin {key}");
         }
-        for s in SWITCHES {
-            assert_eq!(field(QML, s, "def: "), Some("true".into()), "qml {s}");
-            assert!(KOTLIN.contains(&format!("DjSwitch(\"{s}\"")), "kotlin {s}");
-        }
+        // nothing else: every knob the UIs show is one the core reads
+        assert_eq!(QML.matches("{ key:").count(), RANGES.len());
+        assert_eq!(KOTLIN.matches("Knob(\"").count(), RANGES.len());
     }
 
     #[test]

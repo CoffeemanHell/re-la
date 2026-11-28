@@ -20,8 +20,8 @@ Dialog {
     padding: 24; topPadding: 16
 
     readonly property var cols: [ // key, title, width
-        ["total", qsTr("Puan"), 56], ["fit", qsTr("Uyum"), 52], ["taste", qsTr("Zevk"), 52], ["similar", qsTr("Benzer"), 56],
-        ["fresh", qsTr("Yeni"), 48], ["recent", qsTr("Tekrar"), 56], ["feedback", qsTr("Geri b."), 56]
+        ["total", qsTr("Puan"), 56], ["similar", qsTr("Benzer"), 56], ["fit", qsTr("Uyum"), 52], ["genre", qsTr("Tür"), 48],
+        ["lang", qsTr("Dil"), 48], ["flow", qsTr("Akış"), 52], ["recent", qsTr("Tekrar"), 56]
     ]
     function num(v) { return v ? Number(v).toFixed(2) : "–" }
 
@@ -70,9 +70,9 @@ Dialog {
                 HoverHandler { id: hov }
                 ToolTip.visible: hov.hovered; ToolTip.delay: Kirigami.Units.toolTipDelay
                 ToolTip.text: [row.modelData.why || "",
-                               row.modelData.disliked ? qsTr("Sevilmiyor") : "",
-                               row.modelData.skip ? qsTr("Eksi: %1").arg(Number(row.modelData.skip).toFixed(1)) : "",
-                               row.modelData.lastHeardDays !== null && row.modelData.lastHeardDays !== undefined ? qsTr("%n gün önce dinlendi", "", row.modelData.lastHeardDays) : ""]
+                               row.modelData.bpm > 0 ? qsTr("%1 BPM").arg(Math.round(row.modelData.bpm)) : "",
+                               row.modelData.energy >= 0 ? qsTr("Enerji %1").arg(Number(row.modelData.energy).toFixed(2)) : "",
+                               row.modelData.lastPlayedDays !== null && row.modelData.lastPlayedDays !== undefined ? qsTr("%n gün önce çalındı", "", row.modelData.lastPlayedDays) : ""]
                               .filter(x => x).join("\n") || qsTr("Seçilmedi")
                 Rectangle {
                     anchors.fill: parent; radius: Kirigami.Units.cornerRadius
@@ -96,7 +96,7 @@ Dialog {
                             required property var modelData
                             text: d.num(row.modelData[modelData[0]]); Layout.preferredWidth: modelData[2]; horizontalAlignment: Text.AlignRight
                             font.features: { "tnum": 1 }
-                            color: modelData[0] === "total" && row.modelData.disliked ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+                            color: modelData[0] === "total" && row.modelData.total < 0 ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
                         }
                     }
                 }

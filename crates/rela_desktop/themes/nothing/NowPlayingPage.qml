@@ -7,9 +7,6 @@ import Rela
 
 NowPlayingData {
     id: root
-    DjData { id: djData }
-    Connections { target: Player; function onDjChanged() { if (Player.dj) djData.refreshFeedback() } }
-    Component.onCompleted: if (Player.dj) djData.refreshFeedback()
 
     Mono {
         objectName: "strip"
@@ -82,9 +79,8 @@ NowPlayingData {
                 component Fb: Pill {
                     required property int dir
                     visible: Player.dj
-                    on: djData.dirOf(root.cur.id) === dir
                     implicitHeight: 24
-                    onClicked: djData.toggle(root.cur, dir)
+                    onClicked: Player.djFeedback(root.cur, dir) // a push for this sitting
                 }
                 Fb { objectName: "djMore"; dir: 1; text: qsTr("▲ DAHA ÇOK") }
                 Fb { objectName: "djLess"; dir: -1; text: qsTr("▼ DAHA AZ") }

@@ -1,12 +1,13 @@
 # re-with
 
 A small server next to Navidrome. It lets re-la users listen together (WebSocket), and it works out every song's
-waveform once, so the apps draw the seek bar's waveform without decoding anything.
+waveform and sound (tempo, key, energy) once, so the apps draw the seek bar's waveform without decoding anything
+and the DJ can keep the flow from one song to the next.
 
 - It does not change Navidrome.
 - Listening together has no accounts of its own: it checks each user with a Navidrome `ping`. Tokens stay in memory
   only for that check and are never stored or logged. Its state is RAM only.
-- Waveforms (optional, below) are files on disk, one per song.
+- Waveforms and sounds (optional, below) are files on disk, one each per song.
 
 ## Waveforms
 
@@ -15,6 +16,15 @@ waveform from Navidrome, decodes it with ffmpeg at its own sample rate (one song
 peaks and RMS values (about 8 KB per song: 50,000 songs take about 400 MB). Songs gone from the library lose theirs.
 Apps fetch them from `<navidrome-url>/re-with/waveform/<song id>` with their Subsonic login in headers; each request
 asks Navidrome whether that user can see the song.
+
+In the same pass (the song is downloaded once) a second decode, stereo at 22,050 Hz, gives the song's sound: tempo
+(onset autocorrelation with a harmonic comb, refined to 0.1 BPM), key (chroma against Temperley's profiles, as a
+Camelot number), EBU R128 loudness, and an energy figure for the whole song and its first and last 30 s. It is one
+line of text per song (`<id>.snd`, a few dozen bytes); a new version of the analysis makes them again. Apps post the
+song ids they know to `<navidrome-url>/re-with/sounds` with their login in headers and get those songs' sounds back
+as JSON (`{"id": [bpm, camelot, energy, intro, outro]}`; up to 50,000 ids and 8 MiB a request). A song not yet
+analysed, or with nothing to hear in it, is left out of the answer: ask again later. Checked against the BPM tags of 307 real songs: 77 % within
+4 %, 87 % counting half and double time (the tags come from another analyzer and are not always right either).
 
 To turn it on:
 
@@ -61,8 +71,9 @@ Add `deploy/Caddyfile.snippet` to your Navidrome site block in the Caddyfile, th
 
 ## Status
 
-On the server, `sudo re-with status` shows what re-with is doing, redrawn every second (Ctrl-C quits): the waveform
-pass (done / total, the song now, rate and time left, errors), Navidrome's scan, and how many people are listening
+On the server, `sudo re-with status` shows what re-with is doing, redrawn every second (Ctrl-C quits): the analysis
+pass (done / total, how many songs need a waveform and how many a sound, the song now and its step: download, sound
+or waveform; rate and time left, errors, waveforms and sounds on disk), Navidrome's scan, and how many people are listening
 together (counts only). It reads the unix socket `/run/re-with/status.sock` (the unit's `RuntimeDirectory`), never
 a TCP port, so nothing of it reaches the internet. Piped, it prints once. `STATUS_SOCKET` points it elsewhere.
 

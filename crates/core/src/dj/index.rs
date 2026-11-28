@@ -11,31 +11,68 @@ fn text(v: &Value) -> &str {
     v.as_str().unwrap_or("")
 }
 
-/// Best-effort language of a song: "tr" for Turkish-only letters or a Turkish genre tag, a script name for non-Latin
-/// scripts (Cyrillic, Arabic, Han, ...), "" when unknown.
-/// shortcut: letter heuristic; Latin-script languages other than Turkish are not told apart.
-pub fn guess_language(song: &Value) -> String {
+/// Best-effort language of a song from its own tags, and whether the clue is strong. Strong: Turkish-only letters or a
+/// Turkish genre tag ("tr"), letters only a few languages use (German ä/ß, Spanish ñ, Portuguese ã/õ, French é/è/ê/œ),
+/// or a non-Latin script (its name: "Cyrillic", "Arabic", ...). Weak: common words of Turkish or English in the
+/// title or album. ("", false) when there is no clue.
+/// shortcut: letters and a short word list; an artist's songs vote together (Index::lang), which covers most titles.
+pub fn guess_language(song: &Value) -> (String, bool) {
     let names = song["genres"].as_array().into_iter().flatten().map(|g| text(&g["name"]));
     let genre = std::iter::once(text(&song["genre"])).chain(names).collect::<Vec<_>>().join(" ").to_lowercase();
-    if genre.contains("türk") || genre.contains("turk") {
-        return "tr".into();
+    if genre.contains("türk") || genre.contains("turk") || genre.contains("anadolu") {
+        return ("tr".into(), true);
     }
-    let all = format!("{}{}{}", text(&song["title"]), text(&song["artist"]), text(&song["album"]));
+    let all = format!("{} {} {}", text(&song["title"]), text(&song["artist"]), text(&song["album"]));
+    // Turkish letters first: "Café" on an album "Şarkılar" is Turkish, not French
+    if all.contains(['ğ', 'Ğ', 'ş', 'Ş', 'ı', 'İ']) {
+        return ("tr".into(), true);
+    }
     for c in all.chars() {
-        if "ğĞşŞıİ".contains(c) {
-            return "tr".into();
-        }
-        let script = c.script();
-        if c.is_alphabetic() && !matches!(script, Script::Latin | Script::Common | Script::Inherited) {
-            return script.full_name().into();
-        }
+        let lang = match c {
+            'ä' | 'Ä' | 'ß' => "de",
+            'ñ' | 'Ñ' | '¿' | '¡' => "es",
+            'ã' | 'õ' | 'Ã' | 'Õ' => "pt",
+            'é' | 'è' | 'ê' | 'œ' | 'É' | 'È' => "fr",
+            _ => {
+                let script = c.script();
+                if c.is_alphabetic() && !matches!(script, Script::Latin | Script::Common | Script::Inherited) {
+                    return (script.full_name().into(), true);
+                }
+                continue;
+            }
+        };
+        return (lang.into(), true);
     }
-    String::new()
+    // the artist's name says nothing about the words: only the title and album
+    let words = format!("{} {}", text(&song["title"]), text(&song["album"])).to_lowercase();
+    let count = |list: &[&str]| words.split(|c: char| !c.is_alphanumeric() && c != '\'').filter(|w| list.contains(w)).count();
+    let tr = count(&["ve", "bir", "ben", "sen", "bu", "ne", "gel", "aşk", "yok", "var", "gibi", "için", "beni", "seni",
+        "benim", "senin", "olmaz", "değil", "gönül", "sevda", "yar", "dünya", "zaman", "hayat", "kadar", "canım", "gece"]);
+    let en = count(&["the", "of", "and", "you", "me", "my", "your", "love", "is", "in", "on", "to", "i", "it", "it's", "don't",
+        "i'm", "be", "all", "we", "with", "for", "what", "this", "that", "night", "heart", "never", "no", "baby"]);
+    match tr.cmp(&en) {
+        std::cmp::Ordering::Greater => ("tr".into(), false),
+        std::cmp::Ordering::Less => ("en".into(), false),
+        std::cmp::Ordering::Equal => (String::new(), false),
+    }
 }
 
 /// Navidrome's names for no artist in particular: they say nothing about the artist's other songs.
 pub(crate) fn nobody(artist: &str) -> bool {
     matches!(artist, "" | "Various Artists" | "[Unknown Artist]")
+}
+
+/// What re-with heard in a song (relay acoustics): what the DJ goes by from one song to the next.
+#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq)]
+pub struct Sound {
+    pub bpm: f32,
+    /// Camelot number: 1-12 minor ("A"), 13-24 major ("B", 12 + the number); 0 unknown
+    pub key: u8,
+    /// how loud and busy the song is, 0..1
+    pub energy: f32,
+    /// the same over its first and last 30 s
+    pub intro: f32,
+    pub outro: f32,
 }
 
 #[derive(Serialize, Deserialize, Default, Clone, Debug)]
@@ -48,10 +85,17 @@ pub struct Song {
     pub year: u16,
     pub bpm: u16,
     pub created_day: u32,
-    pub lang: u32, // guessed from this song alone; Index::lang adds the artist's
+    pub lang: u32, // a strong clue from this song alone; Index::lang adds the artist's
+    #[serde(default)]
+    pub lang_hint: u32, // a weak clue (common words): a vote for the artist's language
     pub play_count: u32,
     pub starred: bool,
     pub rating: u8,
+    /// the day Navidrome says it was last played (OpenSubsonic `played`); 0 never or unknown
+    #[serde(default)]
+    pub played_day: u32,
+    #[serde(default)]
+    pub sound: Option<Sound>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -69,7 +113,8 @@ pub struct Index {
     pub songs: Vec<Song>,
     by_id: HashMap<String, usize>,
     albums: HashSet<u32>,
-    artist_lang: HashMap<u32, u32>,
+    /// votes per artist and language: strong clues count 3, weak ones 1
+    artist_lang: HashMap<u32, HashMap<u32, u32>>,
     /// Day of the last complete library walk.
     pub full_day: u32,
 }
@@ -142,15 +187,24 @@ impl Index {
 
     fn put(&mut self, s: Song) {
         self.albums.insert(s.album);
-        if s.lang != 0 {
+        let vote = |ix: &mut Index, s: &Song, sign: i64| {
+            let (lang, n) = if s.lang != 0 { (s.lang, 3) } else { (s.lang_hint, 1) };
+            if lang == 0 {
+                return;
+            }
             for &a in &s.artists {
-                if !nobody(self.word(a)) {
-                    self.artist_lang.insert(a, s.lang);
+                if !nobody(ix.word(a)) {
+                    let c = ix.artist_lang.entry(a).or_default().entry(lang).or_default();
+                    *c = (i64::from(*c) + sign * n).max(0) as u32;
                 }
             }
-        }
+        };
+        vote(self, &s, 1);
         match self.by_id.get(&s.id) {
-            Some(&i) => self.songs[i] = s,
+            Some(&i) => {
+                let old = std::mem::replace(&mut self.songs[i], s);
+                vote(self, &old, -1);
+            }
             None => {
                 self.by_id.insert(s.id.clone(), self.songs.len());
                 self.songs.push(s);
@@ -178,7 +232,7 @@ impl Index {
             artists.push(text(&song["artist"]).into());
         }
         let moods = names(&song["moods"], None);
-        let lang = guess_language(song);
+        let (lang, strong) = guess_language(song);
         let num = |k: &str| song[k].as_u64().unwrap_or(0);
         let s = Song {
             id: id.into(),
@@ -189,10 +243,13 @@ impl Index {
             year: num("year").min(u16::MAX as u64) as u16,
             bpm: num("bpm").min(u16::MAX as u64) as u16,
             created_day: day_of(text(&song["created"])).unwrap_or(today),
-            lang: self.intern(&lang),
+            lang: if strong { self.intern(&lang) } else { 0 },
+            lang_hint: if strong { 0 } else { self.intern(&lang) },
             play_count: num("playCount").min(u32::MAX as u64) as u32,
             starred: !song["starred"].is_null(),
             rating: num("userRating").min(5) as u8,
+            played_day: day_of(text(&song["played"])).unwrap_or(0),
+            sound: self.get(id).and_then(|s| s.sound), // re-with's, not in the Subsonic JSON
         };
         self.put(s);
     }
@@ -234,12 +291,21 @@ impl Index {
         self.songs.is_empty()
     }
 
-    /// The song's language, or else its artist's from their other songs; 0 when unknown.
+    /// The song's language: a strong clue of its own, else what most clues of its artist's songs say, else its
+    /// own weak clue; 0 when unknown.
     pub fn lang(&self, s: &Song) -> u32 {
         if s.lang != 0 {
             return s.lang;
         }
-        s.artists.iter().find_map(|a| self.artist_lang.get(a).copied()).unwrap_or(0)
+        let artist = s.artists.iter().filter_map(|a| self.artist_lang.get(a)).flat_map(|m| m.iter()).filter(|(_, n)| **n > 0);
+        artist.max_by_key(|(l, n)| (**n, std::cmp::Reverse(**l))).map_or(s.lang_hint, |(l, _)| *l)
+    }
+
+    /// re-with's acoustics for a song the index knows.
+    pub fn set_sound(&mut self, id: &str, sound: Sound) {
+        if let Some(&i) = self.by_id.get(id) {
+            self.songs[i].sound = Some(sound);
+        }
     }
 }
 
@@ -272,10 +338,16 @@ mod tests {
 
     #[test]
     fn language_guess() {
-        assert_eq!(guess_language(&song("a", "Şımarık", "Tarkan", "Pop")), "tr");
-        assert!(guess_language(&song("a", "Yesterday", "The Beatles", "Pop")).is_empty());
-        assert_eq!(guess_language(&song("a", "Yesterday", "X", "Türkçe Pop")), "tr");
-        assert!(!guess_language(&song("a", "Кино", "Цой", "Pop")).is_empty());
+        let g = |t: &str, a: &str, genre: &str| guess_language(&song("a", t, a, genre));
+        assert_eq!(g("Şımarık", "Tarkan", "Pop"), ("tr".into(), true));
+        assert_eq!(g("Yesterday", "The Beatles", "Pop"), (String::new(), false));
+        assert_eq!(g("Yesterday", "X", "Türkçe Pop"), ("tr".into(), true));
+        assert!(g("Кино", "Цой", "Pop").1);
+        assert_eq!(g("Love of My Life", "Queen", "Rock"), ("en".into(), false));
+        assert_eq!(g("Gel Bu Gece", "X", "Pop"), ("tr".into(), false));
+        assert_eq!(g("Mädchen", "X", "Pop"), ("de".into(), true));
+        assert_eq!(g("Café", "Şebnem", "Pop"), ("tr".into(), true), "Turkish letters before a shared accent");
+        assert_eq!(g("Song", "The Who", "Rock"), (String::new(), false), "the artist's name is not a clue");
     }
 
     #[test]
@@ -334,6 +406,37 @@ mod tests {
             ix.upsert(&song("y", "Song", nobody, "Pop"), 1);
             assert_eq!(ix.lang(ix.get("y").unwrap()), 0, "{nobody}");
         }
+    }
+
+    // weak clues of an artist's songs outvote one odd title; a strong clue of the song itself wins
+    #[test]
+    fn artist_votes() {
+        let mut ix = Index::open(tmp("votes"));
+        ix.upsert(&song("a", "Love Me Do", "Band", "Pop"), 1);
+        ix.upsert(&song("b", "The Night", "Band", "Pop"), 1);
+        ix.upsert(&song("c", "Gel", "Band", "Pop"), 1);
+        ix.upsert(&song("d", "Instrumental", "Band", "Pop"), 1);
+        let en = ix.word_id("en").unwrap();
+        assert_eq!(ix.lang(ix.get("c").unwrap()), en);
+        assert_eq!(ix.lang(ix.get("d").unwrap()), en);
+        ix.upsert(&song("e", "Şarkı", "Band", "Pop"), 1);
+        assert_eq!(ix.lang(ix.get("e").unwrap()), ix.word_id("tr").unwrap());
+        assert_eq!(ix.lang(ix.get("d").unwrap()), ix.word_id("tr").unwrap(), "3 beats 2");
+        // a refreshed song takes its old vote back
+        ix.upsert(&song("e", "Şarkı", "Band", "Pop"), 1);
+        ix.upsert(&song("e", "Şarkı", "Band", "Pop"), 1);
+        assert_eq!(ix.artist_lang[&ix.word_id("Band").unwrap()][&ix.word_id("tr").unwrap()], 4, "3 for e, 1 for c");
+    }
+
+    #[test]
+    fn sound_and_played_survive_refresh() {
+        let mut ix = Index::open(tmp("sound"));
+        ix.upsert(&json!({"id": "a", "played": "2026-11-01T10:00:00Z"}), 1);
+        let snd = Sound { bpm: 120.0, key: 8, energy: 0.5, intro: 0.3, outro: 0.4 };
+        ix.set_sound("a", snd);
+        ix.upsert(&json!({"id": "a", "played": "2026-11-02T10:00:00Z"}), 1);
+        let s = ix.get("a").unwrap();
+        assert_eq!((s.sound, s.played_day), (Some(snd), 20_759));
     }
 
     #[test]

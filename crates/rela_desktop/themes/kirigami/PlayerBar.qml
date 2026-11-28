@@ -16,30 +16,6 @@ ToolBar {
     readonly property color dim: Kirigami.Theme.disabledTextColor
     readonly property real small: Kirigami.Theme.smallFont.pointSize
 
-    Rectangle { // a skip the DJ will hold against the song, for a few seconds: take it back
-        objectName: "skipUndoPopup"
-        parent: playerBar.w.contentItem // above the bar, on the page: KDE's ToolBar takes no clicks outside itself
-        visible: !!Player.skipUndo.id
-        x: playerBar.leftPadding + playerRow.x + middleColumn.x + transport.x + transport.width / 2 - width / 2 // centred on the transport row
-        y: parent.height - height - Kirigami.Units.smallSpacing * 2
-        z: 2
-        width: undoRow.implicitWidth + Kirigami.Units.largeSpacing * 2; height: undoRow.implicitHeight + Kirigami.Units.largeSpacing
-        radius: Kirigami.Units.cornerRadius
-        color: Kirigami.Theme.backgroundColor
-        border.width: 1; border.color: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.2)
-        RowLayout {
-            id: undoRow
-            anchors.centerIn: parent
-            spacing: Kirigami.Units.smallSpacing
-            Plain {
-                text: qsTr("Atlama eksi sayılacak"); color: playerBar.dim
-                font.pointSize: playerBar.small
-                ToolTip.visible: undoHover.hovered; ToolTip.text: Player.skipUndo.title || ""
-                HoverHandler { id: undoHover }
-            }
-            Button { text: qsTr("Geri al"); flat: true; onClicked: Player.undoSkip() }
-        }
-    }
 
     RowLayout {
         id: playerRow

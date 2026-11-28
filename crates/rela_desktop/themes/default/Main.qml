@@ -186,30 +186,6 @@ ApplicationWindow {
         id: playerBar
         visible: win.usable
         implicitHeight: 80
-        Rectangle { // a skip the DJ will hold against the song, for a few seconds: take it back
-            objectName: "skipUndoPopup"
-            parent: win.contentItem // above the bar, on the page: KDE's ToolBar takes no clicks outside itself
-            visible: !!Player.skipUndo.id
-            x: playerBar.leftPadding + playerRow.x + middleColumn.x + transport.x + transport.width / 2 - width / 2 // centred on the transport row
-            y: parent.height - height - 8
-            z: 2
-            width: undoRow.implicitWidth + 24; height: undoRow.implicitHeight + 12
-            radius: 6
-            color: palette.window
-            border.width: 1; border.color: palette.mid
-            RowLayout {
-                id: undoRow
-                anchors.centerIn: parent
-                spacing: 6
-                Plain {
-                    text: qsTr("Atlama eksi sayılacak"); color: palette.placeholderText
-                    font.pointSize: Qt.application.font.pointSize * 0.8
-                    ToolTip.visible: undoHover.hovered; ToolTip.text: Player.skipUndo.title || ""
-                    HoverHandler { id: undoHover }
-                }
-                Button { text: qsTr("Geri al"); flat: true; implicitHeight: 24; onClicked: Player.undoSkip() }
-            }
-        }
         RowLayout {
             id: playerRow
             anchors.fill: parent

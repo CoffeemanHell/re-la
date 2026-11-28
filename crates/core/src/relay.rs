@@ -4,9 +4,13 @@ use crate::sync::relay_url;
 use serde_json::Value;
 
 /// `<relay>/<path…>` over HTTP(S): the relay's WebSocket address (own or the user's override) with its scheme swapped.
+/// None for plain http under an https server: the login goes along and must not travel weaker than to the server.
 pub fn url(server: &str, override_url: &str, path: &[&str]) -> Option<url::Url> {
     let mut u = url::Url::parse(&relay_url(server, override_url)).ok()?;
     let scheme = if u.scheme() == "ws" { "http" } else { "https" };
+    if scheme == "http" && server.trim_start().to_ascii_lowercase().starts_with("https:") {
+        return None;
+    }
     u.set_scheme(scheme).ok()?;
     u.path_segments_mut().ok()?.pop_if_empty().extend(path);
     Some(u)
@@ -22,7 +26,41 @@ pub async fn get(http: &reqwest::Client, url: url::Url, login: &Login) -> Option
         .send()
         .await
         .ok()?;
-    Some(r.error_for_status().ok()?.bytes().await.ok()?.into())
+    r.status().is_success().then_some(())?;
+    Some(r.bytes().await.ok()?.into())
+}
+
+/// The body of a 2xx answer to a POST of `body` (JSON), the login in headers.
+pub async fn post(http: &reqwest::Client, url: url::Url, login: &Login, body: Vec<u8>) -> Option<Vec<u8>> {
+    let r = http
+        .post(url)
+        .header("Content-Type", "application/json")
+        .header("X-Subsonic-User", &login.user)
+        .header("X-Subsonic-Token", &login.token)
+        .header("X-Subsonic-Salt", &login.salt)
+        .body(body)
+        .send()
+        .await
+        .ok()?;
+    r.status().is_success().then_some(())?;
+    Some(r.bytes().await.ok()?.into())
+}
+
+/// re-with's sounds (`POST /sounds`): {id: [bpm, camelot, energy, intro, outro]}; entries that do not read so are left
+/// out.
+pub fn sounds(body: &[u8]) -> Vec<(String, crate::dj::index::Sound)> {
+    let Ok(Value::Object(m)) = serde_json::from_slice::<Value>(body) else { return vec![] };
+    let one = |v: &Value| {
+        let n = |i: usize| v.get(i)?.as_f64().filter(|x| (*x as f32).is_finite());
+        Some(crate::dj::index::Sound {
+            bpm: n(0)? as f32,
+            key: n(1)?.clamp(0.0, 24.0) as u8,
+            energy: n(2)?.clamp(0.0, 1.0) as f32,
+            intro: n(3)?.clamp(0.0, 1.0) as f32,
+            outro: n(4)?.clamp(0.0, 1.0) as f32,
+        })
+    };
+    m.into_iter().filter_map(|(id, v)| Some((id, one(&v)?))).collect()
 }
 
 /// The relay's list of Navidrome's transcoding profiles as ["opus-320"], of those a phone plays and a bitrate makes
@@ -49,6 +87,19 @@ mod tests {
         assert_eq!(u("https://x/music", "").as_deref(), Some("https://x/music/re-with/waveform/abc"));
         assert_eq!(url("https://x", "", &["waveform", "a/b"]).map(|u| u.path().to_string()).as_deref(), Some("/re-with/waveform/a%2Fb"));
         assert_eq!(u("not a url", ""), None);
+        assert_eq!(u("https://m.example.com", "ws://10.0.0.2:4534"), None, "never weaker than the server");
+        assert_eq!(u("http://10.0.0.2:4533", "ws://10.0.0.2:4534").as_deref(), Some("http://10.0.0.2:4534/waveform/abc"));
+    }
+
+    #[test]
+    fn sounds_cases() {
+        let s = sounds(br#"{"a":[120.5,20,0.6,0.3,0.7],"b":[1,2],"c":"x","d":[90,99,2,0,0]}"#);
+        assert_eq!(s.len(), 2);
+        let a = s.iter().find(|(id, _)| id == "a").unwrap().1;
+        assert_eq!((a.bpm, a.key, a.energy, a.intro, a.outro), (120.5, 20, 0.6, 0.3, 0.7));
+        let d = s.iter().find(|(id, _)| id == "d").unwrap().1;
+        assert_eq!((d.key, d.energy), (24, 1.0), "out of range: clamped");
+        assert!(sounds(b"<html>").is_empty());
     }
 
     #[test]

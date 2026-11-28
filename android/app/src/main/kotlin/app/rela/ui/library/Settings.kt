@@ -212,10 +212,7 @@ private fun CoverCacheRow() {
     )
 }
 
-/** Bumped when the DJ memory is reset, so the "more / less like this" list reloads (the reset clears it). */
-private val djResets = androidx.compose.runtime.mutableIntStateOf(0)
-
-/** The DJ page: mode, the four settings pages, defaults, "more / less like this" list, state, memory reset. */
+/** The DJ page: mode, its settings page, defaults, state. */
 private fun androidx.compose.foundation.lazy.LazyListScope.djPage(dj: Boolean, num: (String, Int) -> Int, set: (String, Any) -> Unit) {
     item { SwitchRow(str(R.string.dj_mode), str(R.string.dj_mode_hint), dj) { Rela.core?.setDj(it) } }
     djPages.forEach { p ->
@@ -235,20 +232,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.djPage(dj: Boolean, n
             trailingContent = { OutlinedButton({ Rela.core?.resetDjSettings() }) { Text(str(R.string.dj_defaults_button)) } },
         )
     }
-    item { DjFeedbackList() }
     item {
         val nav = LocalNav.current
         ListItem(
             headlineContent = { Text(str(R.string.dj_state)) },
             supportingContent = { Text(str(R.string.dj_state_hint)) },
             modifier = Modifier.clickable { nav.open(Screen.DjState) },
-        )
-    }
-    item {
-        ListItem(
-            headlineContent = { Text(str(R.string.dj_memory)) },
-            supportingContent = { Text(str(R.string.dj_memory_hint)) },
-            trailingContent = { OutlinedButton({ Rela.core?.resetDjMemory(); djResets.intValue++ }) { Text(str(R.string.reset)) } },
         )
     }
 }
@@ -383,30 +372,6 @@ private fun presetText(k: Knob, v: Int): String = if (presetIndex(k.presets, v) 
     else -> str(R.string.dj_preset_1_year)
 }
 
-/** "More / less like this" choices, newest first, each with a button that takes it back. */
-@Composable
-private fun DjFeedbackList() {
-    var list by remember { mutableStateOf<List<kotlinx.serialization.json.JsonObject>>(emptyList()) }
-    LaunchedEffect(djResets.intValue) { list = (Rela.local("djFeedback") as? kotlinx.serialization.json.JsonArray)?.mapNotNull { it as? kotlinx.serialization.json.JsonObject } ?: emptyList() }
-    Column {
-        Header(str(R.string.dj_feedback))
-        if (list.isEmpty()) Text(str(R.string.dj_feedback_none), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        list.forEach { f ->
-            val more = f["dir"].text() == "1"
-            ListItem(
-                headlineContent = { Text(f["title"].text()) },
-                supportingContent = { Text(listOf(str(if (more) R.string.dj_more_short else R.string.dj_less_short), f["artist"].text()).filter { it.isNotEmpty() }.joinToString(" · ")) },
-                trailingContent = {
-                    OutlinedButton({
-                        Rela.core?.djFeedback(f.toString(), 0)
-                        list = list - f
-                    }) { Text(str(R.string.dj_remove)) }
-                },
-            )
-        }
-    }
-}
-
 /** Settings: a card per category, each opening its own page; Hakkında stands apart and only shows the version. */
 @Composable
 fun Settings() {
@@ -455,7 +420,7 @@ fun SettingsPage(page: String) {
                     item { SwitchRow(str(R.string.alpha_scroll), str(R.string.alpha_scroll_hint), look.alphaScroll) { set("alphaScroll", it) } }
                 }
                 "dj" -> djPage(s.dj, ::num, ::set)
-                "djPick", "djSkips", "djMemory", "djFine" -> djGroup(djPages.first { it.key == page }.group, s.dj, ::flag, ::num, ::set)
+                "djPick" -> djGroup(djPages.first { it.key == page }.group, s.dj, ::flag, ::num, ::set)
                 "playback" -> {
                     item { Header(str(R.string.playback)) }
                     item {

@@ -42,12 +42,20 @@ pub struct Progress {
     pub failed: usize,
     /// "artist – title" and when it started.
     pub current: Option<(String, Instant)>,
+    /// what is being done to the current song: "download", "sound", "waveform"
+    pub step: Option<&'static str>,
+    /// of `total`, how many need a waveform and how many a sound
+    pub need_wave: usize,
+    pub need_sound: usize,
+    /// sounds that could not be worked out this pass (the waveform may still have been made)
+    pub sound_failed: usize,
     pub pass_start: Option<Instant>,
     pub last_error: Option<String>,
 }
 
 impl Progress {
-    pub fn json(&self, stored: Option<usize>) -> Value {
+    /// `stored`: songs with a waveform or a sound; `counts`: (waveforms, sounds, silent ones among the sounds).
+    pub fn json(&self, stored: Option<usize>, counts: Option<(usize, usize, usize)>) -> Value {
         let secs = |i: &Instant| i.elapsed().as_secs();
         json!({
             "phase": self.phase.as_str(),
@@ -61,6 +69,13 @@ impl Progress {
             "pass_s": self.pass_start.as_ref().map(secs),
             "last_error": self.last_error,
             "stored": stored,
+            "step": self.step,
+            "need_wave": self.need_wave,
+            "need_sound": self.need_sound,
+            "sound_failed": self.sound_failed,
+            "waves": counts.map(|c| c.0),
+            "sounds": counts.map(|c| c.1),
+            "silent": counts.map(|c| c.2),
         })
     }
 }
@@ -141,15 +156,19 @@ pub fn render(v: &Value) -> String {
     line(String::new());
 
     let phase = match w["phase"].as_str().unwrap_or("off") {
-        "waiting" => "bekliyor",
-        "listing" => "liste alınıyor",
-        "working" => "çalışıyor",
-        "unreachable" => "Navidrome'a ulaşılamıyor",
-        "downloads-off" => "Navidrome'da indirme kapalı (EnableDownloads)",
-        "current" => "güncel",
-        _ => "kapalı",
+        "waiting" => "bekliyor: Navidrome'un taraması bitince başlar",
+        "listing" => "Navidrome'dan şarkı listesi alınıyor",
+        "working" => "çalışıyor: şarkılar indirilip işleniyor",
+        "unreachable" => "Navidrome'a ulaşılamıyor; kalan şarkılar bir sonraki denemede",
+        "downloads-off" => "duruyor: Navidrome'da indirme kapalı (EnableDownloads)",
+        "current" if n(&w["failed"]).unwrap_or(0) + n(&w["sound_failed"]).unwrap_or(0) > 0 => {
+            "tur bitti, bazı şarkılar yapılamadı (aşağıda); Navidrome yeniden tarayınca yeniden denenir"
+        }
+        "current" => "güncel: her şarkı hazır; Navidrome yeniden tarayınca değişenler işlenir",
+        _ => "kapalı (dalga formu ayarı yok)",
     };
-    line(format!("Dalga formu  {phase}"));
+    line(format!("Analiz       {phase}"));
+    line("  (her şarkı için dalga formu ve ses: tempo, ton, ses yüksekliği, enerji)".into());
     let (total, done, failed) = (n(&w["total"]).unwrap_or(0), n(&w["done"]).unwrap_or(0), n(&w["failed"]).unwrap_or(0));
     let seen = done + failed;
     if let Some(fill) = (seen * 20).checked_div(total) {
@@ -157,8 +176,18 @@ pub fn render(v: &Value) -> String {
         let bar = "█".repeat(fill) + &"░".repeat(20 - fill);
         line(format!("  {bar}  {seen} / {total}  %{}", (seen * 100 + total / 2) / total));
     }
+    let (nw, ns) = (n(&w["need_wave"]).unwrap_or(0), n(&w["need_sound"]).unwrap_or(0));
+    if total > 0 && nw + ns > 0 {
+        line(format!("  bu tur     {total} şarkı · {nw} dalga formu · {ns} ses analizi"));
+    }
     if let Some(c) = w["current"].as_str() {
-        line(format!("  şimdi      {c} ({})", span(n(&w["current_s"]).unwrap_or(0))));
+        let step = match w["step"].as_str() {
+            Some("download") => " · indiriliyor",
+            Some("sound") => " · ses analizi",
+            Some("waveform") => " · dalga formu",
+            _ => "",
+        };
+        line(format!("  şimdi      {c}{step} ({})", span(n(&w["current_s"]).unwrap_or(0))));
     }
     if w["phase"] == "working"
         && let Some(p) = n(&w["pass_s"]).filter(|p| *p > 0 && seen > 0)
@@ -170,8 +199,19 @@ pub fn render(v: &Value) -> String {
         let last = w["last_error"].as_str().map(|e| format!(" · son: {e}")).unwrap_or_default();
         line(format!("  hata       {failed}{last}"));
     }
-    if let Some(s) = n(&w["stored"]) {
-        line(format!("  diskte     {s} dosya"));
+    if let Some(f) = n(&w["sound_failed"]).filter(|f| *f > 0) {
+        line(format!("  ses hatası {f} (dalga formu yine yapıldı; Navidrome'un sonraki taramasında yeniden denenir)"));
+    }
+    match (n(&w["waves"]), n(&w["sounds"])) {
+        (Some(wv), Some(sn)) => {
+            let silent = n(&w["silent"]).filter(|s| *s > 0).map(|s| format!(" ({s} sessiz)")).unwrap_or_default();
+            line(format!("  diskte     {wv} dalga formu · {sn} ses{silent}"));
+        }
+        _ => {
+            if let Some(s) = n(&w["stored"]) {
+                line(format!("  diskte     {s} şarkı"));
+            }
+        }
     }
     line(String::new());
     let (on, groups) = (n(&v["sync"]["online"]).unwrap_or(0), n(&v["sync"]["groups"]).unwrap_or(0));
@@ -226,10 +266,12 @@ mod tests {
             "sync": {"online": 3, "groups": 1},
             "waveforms": {"phase": "working", "scanning": false, "last_scan": "2026-11-22T14:02:00Z",
                 "total": 7268, "done": 3118, "failed": 2, "current": "Artist – Song", "current_s": 12,
-                "pass_s": 4920, "last_error": "Bad – One: ffmpeg: invalid data", "stored": 3120}
+                "pass_s": 4920, "last_error": "Bad – One: ffmpeg: invalid data", "stored": 3120,
+                "step": "sound", "need_wave": 12, "need_sound": 7268, "sound_failed": 1, "waves": 7268, "sounds": 3100, "silent": 2}
         });
         let s = render(&v);
-        for want in ["3120 / 7268", "%43", "Artist – Song (12 sn)", "Bad – One: ffmpeg", "3 çevrimiçi · 1 grup", "59 MB"] {
+        for want in ["3120 / 7268", "%43", "Artist – Song · ses analizi (12 sn)", "Bad – One: ffmpeg", "3 çevrimiçi · 1 grup", "59 MB",
+            "12 dalga formu · 7268 ses analizi", "7268 dalga formu · 3100 ses (2 sessiz)", "ses hatası 1"] {
             assert!(s.contains(want), "no {want:?} in:\n{s}");
         }
     }
@@ -244,5 +286,7 @@ mod tests {
     fn render_zero_total() {
         let v = json!({"waveforms": {"phase": "current", "total": 0, "done": 0, "failed": 0, "pass_s": 0}});
         assert!(render(&v).contains("güncel"));
+        let v = json!({"waveforms": {"phase": "current", "total": 3, "done": 3, "failed": 0, "sound_failed": 1}});
+        assert!(!render(&v).contains("her şarkı hazır"));
     }
 }
