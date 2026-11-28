@@ -22,8 +22,8 @@ In the same pass (the song is downloaded once) a second decode, stereo at 22,050
 Camelot number), EBU R128 loudness, and an energy figure for the whole song and its first and last 30 s. It is one
 line of text per song (`<id>.snd`, a few dozen bytes); a new version of the analysis makes them again. Apps post the
 song ids they know to `<navidrome-url>/re-with/sounds` with their login in headers and get those songs' sounds back
-as JSON (`{"id": [bpm, camelot, energy, intro, outro]}`). Checked against the BPM tags of 75 real songs: 83 % within
-4 %, 91 % counting half and double time.
+as JSON (`{"id": [bpm, camelot, energy, intro, outro]}`). Checked against the BPM tags of 307 real songs: 77 % within
+4 %, 87 % counting half and double time (the tags come from another analyzer and are not always right either).
 
 To turn it on:
 
