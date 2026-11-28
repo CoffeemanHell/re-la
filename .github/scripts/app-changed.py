@@ -23,8 +23,10 @@ def packages(rev):
         by_name.setdefault(p["name"], []).append(p)
 
     def find(dep):  # "name", "name version" or "name version (source)"
-        name, *rest = dep.split(" ")
-        return [p for p in by_name.get(name, []) if not rest or p["version"] == rest[0]]
+        name, *rest = dep.split(" ", 2)
+        source = rest[1].strip("()") if len(rest) > 1 else None
+        return [p for p in by_name.get(name, [])
+                if (not rest or p["version"] == rest[0]) and (source is None or p.get("source") == source)]
 
     # re-with: rela-core's tests run it, and relay.yml runs those tests for relay changes
     todo = [p for p in pkgs if "source" not in p and p["name"] != "re-with"]
