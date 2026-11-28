@@ -161,6 +161,9 @@ pub fn render(v: &Value) -> String {
         "working" => "çalışıyor: şarkılar indirilip işleniyor",
         "unreachable" => "Navidrome'a ulaşılamıyor; kalan şarkılar bir sonraki denemede",
         "downloads-off" => "duruyor: Navidrome'da indirme kapalı (EnableDownloads)",
+        "current" if n(&w["failed"]).unwrap_or(0) + n(&w["sound_failed"]).unwrap_or(0) > 0 => {
+            "tur bitti, bazı şarkılar yapılamadı (aşağıda); Navidrome yeniden tarayınca yeniden denenir"
+        }
         "current" => "güncel: her şarkı hazır; Navidrome yeniden tarayınca değişenler işlenir",
         _ => "kapalı (dalga formu ayarı yok)",
     };
@@ -283,5 +286,7 @@ mod tests {
     fn render_zero_total() {
         let v = json!({"waveforms": {"phase": "current", "total": 0, "done": 0, "failed": 0, "pass_s": 0}});
         assert!(render(&v).contains("güncel"));
+        let v = json!({"waveforms": {"phase": "current", "total": 3, "done": 3, "failed": 0, "sound_failed": 1}});
+        assert!(!render(&v).contains("her şarkı hazır"));
     }
 }
