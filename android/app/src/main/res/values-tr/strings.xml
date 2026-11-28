@@ -244,8 +244,6 @@
     <string name="dj_part_fit">Uyum: %1$s</string>
     <string name="dj_part_similar">Benzer: %1$s</string>
     <string name="dj_part_recent">Tekrar: %1$s</string>
-    <string name="dj_more">Bunun gibi daha çok</string>
-    <string name="dj_less">Bunu daha az çal</string>
     <plurals name="n_days">
         <item quantity="one">%d gün</item>
         <item quantity="other">%d gün</item>

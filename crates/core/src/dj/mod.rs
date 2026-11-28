@@ -65,7 +65,7 @@ impl Brain {
 pub struct Parts {
     /// Navidrome calls it similar to the song playing: 1.0 for its first song, less further down its list
     pub similar: f64,
-    /// fits this sitting (its genres, artists, decade, language, "more / less like this")
+    /// fits this sitting (its genres, artists, decade, language)
     pub fit: f64,
     /// its genres next to the ones just played
     pub genre: f64,

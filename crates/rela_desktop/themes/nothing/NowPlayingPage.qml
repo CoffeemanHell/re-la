@@ -76,14 +76,6 @@ NowPlayingData {
                 spacing: 12
                 Heart { item: root.cur }
                 Stars { item: root.cur }
-                component Fb: Pill {
-                    required property int dir
-                    visible: Player.dj
-                    implicitHeight: 24
-                    onClicked: Player.djFeedback(root.cur, dir) // a push for this sitting
-                }
-                Fb { objectName: "djMore"; dir: 1; text: qsTr("▲ DAHA ÇOK") }
-                Fb { objectName: "djLess"; dir: -1; text: qsTr("▼ DAHA AZ") }
             }
             Item { Layout.fillHeight: true }
         }

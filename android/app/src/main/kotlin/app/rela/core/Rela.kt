@@ -72,7 +72,7 @@ object Rela {
     suspend fun get(method: String, params: Map<String, Any?> = emptyMap()) = call(method, params, false)
     suspend fun set(method: String, params: Map<String, Any?> = emptyMap()) = call(method, params, true)
 
-    /** The core's own answers (djState, djFeedback): any JSON, offline too. */
+    /** The core's own answers (djState): any JSON, offline too. */
     suspend fun local(method: String): JsonElement? = raw(method, emptyMap(), false)?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() }
 
     /** The `subsonic-response` object, or null when the call failed (the core shows why in status). */

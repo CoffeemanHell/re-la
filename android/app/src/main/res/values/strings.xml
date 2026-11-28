@@ -245,8 +245,6 @@
     <string name="dj_part_fit">Fit: %1$s</string>
     <string name="dj_part_similar">Similar: %1$s</string>
     <string name="dj_part_recent">Repeat: %1$s</string>
-    <string name="dj_more">More like this</string>
-    <string name="dj_less">Less like this</string>
     <plurals name="n_days">
         <item quantity="one">%d day</item>
         <item quantity="other">%d days</item>

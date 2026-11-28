@@ -104,15 +104,6 @@ NowPlayingData {
                 visible: !Player.station.id && !!root.cur.id
                 Heart { item: root.cur }
                 Stars { item: root.cur }
-                component Fb: ToolButton {
-                    required property int dir
-                    visible: Player.dj
-                    display: AbstractButton.IconOnly
-                    ToolTip.visible: hovered; ToolTip.text: text; ToolTip.delay: 500
-                    onClicked: Player.djFeedback(root.cur, dir) // a push for this sitting
-                }
-                Fb { objectName: "djMore"; dir: 1; icon.name: Util.icon("go-up"); text: qsTr("Bunun gibi daha çok") }
-                Fb { objectName: "djLess"; dir: -1; icon.name: Util.icon("go-down"); text: qsTr("Bunu daha az çal") }
             }
             Item { Layout.fillHeight: true }
         }
