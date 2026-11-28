@@ -159,6 +159,8 @@ mod tests {
     fn guessed_moods_from_energy() {
         let mut ix = ix();
         ix.upsert(&json!({"id": "t", "title": "t", "artist": "B", "moods": ["Energetic", "Mellow"]}), 1);
+        // a print too, so the feel part of t after itself is over 0.4 before the clamp
+        ix.set_sound("t", Sound { bpm: 100.0, energy: 0.5, intro: 0.5, outro: 0.5, print: Some([0.3; PRINT]), ..Sound::default() });
         let f = Feel::of(&ix);
         let e = ix.word_id("Energetic").unwrap();
         assert_eq!(f.moods(ix.get("loud").unwrap()), vec![(e, MADE)]);
@@ -171,6 +173,6 @@ mod tests {
         assert_eq!(f.moods_near(&e_only, &guessed), Some(MADE));
         // the feel part stays in its range
         let p = f.part(ix.get("t").unwrap(), Some(ix.get("t").unwrap()), &[ix.get("t").unwrap()], &tagged);
-        assert!(p <= 0.4, "{p}");
+        assert_eq!(p, 0.4);
     }
 }
