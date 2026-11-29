@@ -103,7 +103,8 @@ pub fn library(body: &[u8]) -> Option<Library> {
     let etag = m.get("etag")?.as_str()?.to_string();
     let data = match (m.remove("sounds"), m.remove("gains")) {
         (Some(Value::Object(s)), Some(Value::Object(g))) => Some((sounds_in(s), gains_in(g))),
-        _ => None,
+        (None, None) => None,
+        _ => return None, // half of it, or not objects: not an answer to keep the etag of
     };
     Some(Library { etag, data })
 }
@@ -170,6 +171,7 @@ mod tests {
         let same = library(br#"{"etag":"ab"}"#).unwrap();
         assert!(same.etag == "ab" && same.data.is_none());
         assert!(library(b"{}").is_none() && library(b"<html>").is_none());
+        assert!(library(br#"{"etag":"ab","sounds":{},"gains":[]}"#).is_none() && library(br#"{"etag":"ab","sounds":{}}"#).is_none());
     }
 
     #[test]

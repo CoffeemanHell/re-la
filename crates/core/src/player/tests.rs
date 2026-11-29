@@ -2350,6 +2350,16 @@ fn library_after_the_walk() {
     });
     assert!(calls.iter().any(|c| c.starts_with("relay /re-with/library {\"etag\":\"e1\"}")), "{calls:?}");
     assert_eq!(t.c.gains.get("L1"), Some(&(-3.0, Some(-2.0))), "kept");
+    // a song the index has not got yet: its sound is not kept, so neither is the etag
+    t.advance(7.0 * 3_600_000.0);
+    t.c.tick();
+    t.run(false, |m, q| match m {
+        "getAlbumList2" => ok(json!({"albumList2": {}})),
+        "search3" => library(q, 3),
+        "relay /re-with/library" => Some(json!({"etag": "e2", "gains": {}, "sounds": {"L9": [100.0, 1, 0.5, 0.5, 0.5]}})),
+        _ => None,
+    });
+    assert_eq!(t.c.library_etag, "");
 }
 
 #[test]

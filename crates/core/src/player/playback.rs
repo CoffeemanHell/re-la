@@ -715,13 +715,15 @@ impl PlayerCore {
                 return; // another account's
             }
             let Some(lib) = r.as_deref().and_then(crate::relay::library) else { return c.sounds_fetch() };
-            c.library_etag = lib.etag;
-            let Some((sounds, gains)) = lib.data else { return };
+            let Some((sounds, gains)) = lib.data else { return c.library_etag = lib.etag };
             let ix = &mut c.dj_brain().index;
+            // songs the index has not got yet (a walk cut short) take no sound: the next walk asks for all again
+            let whole = sounds.iter().all(|(id, _)| ix.get(id).is_some());
             for (id, s) in sounds {
                 ix.set_sound(&id, s);
             }
             let _ = ix.save();
+            c.library_etag = if whole { lib.etag } else { String::new() };
             c.gains_got(gains);
         };
         let body = serde_json::json!({"etag": self.library_etag}).to_string().into_bytes();
