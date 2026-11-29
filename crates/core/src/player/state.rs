@@ -882,6 +882,8 @@ impl PlayerCore {
 
     pub(super) fn queue_edited(&mut self) {
         self.drop_prefetch();
+        self.apply_gains(true); // the playing song's neighbors may have changed: album or own gain
+        self.gains_fetch();
         self.publish();
         self.state_changed();
     }

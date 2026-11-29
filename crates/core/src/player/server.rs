@@ -120,6 +120,7 @@ impl PlayerCore {
             let relay = relay_url(&l.server, &text(c.options.get("relayUrl").unwrap_or(&Value::Null)));
             c.sync.start(relay, l.user, l.token, l.salt);
             c.restore_queue();
+            c.gains_fetch(); // the saved queue's song was opened offline, with none asked for
             c.api("getOpenSubsonicExtensions", vec![], true, move |c, r| {
                 if g != c.generation {
                     return;
@@ -331,6 +332,8 @@ impl PlayerCore {
             self.load(i, pos);
         } else {
             self.idx = i;
+            self.apply_gains(true); // the same song in another queue: its neighbors may differ
+            self.gains_fetch();
             if self.decks[k].loading {
                 self.decks[k].pending_seek = pos; // FILE_LOADED seeks there; a seek now would run the FLAC search twice
             } else if (self.decks[k].pos - pos).abs() > if self.decks[k].live_transcode { 2.0 } else { 0.5 } {

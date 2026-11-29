@@ -832,6 +832,27 @@ fn loudness_album_gain_kept_when_an_older_answer_comes_last() {
 }
 
 #[test]
+fn loudness_follows_queue_edits_and_connecting() {
+    let mut t = T::new("gains8");
+    t.c.online = true;
+    let on = |id: &str| json!({"id": id, "title": id, "duration": 200, "albumId": "A"});
+    t.c.play(vec![on("a1"), on("a2")], 0);
+    t.run(false, |m, _| (m == "relay /re-with/gains").then(|| json!({"a1": [3, -2], "a2": [1, -2]})));
+    assert!(t.has("0 gain -2"), "{:?}", t.log());
+    // a2 removed: a1 plays alone now, at its own gain
+    t.clear();
+    t.c.remove(1);
+    assert!(t.has("0 gain 3"), "{:?}", t.log());
+
+    // the saved queue's song opens offline; once connected its gain is asked for
+    let mut t = T::new("gains9");
+    write_local(&t, "ana", &["s0", "s1"], 1, 30.0);
+    t.c.start();
+    let calls = t.run(false, answers);
+    assert!(calls.iter().any(|c| c.starts_with("relay /re-with/gains") && c.contains("\"s1\"")), "{calls:?}");
+}
+
+#[test]
 fn loudness_album_gain_reaches_the_appended_song() {
     let mut t = T::new("gains6");
     t.c.online = true;
