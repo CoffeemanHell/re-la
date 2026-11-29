@@ -574,9 +574,12 @@ fn real_library() {
             d30.extend(pct(30));
         }
     }
-    d10.sort_by(f64::total_cmp);
-    d30.sort_by(f64::total_cmp);
-    println!("tempo drift from {} slow seeds: median {:+.0} % after 10 songs, {:+.0} % after 30", slow.len(), d10[d10.len() / 2], d30[d30.len() / 2]);
+    // none when the library has no slow songs or the sittings ran out early
+    let median = |mut d: Vec<f64>| {
+        d.sort_by(f64::total_cmp);
+        d.get(d.len() / 2).map_or("n/a".to_string(), |m| format!("{m:+.0} %"))
+    };
+    println!("tempo drift from {} slow seeds: median {} after 10 songs, {} after 30", slow.len(), median(d10), median(d30));
     for &s in &seeds[..3] {
         println!();
         for i in run(s, &Knobs::default(), 16, 1, true) {
