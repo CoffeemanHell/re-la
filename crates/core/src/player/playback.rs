@@ -735,6 +735,7 @@ impl PlayerCore {
             c.gains = gains.into_iter().collect();
             c.gains_epoch += 1; // a /gains answer asked for before this is older than it
             c.apply_gains(true);
+            c.gains_fetch(); // what the dropped answers held and the snapshot lacks, asked for again
         };
         let body = serde_json::json!({"etag": self.library_etag}).to_string().into_bytes();
         self.jobs.push(super::Job::Relay { url, login: self.login.clone(), body, then: Box::new(then) });

@@ -882,6 +882,10 @@ fn loudness_gains_answer_older_than_the_library_is_dropped() {
     lib(&mut t.c, Some(br#"{"etag":"e","gains":{"a1":[3,null],"a2":[1,null]},"sounds":{}}"#.to_vec()));
     old(&mut t.c, Some(br#"{"a1":[3,6],"a2":[1,6]}"#.to_vec()));
     assert_eq!(t.c.gains.get("a1"), Some(&(3.0, None)));
+    // asked again after the snapshot: that answer counts
+    let calls = t.run(false, |m, _| (m == "relay /re-with/gains").then(|| json!({"a1": [3, -2], "a2": [1, -2]})));
+    assert!(calls.iter().any(|c| c.starts_with("relay /re-with/gains")), "{calls:?}");
+    assert_eq!(t.c.gains.get("a1"), Some(&(3.0, Some(-2.0))));
 }
 
 #[test]
