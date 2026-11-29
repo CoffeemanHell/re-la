@@ -30,7 +30,7 @@ type Seen = Arc<HashSet<String>>;
 /// How long a user's list of songs is used before Navidrome is walked again.
 /// shortcut: a song added to or taken from a user's libraries counts only after this; Navidrome's last scan as a stamp
 /// would be exact.
-const SEEN_FOR: Duration = Duration::from_secs(15 * 60);
+const SEEN_FOR: Duration = Duration::from_secs(5 * 60);
 
 /// `store` None: waveforms are off and every request is a 404.
 pub fn router(store: Option<Arc<Mutex<Store>>>, http: reqwest::Client, navidrome: String) -> Router {
@@ -220,15 +220,18 @@ async fn library(State(c): State<Ctx>, h: HeaderMap, body: axum::body::Bytes) ->
     let mut ids: Vec<&String> = seen.iter().collect();
     ids.sort(); // the same songs, the same answer, the same etag
     let (mut sounds, mut gains) = (serde_json::Map::new(), serde_json::Map::new());
-    {
-        let mut st = store.lock().unwrap();
-        for id in ids {
-            if let Some(s) = heard(&st, id) {
-                sounds.insert(id.clone(), sound_json(&s));
-            }
-            if let Some(g) = st.gains(id) {
-                gains.insert(id.clone(), gain_json(g));
-            }
+    for id in ids {
+        // the store taken one song at a time (at most one album's gain read from disk): waveforms, other users and the
+        // scanner get in between
+        let (s, g) = {
+            let mut st = store.lock().unwrap();
+            (heard(&st, id), st.gains(id))
+        };
+        if let Some(s) = s {
+            sounds.insert(id.clone(), sound_json(&s));
+        }
+        if let Some(g) = g {
+            gains.insert(id.clone(), gain_json(g));
         }
     }
     let data = serde_json::json!({"sounds": sounds, "gains": gains}).to_string();

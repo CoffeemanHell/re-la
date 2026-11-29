@@ -31,7 +31,7 @@ each posted song's own gain and its album's to -18 LUFS, held under -1 dBTP. `<n
 (a POST of `{"etag": ""}`) gives every sound and gain of the songs the caller sees in one answer, zstd-compressed when
 the app asks for it (about 1 MB for 7,500 songs); posting that answer's etag back gives only the etag while nothing
 changed. `/sounds`, `/gains` and `/library` answer only for songs the caller's own login lists in Navidrome (walked
-with search3 and kept for 15 minutes), so a user who sees some libraries learns nothing of the others.
+with search3 and kept for 5 minutes), so a user who sees some libraries learns nothing of the others.
 
 To turn it on:
 
