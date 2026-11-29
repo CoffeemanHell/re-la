@@ -155,6 +155,8 @@
     <string name="off">Kapalı</string>
     <string name="auto_continue">Otomatik devam</string>
     <string name="auto_continue_hint">Kuyruk bitmeden benzer şarkılar eklenir. Nasıl seçileceğini DJ modu belirler.</string>
+    <string name="loudness">Ses seviyesi eşitleme</string>
+    <string name="loudness_hint">re-with\'in ölçtüğü loudness ile her şarkı -18 LUFS\'a getirilir. Albüm sırayla çalarken albümün kendi seviyesi korunur. Limiter yok, tepe noktası kırpılmaz.</string>
     <string name="dj_mode_hint">Kapalıyken Navidrome\'un benzer şarkıları olduğu gibi eklenir. Açıkken aynı şarkılar dil, tür ve geçişe göre yumuşakça yeniden sıralanır.</string>
     <string name="language_affinity">Dil bağlılığı</string>
     <string name="percent">%%%1$d</string>

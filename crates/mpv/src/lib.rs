@@ -72,12 +72,16 @@ fn num(v: f64) -> String {
 }
 
 impl Deck for MpvDeck {
-    fn load(&mut self, url: &str, paused: bool) {
+    // the gain as a per-file option: mpv puts it on when that file starts (gapless too) and takes it off after
+    fn load(&mut self, url: &str, paused: bool, gain: f64) {
         self.send(Cmd::Flag("pause", paused));
-        self.command(&["loadfile", url, "replace"]);
+        self.command(&["loadfile", url, "replace", "-1", &format!("volume-gain={}", num(gain))]);
     }
-    fn append(&mut self, url: &str) {
-        self.command(&["loadfile", url, "append"]);
+    fn append(&mut self, url: &str, gain: f64) {
+        self.command(&["loadfile", url, "append", "-1", &format!("volume-gain={}", num(gain))]);
+    }
+    fn set_gain(&mut self, gain: f64) {
+        self.send(Cmd::Double("volume-gain", gain));
     }
     fn clear_appended(&mut self) {
         self.command(&["playlist-clear"]);
@@ -122,9 +126,10 @@ impl Deck for MpvDeck {
     /// Tells a silent mpv from a muted or missing PipeWire stream.
     fn audio_log(&self) -> String {
         format!(
-            "ao={} volume={} ao-volume={} ao-mute={} device={}",
+            "ao={} volume={} volume-gain={} ao-volume={} ao-mute={} device={}",
             self.get_string("current-ao"),
             self.get_string("volume"),
+            self.get_string("volume-gain"),
             self.get_string("ao-volume"),
             self.get_string("ao-mute"),
             self.get_string("audio-device")

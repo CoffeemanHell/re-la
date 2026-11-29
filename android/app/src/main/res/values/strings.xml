@@ -156,6 +156,8 @@
     <string name="off">Off</string>
     <string name="auto_continue">Auto continue</string>
     <string name="auto_continue_hint">Similar songs are added before the queue ends. DJ mode decides how they are picked.</string>
+    <string name="loudness">Loudness normalization</string>
+    <string name="loudness_hint">Every song is brought to -18 LUFS by the loudness re-with measured. An album played in order keeps its own levels. No limiter, peaks are never clipped.</string>
     <string name="dj_mode_hint">Off: Navidrome\'s similar songs are added as they are. On: the same songs, gently reordered by language, genre and flow.</string>
     <string name="language_affinity">Language affinity</string>
     <string name="percent">%1$d%%</string>

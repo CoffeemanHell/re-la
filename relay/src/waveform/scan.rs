@@ -1,5 +1,6 @@
-//! Follows Navidrome's library scans: after each one (and at start) every song without a current waveform or sound
-//! is made, `workers` songs at a time (each downloaded once for both); songs gone from the library lose theirs.
+//! Follows Navidrome's library scans: after each one (and at start) every song without a current waveform, sound or
+//! loudness is made, `workers` songs at a time (each downloaded once for all three); songs gone from the library lose
+//! theirs.
 use super::navidrome::{Account, Fetch, Navidrome};
 use super::sound::Sound;
 use super::{Store, decode, safe_id};
@@ -103,12 +104,20 @@ async fn pass(
                 st.remove(&id);
             }
         }
+        st.set_albums(songs.iter().map(|s| (s.id.as_str(), s.album.as_str())));
         for s in &songs {
             if st.sound_key(&s.id).is_some() && !st.sound_current(&s.id, &s.key) {
                 st.forget_sound(&s.id); // made from another file: not served, even if this pass ends early
             }
+            if !st.loud_current(&s.id, &s.key) {
+                st.forget_loud(&s.id);
+            }
         }
-        songs.iter().filter(|s| safe_id(&s.id) && (st.key(&s.id) != Some(&s.key) || !st.sound_current(&s.id, &s.key))).cloned().collect()
+        songs
+            .iter()
+            .filter(|s| safe_id(&s.id) && (st.key(&s.id) != Some(&s.key) || !st.sound_current(&s.id, &s.key) || !st.loud_current(&s.id, &s.key)))
+            .cloned()
+            .collect()
     };
     if !todo.is_empty() {
         eprintln!("waveforms: {} songs to make", todo.len());
@@ -116,12 +125,13 @@ async fn pass(
     let needs = {
         let st = store.lock().unwrap();
         let wave = todo.iter().filter(|s| st.key(&s.id) != Some(&s.key)).count();
-        (wave, todo.iter().filter(|s| !st.sound_current(&s.id, &s.key)).count())
+        let loud = todo.iter().filter(|s| !st.loud_current(&s.id, &s.key)).count();
+        (wave, todo.iter().filter(|s| !st.sound_current(&s.id, &s.key)).count(), loud)
     };
     {
         let mut p = progress.lock().unwrap();
         (p.phase, p.total, p.done, p.failed, p.sound_failed) = (Phase::Working, todo.len(), 0, 0, 0);
-        (p.need_wave, p.need_sound) = needs;
+        (p.need_wave, p.need_sound, p.need_loud) = needs;
         p.pass_start = Some(std::time::Instant::now());
     }
     let work = store.lock().unwrap().work_dir();
@@ -188,7 +198,7 @@ impl Ctx<'_> {
         p.last_error = Some(e);
     }
 
-    /// One song: downloaded once, then its sound and its waveform, each only if missing.
+    /// One song: downloaded once, then its sound, its waveform and its loudness, each only if missing.
     async fn one(&self, song: super::navidrome::Song) -> Result<(), Stop> {
         if self.stopping.load(std::sync::atomic::Ordering::Relaxed) {
             return Ok(()); // the pass is over: left for the next one
@@ -203,9 +213,9 @@ impl Ctx<'_> {
 
     async fn make(&self, song: &super::navidrome::Song, store: &Mutex<Store>, ffmpeg: &str) -> Result<(), Stop> {
         let file = self.work.join(&song.id);
-        let (need_wave, need_sound) = {
+        let (need_wave, need_sound, need_loud) = {
             let st = store.lock().unwrap();
-            (st.key(&song.id) != Some(&song.key), !st.sound_current(&song.id, &song.key))
+            (st.key(&song.id) != Some(&song.key), !st.sound_current(&song.id, &song.key), !st.loud_current(&song.id, &song.key))
         };
         let fetched = self.nd.download(&song.id, &file).await;
         if fetched.is_ok() && need_sound {
@@ -224,14 +234,30 @@ impl Ctx<'_> {
             }
         }
         let made = match fetched {
-            Ok(()) if !need_wave => {
+            Ok(()) if !need_wave && !need_loud => {
                 let _ = std::fs::remove_file(&file);
                 self.progress.lock().unwrap().done += 1;
                 return Ok(());
             }
             Ok(()) => {
-                self.step(&song.id, "waveform");
-                decode::levels(ffmpeg, &file, DECODE_LIMIT).await
+                self.step(&song.id, if need_wave { "waveform" } else { "loudness" });
+                match decode::native(ffmpeg, &file, need_wave, need_loud, DECODE_LIMIT).await {
+                    Ok((levels, loud)) => {
+                        // its own result, as the sound's: a loudness that can't be saved still lets the waveform be
+                        if let Some(l) = loud
+                            && let Err(e) = store.lock().unwrap().save_loud(&song.id, &song.key, &l)
+                        {
+                            eprintln!("loudness {}: {e}", song.id);
+                        }
+                        if !need_wave {
+                            let _ = std::fs::remove_file(&file);
+                            self.progress.lock().unwrap().done += 1;
+                            return Ok(());
+                        }
+                        levels.ok_or_else(|| "no audio".to_string())
+                    }
+                    Err(e) => Err(e),
+                }
             }
             Err(Fetch::Unreachable(e)) => {
                 let _ = std::fs::remove_file(&file);

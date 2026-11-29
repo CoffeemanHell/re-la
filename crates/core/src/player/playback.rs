@@ -58,6 +58,7 @@ impl PlayerCore {
                     d.pos = -1.0;
                     d.base = 0.0;
                     d.live_transcode = d.appended_live;
+                    d.gain = d.appended_gain;
                     if d.live_transcode {
                         d.dur = 0.0; // the last song's
                     }
@@ -73,6 +74,8 @@ impl PlayerCore {
                     if turn {
                         self.drop_dj_picks();
                     }
+                    self.apply_gains(false); // not known when it was appended
+                    self.gains_fetch();
                     self.state_changed();
                     self.timer(3000, |c| c.publish());
                 }
@@ -296,7 +299,10 @@ impl PlayerCore {
                     d.appended_live = src.live_transcode;
                     d.appended_idx = n;
                     d.appended_from_dur = dur;
-                    d.out.append(&src.url);
+                    let gain = self.gain_of(&next);
+                    let d = &mut self.decks[k];
+                    d.appended_gain = gain;
+                    d.out.append(&src.url, gain.unwrap_or(0.0));
                 }
             } else {
                 // crossfade: preload next on the other deck, paused
@@ -594,6 +600,61 @@ impl PlayerCore {
             }
             let _ = ix.save();
         };
+        self.jobs.push(super::Job::Relay { url, login: self.login.clone(), body, then: Box::new(then) });
+    }
+
+    /// The loudness gain (dB) the song plays at: 0 with normalization off; its album's when the queue plays the album in
+    /// a row (the song before or after it is from the same album), else its own. None: re-with's gain not known (yet).
+    pub(super) fn gain_of(&self, id: &str) -> Option<f64> {
+        if !self.options.get("loudness").and_then(Value::as_bool).unwrap_or(true) || id.starts_with("station:") {
+            return Some(0.0);
+        }
+        let (own, album) = *self.gains.get(id)?;
+        // the place nearest the playing one: a song may be in the queue twice
+        let i = (0..self.queue.len() as i64).filter(|&i| self.song_id(i) == id).min_by_key(|i| (i - self.idx).abs());
+        let album_of = |i: i64| self.valid(i).then(|| text(&self.queue[i as usize]["albumId"])).filter(|a| !a.is_empty());
+        let in_a_row = i.is_some_and(|i| album_of(i).is_some_and(|a| album_of(i - 1).as_ref() == Some(&a) || album_of(i + 1).as_ref() == Some(&a)));
+        Some(f64::from(if in_a_row { album.unwrap_or(own) } else { own }))
+    }
+
+    /// Sets the decks' gains: `all`, every one again (the setting changed); else only those not known at load.
+    pub(super) fn apply_gains(&mut self, all: bool) {
+        for k in 0..2 {
+            let id = self.decks[k].id.clone();
+            if id.is_empty() || (!all && self.decks[k].gain.is_some()) {
+                continue;
+            }
+            let Some(g) = self.gain_of(&id).or(all.then_some(0.0)) else { continue };
+            let d = &mut self.decks[k];
+            if d.gain != Some(g) {
+                d.out.set_gain(g);
+            }
+            d.gain = Some(g);
+        }
+    }
+
+    /// re-with's gains for the songs around the playing one that have none yet. An older re-with (no /gains) or
+    /// none: the songs play at 0 dB.
+    pub(super) fn gains_fetch(&mut self) {
+        if !self.online || self.login.token.is_empty() || !self.options.get("loudness").and_then(Value::as_bool).unwrap_or(true) {
+            return;
+        }
+        let ids: Vec<String> = (self.idx - 1..=self.idx + 5).filter(|&i| self.valid(i)).map(|i| self.song_id(i)).filter(|id| !self.gains.contains_key(id)).collect();
+        if ids.is_empty() {
+            return;
+        }
+        let relay = text(self.options.get("relayUrl").unwrap_or(&Value::Null));
+        let Some(url) = crate::relay::url(&self.login.server, &relay, &["gains"]) else { return };
+        let generation = self.generation;
+        let then = move |c: &mut PlayerCore, r: Option<Vec<u8>>| {
+            if generation != c.generation {
+                return; // another account's
+            }
+            let Some(b) = r else { return };
+            c.gains.extend(crate::relay::gains(&b));
+            c.apply_gains(false);
+        };
+        let body = serde_json::to_vec(&ids).unwrap_or_default();
         self.jobs.push(super::Job::Relay { url, login: self.login.clone(), body, then: Box::new(then) });
     }
 

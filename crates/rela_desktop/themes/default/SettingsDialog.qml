@@ -239,6 +239,12 @@ Dialog {
                         onToggled: on => Player.exclusive = on
                     }
                     SwitchRow {
+                        label: qsTr("Ses seviyesi eşitleme")
+                        hint: qsTr("re-with'in ölçtüğü loudness ile her şarkı -18 LUFS'a getirilir. Albüm sırayla çalarken albümün kendi seviyesi korunur. Limiter yok, tepe noktası kırpılmaz.")
+                        checked: Player.options.loudness !== false
+                        onToggled: on => Player.setOption("loudness", on)
+                    }
+                    SwitchRow {
                         label: qsTr("Otomatik devam")
                         hint: qsTr("Kuyruk bitmeden benzer şarkılar eklenir. Nasıl seçileceğini DJ modu belirler.")
                         checked: Player.options.autoContinue === true

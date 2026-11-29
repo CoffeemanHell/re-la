@@ -78,7 +78,7 @@ async fn search3(State(l): State<Shared>, Query(q): Q) -> Response {
         .skip(off)
         .take(n)
         .take(if shifted { l.songs.len() - 1 } else { usize::MAX })
-        .map(|(id, size, suffix)| json!({"id": id, "title": id, "size": size, "suffix": suffix}))
+        .map(|(id, size, suffix)| json!({"id": id, "title": id, "size": size, "suffix": suffix, "albumId": "al"}))
         .collect();
     ok(json!({"searchResult3": {"song": page}}))
 }
@@ -575,7 +575,11 @@ fn beeps(dir: &Path) -> Vec<u8> {
 }
 
 async fn post_sounds(base: &str, body: &str, login: bool) -> reqwest::Response {
-    let mut r = reqwest::Client::new().post(format!("{base}/sounds")).body(body.to_string());
+    post_to(base, "sounds", body, login).await
+}
+
+async fn post_to(base: &str, path: &str, body: &str, login: bool) -> reqwest::Response {
+    let mut r = reqwest::Client::new().post(format!("{base}/{path}")).body(body.to_string());
     if login {
         let s = "cafe";
         let t: String = Md5::digest(format!("{PASSWORD}{s}").as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
@@ -612,4 +616,22 @@ async fn sounds_endpoint() {
     assert!([60.0, 120.0, 240.0].iter().any(|b| (bpm - b).abs() < 2.0), "{bpm}");
     assert_eq!(post_sounds(&base, r#"["long"]"#, false).await.status(), 401);
     assert_eq!(post_sounds(&base, "not json", true).await.status(), 400);
+
+    // loudness: both songs measured, one album: each its own gain, both the same album gain
+    for _ in 0..100 {
+        if dir.join("long.lu").exists() && dir.join("short.lu").exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let r = post_to(&base, "gains", r#"["long","short","nope"]"#, true).await;
+    assert_eq!(r.status(), 200);
+    let v: serde_json::Value = serde_json::from_slice(&r.bytes().await.unwrap()).unwrap();
+    let o = v.as_object().unwrap();
+    let mut keys: Vec<_> = o.keys().collect();
+    keys.sort();
+    assert_eq!(keys, ["long", "short"], "{v}");
+    assert!(o["long"][0].as_f64().unwrap().is_finite() && o["short"][0].as_f64().unwrap().is_finite(), "{v}");
+    assert!(o["long"][1].as_f64().is_some() && o["long"][1] == o["short"][1], "{v}");
+    assert_eq!(post_to(&base, "gains", r#"["long"]"#, false).await.status(), 401);
 }

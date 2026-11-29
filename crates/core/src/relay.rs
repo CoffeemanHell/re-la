@@ -72,6 +72,14 @@ pub fn sounds(body: &[u8]) -> Vec<(String, crate::dj::index::Sound)> {
     m.into_iter().filter_map(|(id, v)| Some((id, one(&v)?))).collect()
 }
 
+/// re-with's loudness gains (`POST /gains`): {id: [own dB, album dB or null]}; entries that do not read so are left
+/// out. A gain is kept within ±24 dB (re-with's lie well inside).
+pub fn gains(body: &[u8]) -> Vec<(String, (f32, Option<f32>))> {
+    let Ok(Value::Object(m)) = serde_json::from_slice::<Value>(body) else { return vec![] };
+    let db = |v: Option<&Value>| v?.as_f64().filter(|x| x.is_finite()).map(|x| x.clamp(-24.0, 24.0) as f32);
+    m.into_iter().filter_map(|(id, v)| Some((id, (db(v.get(0))?, db(v.get(1)))))).collect()
+}
+
 /// The relay's list of Navidrome's transcoding profiles as ["opus-320"], of those a phone plays and a bitrate makes
 /// smaller; None when that is no such list (an older relay, or none: Navidrome's web page).
 pub fn transcodings(body: &[u8]) -> Option<Vec<String>> {
@@ -116,6 +124,14 @@ mod tests {
         assert_eq!((n.steady, n.print.map(|p| p[3])), (0.25, Some(0.75)));
         assert_eq!(s.iter().find(|(id, _)| id == "short").unwrap().1.print, None, "a print of another length: none");
         assert!(sounds(b"<html>").is_empty());
+    }
+
+    #[test]
+    fn gains_cases() {
+        let mut g = gains(br#"{"a":[-6.5,-4.25],"b":[3,null],"c":["x"],"d":[99,-99],"e":5}"#);
+        g.sort_by(|x, y| x.0.cmp(&y.0));
+        assert_eq!(g, [("a".into(), (-6.5, Some(-4.25))), ("b".into(), (3.0, None)), ("d".into(), (24.0, Some(-24.0)))]);
+        assert!(gains(b"<html>").is_empty());
     }
 
     #[test]

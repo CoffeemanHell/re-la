@@ -31,12 +31,17 @@ impl FakeDeck {
 }
 
 impl Deck for FakeDeck {
-    fn load(&mut self, url: &str, paused: bool) {
+    fn load(&mut self, url: &str, paused: bool, gain: f64) {
         let from = url.split_once("&timeOffset=").map_or(String::new(), |(_, s)| format!(" from {s}"));
-        self.push(format!("load {}{from} paused={paused}", id_of_url(url)));
+        let gain = if gain == 0.0 { String::new() } else { format!(" gain={gain}") };
+        self.push(format!("load {}{from} paused={paused}{gain}", id_of_url(url)));
     }
-    fn append(&mut self, url: &str) {
-        self.push(format!("append {}", id_of_url(url)));
+    fn append(&mut self, url: &str, gain: f64) {
+        let gain = if gain == 0.0 { String::new() } else { format!(" gain={gain}") };
+        self.push(format!("append {}{gain}", id_of_url(url)));
+    }
+    fn set_gain(&mut self, gain: f64) {
+        self.push(format!("gain {gain}"));
     }
     fn clear_appended(&mut self) {
         self.push("clear".into());
@@ -739,6 +744,37 @@ fn gapless_appends_and_moves_on_start_file() {
     t.clear();
     t.c.add(vec![song("x")], 1);
     assert!(t.has("0 clear"), "{:?}", t.log());
+}
+
+// loudness: the album's gain while its songs play in a row, the song's own otherwise; a gain that comes after the
+// load is put on the playing deck; off: 0 dB everywhere
+#[test]
+fn loudness_gains_album_in_a_row_or_own() {
+    let mut t = T::new("gains");
+    t.c.online = true;
+    t.c.set_crossfade(0);
+    let on = |id: &str, album: &str| json!({"id": id, "title": id, "duration": 200, "albumId": album});
+    t.c.play(vec![on("a1", "A"), on("a2", "A"), on("x", "X"), on("b", "B")], 0);
+    assert!(t.has("0 load a1 paused=false"), "not known yet: 0 dB {:?}", t.log());
+    t.clear();
+    let gains = json!({"a1": [-6, -4], "a2": [-2, -4], "x": [3, -1], "b": [-8, null]});
+    let calls = t.run(false, |m, _| (m == "relay /re-with/gains").then(|| gains.clone()));
+    assert!(calls.iter().any(|c| c.starts_with("relay /re-with/gains [\"a1\",\"a2\",\"x\",\"b\"]")), "{calls:?}");
+    assert!(t.has("0 gain -4"), "came late: a1 plays at its album's gain now {:?}", t.log());
+    assert_eq!(t.c.gain_of("a2"), Some(-4.0)); // after a1, same album
+    assert_eq!(t.c.gain_of("x"), Some(3.0)); // alone from its album: its own
+    assert_eq!(t.c.gain_of("b"), Some(-8.0));
+    assert_eq!(t.c.gain_of("nope"), None);
+    // gapless: the next song is appended at its gain
+    t.at(190.0);
+    t.clear();
+    t.c.tick();
+    assert!(t.has("0 append a2 gain=-4"), "{:?}", t.log());
+    // off: the playing deck goes to 0 dB, the appended song is dropped (it had the old gain)
+    t.clear();
+    t.c.set_option("loudness", json!(false));
+    assert!(t.has("0 clear") && t.has("0 gain 0"), "{:?}", t.log());
+    assert_eq!(t.c.gain_of("x"), Some(0.0));
 }
 
 #[test]

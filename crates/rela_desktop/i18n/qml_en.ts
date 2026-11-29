@@ -2516,6 +2516,26 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>Auto continue</translation>
     </message>
     <message>
+        <location filename="../themes/default/SettingsDialog.qml" line="242"/>
+        <source>Ses seviyesi eşitleme</source>
+        <translation>Loudness normalization</translation>
+    </message>
+    <message>
+        <location filename="../themes/default/SettingsDialog.qml" line="243"/>
+        <source>re-with&apos;in ölçtüğü loudness ile her şarkı -18 LUFS&apos;a getirilir. Albüm sırayla çalarken albümün kendi seviyesi korunur. Limiter yok, tepe noktası kırpılmaz.</source>
+        <translation>Every song is brought to -18 LUFS by the loudness re-with measured. An album played in order keeps its own levels. No limiter, peaks are never clipped.</translation>
+    </message>
+    <message>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="216"/>
+        <source>SES SEVİYESİ EŞİTLEME</source>
+        <translation>LOUDNESS NORMALIZATION</translation>
+    </message>
+    <message>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="217"/>
+        <source>RE-WITH&apos;İN ÖLÇTÜĞÜ LOUDNESS İLE HER ŞARKI -18 LUFS&apos;A GETİRİLİR. ALBÜM SIRAYLA ÇALARKEN ALBÜMÜN KENDİ SEVİYESİ KORUNUR. LIMITER YOK, TEPE NOKTASI KIRPILMAZ.</source>
+        <translation>EVERY SONG IS BROUGHT TO -18 LUFS BY THE LOUDNESS RE-WITH MEASURED. AN ALBUM PLAYED IN ORDER KEEPS ITS OWN LEVELS. NO LIMITER, PEAKS ARE NEVER CLIPPED.</translation>
+    </message>
+    <message>
         <location filename="../themes/nothing/SettingsDialog.qml" line="211"/>
         <source>SES KARTINI UYGULAMAYA AYIRIR, WINDOWS MİKSERİ ATLANIR: BIT-PERFECT.</source>
         <translation>GIVES THE SOUND CARD TO THE APP ALONE, SKIPPING THE WINDOWS MIXER: BIT-PERFECT.</translation>

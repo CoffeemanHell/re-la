@@ -45,6 +45,7 @@ impl PlayerCore {
             self.jobs.push(j); // built before the token goes
         }
         self.generation += 1; // cancels in-flight connects and pending retries
+        self.gains.clear();
         self.swap = None; // the old queue belongs to this account
         self.persist_seq += 1; // a pending queue save must not go out with the next login's token
         if self.downloading || self.caching {
@@ -80,6 +81,7 @@ impl PlayerCore {
             return; // already connected (or demo)
         }
         self.generation += 1;
+        self.gains.clear(); // ids are another server's after a new login
         let g = self.generation;
         self.connecting = true;
         self.login_failed = false;

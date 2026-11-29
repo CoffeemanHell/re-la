@@ -65,11 +65,12 @@ fn server() -> (String, Log, tokio::runtime::Runtime) {
 struct FakeDeck(usize, Arc<Mutex<Vec<String>>>);
 
 impl Deck for FakeDeck {
-    fn load(&mut self, url: &str, paused: bool) {
+    fn load(&mut self, url: &str, paused: bool, _: f64) {
         let id = url::Url::parse(url).ok().and_then(|u| u.query_pairs().find(|(k, _)| k == "id").map(|(_, v)| v.to_string()));
         self.1.lock().unwrap().push(format!("{} load {} paused={paused}", self.0, id.unwrap_or_default()));
     }
-    fn append(&mut self, _: &str) {}
+    fn append(&mut self, _: &str, _: f64) {}
+    fn set_gain(&mut self, _: f64) {}
     fn clear_appended(&mut self) {}
     fn drop_first(&mut self) {}
     fn set_paused(&mut self, _: bool) {}

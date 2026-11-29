@@ -19,6 +19,14 @@ class DeckLogicTest {
     }
 
     @Test
+    fun gainVolumeScalesAndStopsAtOne() {
+        assertEquals(0.5f, gainVolume(1f, -6.0206), 1e-4f)
+        assertEquals(0.25f, gainVolume(0.125f, 6.0206), 1e-4f)
+        assertEquals(1f, gainVolume(1f, 6.0), 0f)
+        assertEquals(0.3f, gainVolume(0.3f, 0.0), 1e-6f)
+    }
+
+    @Test
     fun loadThenReadyGivesStartLoadedOnce() {
         logic.started()
         logic.ready(230_000)

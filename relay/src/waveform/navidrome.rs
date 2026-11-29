@@ -31,6 +31,8 @@ pub struct Song {
     pub key: Key,
     /// "artist – title", for `re-with status`.
     pub title: String,
+    /// Navidrome's album id ("" when none): an album's songs share one loudness gain.
+    pub album: String,
 }
 
 pub struct Navidrome {
@@ -89,7 +91,8 @@ impl Navidrome {
                     (Some(a), Some(t)) => format!("{a} – {t}"),
                     (a, t) => t.or(a).unwrap_or_default().to_string(),
                 };
-                Some(Song { id: s["id"].as_str()?.to_string(), key, title })
+                let album = s["albumId"].as_str().unwrap_or_default().to_string();
+                Some(Song { id: s["id"].as_str()?.to_string(), key, title, album })
             }));
             if n < PAGE {
                 return Some(all);
