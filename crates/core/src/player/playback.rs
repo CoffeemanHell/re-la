@@ -379,9 +379,14 @@ impl PlayerCore {
     /// for when it has few, picked by dj::pick; a listener looking for something else also gets a wider pool. Only the
     /// root extends; followers get the songs with its next state.
     pub(super) fn extend(&mut self, need: i32) {
-        // DJ: the batch follows on from the last song queued, so each one continues the one before; without DJ the
-        // current song
-        let seed = if self.dj { self.queue.last().cloned().unwrap_or_default() } else { self.queue[self.idx as usize].clone() };
+        // DJ: Navidrome is asked about the listener's own last song (the anchor) and the last song queued by turns (see
+        // dj::seed); the picks follow on from the last song queued. Without DJ the current song.
+        let seed = if self.dj {
+            self.seed_turn += 1;
+            crate::dj::seed(&self.queue, self.seed_turn - 1).cloned().unwrap_or_default()
+        } else {
+            self.queue[self.idx as usize].clone()
+        };
         let seed_id = text(&seed["id"]);
         let generation = self.generation;
         self.extend_seq += 1;
@@ -447,7 +452,8 @@ impl PlayerCore {
         let fetch = Arc::new(Mutex::new(Fetch { pool: vec![], similar: vec![], pending: 0 }));
         let finish = Arc::new(Mutex::new(Some(finish)));
         let mut calls = vec![("getSimilarSongs", q(&[("id", &seed_id), ("count", "50")]), "similarSongs", true)];
-        let genre = text(&seed["genre"]);
+        // songs of the genre where the music is now (the last song queued), whichever song Navidrome is asked about
+        let genre = self.queue.last().map(|m| text(&m["genre"]).to_string()).unwrap_or_default();
         if !genre.is_empty() {
             calls.push(("getRandomSongs", q(&[("size", "50"), ("genre", &genre)]), "randomSongs", false));
         }
@@ -459,7 +465,7 @@ impl PlayerCore {
             f.pending = calls.len();
         }
         for (method, params, key, is_similar) in calls {
-            let (fetch, finish, w, extra) = (fetch.clone(), finish.clone(), w.clone(), extra.clone());
+            let (fetch, finish, w, extra, seed_id) = (fetch.clone(), finish.clone(), w.clone(), extra.clone(), seed_id.clone());
             self.api(method, params, true, move |c, r| {
                 let mut f = fetch.lock().unwrap();
                 let got = r.map(|r| songs_of(&r, key)).unwrap_or_default();
@@ -481,7 +487,7 @@ impl PlayerCore {
                 let pool = similar_append(&c.queue, &f.pool);
                 c.dj_brain();
                 let brain = &mut c.brain.as_mut().unwrap().1;
-                let picked = pick(brain, &pool, &c.queue[..at], &c.queue[at..], &f.similar, &w, searching, day, &mut c.rng);
+                let picked = pick(brain, &pool, &c.queue[..at], &c.queue[at..], &f.similar, &seed_id, &w, searching, day, &mut c.rng);
                 drop(f);
                 let Some(finish) = finish.lock().unwrap().take() else { return };
                 type Finish = Box<dyn FnOnce(&mut PlayerCore, Vec<Value>) + Send>;
