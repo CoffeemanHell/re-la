@@ -853,6 +853,23 @@ fn loudness_follows_queue_edits_and_connecting() {
 }
 
 #[test]
+fn loudness_two_gains_answers_in_reverse_order() {
+    let mut t = T::new("gains10");
+    t.c.online = true;
+    let on = |id: &str| json!({"id": id, "title": id, "duration": 200, "albumId": "A"});
+    t.c.play(vec![on("a1"), on("a2")], 0); // asks once
+    t.c.gains_fetch(); // asks again before the first answer
+    let mut relays: Vec<_> = t.c.take_jobs().into_iter().filter_map(|j| if let Job::Relay { then, .. } = j { Some(then) } else { None }).collect();
+    assert_eq!(relays.len(), 2);
+    let (second, first) = (relays.pop().unwrap(), relays.pop().unwrap());
+    second(&mut t.c, Some(br#"{"a1":[3,-2],"a2":[1,-2]}"#.to_vec()));
+    first(&mut t.c, Some(br#"{"a1":[3,null],"a2":[1,null]}"#.to_vec()));
+    assert_eq!(t.c.gains.get("a1"), Some(&(3.0, Some(-2.0))));
+    assert_eq!(t.c.gain_of("a1", 0), Some(-2.0));
+    assert!(t.log().iter().rev().find(|l| l.starts_with("0 gain")).is_some_and(|l| l == "0 gain -2"), "{:?}", t.log());
+}
+
+#[test]
 fn loudness_album_gain_reaches_the_appended_song() {
     let mut t = T::new("gains6");
     t.c.online = true;
