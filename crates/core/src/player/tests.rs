@@ -870,6 +870,21 @@ fn loudness_two_gains_answers_in_reverse_order() {
 }
 
 #[test]
+fn loudness_gains_answer_older_than_the_library_is_dropped() {
+    let mut t = T::new("gains11");
+    t.c.online = true;
+    let on = |id: &str| json!({"id": id, "title": id, "duration": 200, "albumId": "A"});
+    t.c.play(vec![on("a1"), on("a2")], 0); // asks /gains
+    t.c.library_fetch();
+    let mut relays: Vec<_> = t.c.take_jobs().into_iter().filter_map(|j| if let Job::Relay { then, .. } = j { Some(then) } else { None }).collect();
+    assert_eq!(relays.len(), 2);
+    let (lib, old) = (relays.pop().unwrap(), relays.pop().unwrap());
+    lib(&mut t.c, Some(br#"{"etag":"e","gains":{"a1":[3,null],"a2":[1,null]},"sounds":{}}"#.to_vec()));
+    old(&mut t.c, Some(br#"{"a1":[3,6],"a2":[1,6]}"#.to_vec()));
+    assert_eq!(t.c.gains.get("a1"), Some(&(3.0, None)));
+}
+
+#[test]
 fn loudness_album_gain_reaches_the_appended_song() {
     let mut t = T::new("gains6");
     t.c.online = true;

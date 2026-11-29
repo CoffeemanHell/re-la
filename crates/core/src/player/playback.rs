@@ -685,9 +685,10 @@ impl PlayerCore {
         let relay = text(self.options.get("relayUrl").unwrap_or(&Value::Null));
         let Some(url) = crate::relay::url(&self.login.server, &relay, &["gains"]) else { return };
         let generation = self.generation;
+        let epoch = self.gains_epoch;
         let then = move |c: &mut PlayerCore, r: Option<Vec<u8>>| {
-            if generation != c.generation {
-                return; // another account's
+            if generation != c.generation || epoch != c.gains_epoch {
+                return; // another account's, or older than the library answer since
             }
             let Some(b) = r else { return };
             c.gains_got(crate::relay::gains(&b));
@@ -709,7 +710,7 @@ impl PlayerCore {
     /// The last answer's etag goes along: an unchanged library costs a few bytes. An older re-with (no /library): the
     /// sounds the index lacks, by /sounds.
     /// shortcut: the etag is kept in memory only, so each start downloads it once (~1 MB for 7 500 songs).
-    fn library_fetch(&mut self) {
+    pub(super) fn library_fetch(&mut self) {
         if !self.online || self.login.token.is_empty() {
             return;
         }
@@ -732,6 +733,7 @@ impl PlayerCore {
             c.library_etag = if whole { lib.etag } else { String::new() };
             // the whole library as re-with has it now: an album gain no longer there (a song re-measured) goes too
             c.gains = gains.into_iter().collect();
+            c.gains_epoch += 1; // a /gains answer asked for before this is older than it
             c.apply_gains(true);
         };
         let body = serde_json::json!({"etag": self.library_etag}).to_string().into_bytes();
