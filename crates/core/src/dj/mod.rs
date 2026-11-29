@@ -15,7 +15,7 @@ mod ui_tables;
 
 use feel::Feel;
 use genres::{Genres, UserGenres};
-use index::{Index, Song, Sound};
+use index::{Index, Song};
 pub use knobs::Knobs;
 use serde::Serialize;
 use serde_json::Value;
@@ -167,6 +167,24 @@ fn days_ago(s: &Song, day: u32) -> Option<u32> {
     (s.played_day > 0).then(|| day.saturating_sub(s.played_day))
 }
 
+/// The flow part's pull towards the anchor's tempo, at 25 % apart: song to song steps of a few % each pass the flow
+/// part, so without it the tempo walks off to the library's commonest one (+35 % from a slow song in 10 picks).
+const HOLD: f64 = -0.6;
+
+/// How far apart two tempos are, 0..1 (1 from `full` apart in log terms); half and double time cost `x2` more than
+/// the same tempo. Counts less for songs whose tempo wanders (prog, classical): they are not held to their average one.
+fn tempo_gap(a: &Song, b: &Song, x2: f64, full: f64) -> f64 {
+    let bpm = |s: &Song| s.sound.map(|x| x.bpm).filter(|b| *b > 0.0).unwrap_or(f32::from(s.bpm));
+    let (ba, bb) = (bpm(a), bpm(b));
+    if ba <= 0.0 || bb <= 0.0 {
+        return 0.0;
+    }
+    let r = f64::from(bb / ba).ln();
+    let d = [r.abs(), (r - 2f64.ln()).abs() + x2, (r + 2f64.ln()).abs() + x2].into_iter().fold(f64::MAX, f64::min);
+    let steady = f64::from(a.sound.map_or(1.0, |x| x.steady).min(b.sound.map_or(1.0, |x| x.steady)));
+    (0.3 + 0.7 * steady) * (d / full).powi(2).min(1.0)
+}
+
 /// Camelot neighbours: the same key, one step around the wheel, or the relative major/minor.
 fn keys_mix(a: u8, b: u8) -> bool {
     if a == 0 || b == 0 {
@@ -183,17 +201,7 @@ fn keys_mix(a: u8, b: u8) -> bool {
 /// falling.
 pub fn flow(prev: &Song, next: &Song) -> f64 {
     let (a, b) = (prev.sound, next.sound);
-    let bpm = |s: &Song, snd: Option<Sound>| snd.map(|x| x.bpm).filter(|b| *b > 0.0).unwrap_or(f32::from(s.bpm));
-    let (ba, bb) = (bpm(prev, a), bpm(next, b));
-    let mut f = 0.0;
-    if ba > 0.0 && bb > 0.0 {
-        let r = f64::from(bb / ba).ln();
-        // half and double time are near too, a little less so
-        let d = [r.abs(), (r - 2f64.ln()).abs() + 0.05, (r + 2f64.ln()).abs() + 0.05].into_iter().fold(f64::MAX, f64::min);
-        // a song whose tempo wanders (prog, classical) is not held to its average one
-        let steady = f64::from(a.map_or(1.0, |x| x.steady).min(b.map_or(1.0, |x| x.steady)));
-        f -= (0.3 + 0.7 * steady) * 0.8 * (d / 0.15).powi(2).min(1.0); // 15 % apart: the whole penalty
-    }
+    let mut f = -0.8 * tempo_gap(prev, next, 0.05, 0.15); // 15 % apart: the whole penalty
     if let (Some(a), Some(b)) = (a, b) {
         // each on its own: a quieter song overall must not hide a loud entrance
         let jump = |d: f32| {
@@ -373,6 +381,8 @@ fn weigh(
         /// closest genre to the anchor's
         near_anchor: Option<f32>,
         fit_tag: Option<session::Tag>,
+        /// tempo kept near the anchor's (see `HOLD`)
+        hold: f64,
     }
     let mut seen = HashSet::new();
     let mut cands: Vec<C> = vec![];
@@ -398,7 +408,8 @@ fn weigh(
             taste: if s.starred { 0.3 } else { 0.0 } + if s.rating > 0 { 0.15 * (f64::from(s.rating) - 3.0) } else { 0.0 },
             recent: repeat_penalty(days_ago(s, day), k),
         };
-        cands.push(C { song: m, s, artists: performers(ix, s), fixed: parts, near_context, near_anchor, fit_tag });
+        let hold = anchored.map_or(0.0, |a| HOLD * tempo_gap(a, s, 0.15, 0.25));
+        cands.push(C { song: m, s, artists: performers(ix, s), fixed: parts, near_context, near_anchor, fit_tag, hold });
     }
 
     let mut per_artist: HashMap<u32, i32> = HashMap::new();
@@ -415,7 +426,7 @@ fn weigh(
     // one song at a time, each after the one before: the flow is from song to song
     while chosen.len() < k.batch.max(0) as usize {
         for (i, c) in cands.iter().enumerate() {
-            parts[i].flow = prev.map_or(0.0, |p| smooth * flow(p, c.s));
+            parts[i].flow = smooth * (prev.map_or(0.0, |p| flow(p, c.s)) + c.hold);
             parts[i].genre = genre_part(ix, &brain.genres, c.near_context, c.near_anchor, prev, c.s);
             parts[i].feel = feel.part(c.s, prev, &now, &moods);
         }
@@ -446,13 +457,13 @@ fn weigh(
     // the rows show each pick's flow after the song before it, the others' after the last song before the picks
     let mut final_parts: Vec<Parts> = cands.iter().map(|c| c.fixed).collect();
     for (i, c) in cands.iter().enumerate() {
-        final_parts[i].flow = tail.last().map_or(0.0, |p| smooth * flow(p, c.s));
+        final_parts[i].flow = smooth * (tail.last().map_or(0.0, |p| flow(p, c.s)) + c.hold);
         final_parts[i].genre = genre_part(ix, &brain.genres, c.near_context, c.near_anchor, tail.last().copied(), c.s);
         final_parts[i].feel = feel.part(c.s, tail.last().copied(), &now, &moods);
     }
     let mut before = tail.last().copied();
     for &i in &chosen {
-        final_parts[i].flow = before.map_or(0.0, |p| smooth * flow(p, cands[i].s));
+        final_parts[i].flow = smooth * (before.map_or(0.0, |p| flow(p, cands[i].s)) + cands[i].hold);
         final_parts[i].genre = genre_part(ix, &brain.genres, cands[i].near_context, cands[i].near_anchor, before, cands[i].s);
         final_parts[i].feel = feel.part(cands[i].s, before, &now, &moods);
         before = Some(cands[i].s);
@@ -572,6 +583,7 @@ pub fn extra_ids(brain: &Brain, history: &[Value], upcoming: &[Value], k: &Knobs
 #[cfg(test)]
 mod tests {
     use super::*;
+    use index::Sound;
     use serde_json::json;
 
     const DAY: u32 = 20_000;
@@ -666,6 +678,33 @@ mod tests {
         assert_eq!(anchor(&q).unwrap()["id"], "x");
         assert_eq!(seed(&q, 0).unwrap()["id"], "x");
         assert_eq!(seed(&q, 1).unwrap()["id"], "z");
+    }
+
+    // after a DJ pick a little faster than the listener's song, a pick as far back towards it wins over one as far on
+    #[test]
+    fn tempo_holds_to_anchor() {
+        let mut b = brain();
+        let mut history = vec![song("a", "S", "A", "Qqg"), song("d", "S", "D", "Qqg")];
+        history[1]["dj"] = true.into();
+        let mut pool: Vec<Value> = (0..6).map(|i| song(&format!("s{i}"), "S", &format!("S{i}"), "Qqg")).collect();
+        pool.extend((0..6).map(|i| song(&format!("f{i}"), "S", &format!("F{i}"), "Qqg")));
+        for m in history.iter().chain(&pool) {
+            b.index.upsert(m, DAY);
+        }
+        let set = |b: &mut Brain, id: &str, bpm: f32| b.index.set_sound(id, Sound { bpm, energy: 0.5, intro: 0.5, outro: 0.5, steady: 1.0, ..Sound::default() });
+        set(&mut b, "a", 80.0);
+        set(&mut b, "d", 92.0);
+        for i in 0..6 {
+            set(&mut b, &format!("s{i}"), 82.0); // 11 % back
+            set(&mut b, &format!("f{i}"), 103.0); // 11 % on
+        }
+        let back: usize = (0..40)
+            .map(|seed| {
+                let p = pick(&mut b, &pool, &history, &[], &[], "a", &kn(0, 1), false, DAY, &mut fastrand::Rng::with_seed(seed));
+                ids(&p).iter().filter(|id| id.starts_with('s')).count()
+            })
+            .sum();
+        assert!(back >= 30, "{back}/40 back towards the anchor");
     }
 
     #[test]

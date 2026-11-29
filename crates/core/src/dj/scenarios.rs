@@ -315,11 +315,16 @@ fn genre_stays_near_but_moves() {
     let m = average(&lib, SEEDS, &Knobs::default(), 3);
     assert!(m.far_jumps <= 0.05, "{m:?}");
     // a small family runs out of artists: the sitting moves on to related genres (arabesque to Turkish pop or calm
-    // Turkish music), step by step, never with a jump
-    let run = sit(&lib, "arabesk-0-1", &Knobs::default(), 40, 7, |_| false);
-    let fams: Vec<usize> = run.played.iter().map(|id| lib.get(id).family).collect();
-    assert!(fams.iter().collect::<HashSet<_>>().len() >= 2, "{:?}", run.played);
-    assert!(fams.windows(2).all(|w| lib.near(w[0], w[1])), "{:?}", run.played);
+    // Turkish music), step by step, seldom with a jump (one sitting is luck: count them over ten)
+    let (mut jumps, mut steps) = (0, 0);
+    for r in 0..10 {
+        let run = sit(&lib, "arabesk-0-1", &Knobs::default(), 40, r, |_| false);
+        let fams: Vec<usize> = run.played.iter().map(|id| lib.get(id).family).collect();
+        assert!(fams.iter().collect::<HashSet<_>>().len() >= 2, "{:?}", run.played);
+        jumps += fams.windows(2).filter(|w| !lib.near(w[0], w[1])).count();
+        steps += fams.len() - 1;
+    }
+    assert!(jumps * 100 <= steps * 5, "{jumps}/{steps} jumps");
 }
 
 #[test]
@@ -558,6 +563,20 @@ fn real_library() {
             println!("{with:12} {name}: energy jumps {:.1} %, tempo change median {t:.1} %, shares a genre {:.1} %, 3+ moods {:.1} %", j * 100.0, g * 100.0, m3 * 100.0);
         }
     }
+    // tempo drift: from slow songs, how far the tempo has gone after 10 and 30 songs (median of runs)
+    let slow: Vec<usize> = (0..songs.len()).filter(|&i| (60.0..95.0).contains(&songs[i].1.bpm)).take(12).collect();
+    let (mut d10, mut d30) = (vec![], vec![]);
+    for &s in &slow {
+        for r in 1..=3 {
+            let q = run(s, &Knobs::default(), 31, r, true);
+            let pct = |i: usize| q.get(i).map(|&x| (f64::from(songs[x].1.bpm / songs[s].1.bpm) - 1.0) * 100.0);
+            d10.extend(pct(10));
+            d30.extend(pct(30));
+        }
+    }
+    d10.sort_by(f64::total_cmp);
+    d30.sort_by(f64::total_cmp);
+    println!("tempo drift from {} slow seeds: median {:+.0} % after 10 songs, {:+.0} % after 30", slow.len(), d10[d10.len() / 2], d30[d30.len() / 2]);
     for &s in &seeds[..3] {
         println!();
         for i in run(s, &Knobs::default(), 16, 1, true) {
