@@ -1143,6 +1143,37 @@ fn extend_dj_marks_picks() {
     assert!(q[1..].iter().all(|s| s["dj"] == true));
 }
 
+/// Navidrome is asked about the listener's own song and the DJ's last pick by turns: similar of similar does not walk
+/// away from what the listener chose.
+#[test]
+fn extend_dj_asks_about_the_anchor() {
+    let mut t = T::new("extend-dj-anchor");
+    let pool: Vec<Value> = (0..60)
+        .map(|i| {
+            let mut s = song(&format!("p{i}"));
+            s["artist"] = format!("Artist {i}").into();
+            s
+        })
+        .collect();
+    let answer = |m: &str, _: &_| match m {
+        "getSimilarSongs" => ok(json!({"similarSongs": {"song": pool[..20]}})),
+        "getRandomSongs" => ok(json!({"randomSongs": {"song": pool[20..]}})),
+        _ => None,
+    };
+    dj_picks_from_pool(&mut t);
+    let mut asked = vec![];
+    for _ in 0..2 {
+        let q = t.c.snapshot().queue;
+        let last = q.last().unwrap()["id"].as_str().unwrap().to_string();
+        t.c.jump(q.len() as i64 - 1);
+        t.c.tick();
+        let calls = t.run(false, answer);
+        asked.push(if has_call(&calls, &format!("getSimilarSongs?id={last}&count=50")) { "last" } else if has_call(&calls, "getSimilarSongs?id=s0&count=50") { "anchor" } else { "?" });
+    }
+    asked.sort_unstable();
+    assert_eq!(asked, ["anchor", "last"], "one batch each way");
+}
+
 /// The DJ fills the queue after one song from a pool of 30 songs by 30 artists.
 fn dj_picks_from_pool(t: &mut T) {
     t.c.online = true;
