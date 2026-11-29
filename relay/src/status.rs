@@ -42,9 +42,10 @@ pub struct Progress {
     pub failed: usize,
     /// the songs being worked on now, oldest first
     pub working: Vec<Working>,
-    /// of `total`, how many need a waveform and how many a sound
+    /// of `total`, how many need a waveform, a sound and a loudness measurement
     pub need_wave: usize,
     pub need_sound: usize,
+    pub need_loud: usize,
     /// sounds that could not be worked out this pass (the waveform may still have been made)
     pub sound_failed: usize,
     pub pass_start: Option<Instant>,
@@ -52,8 +53,9 @@ pub struct Progress {
 }
 
 impl Progress {
-    /// `stored`: songs with a waveform or a sound; `counts`: (waveforms, sounds, silent ones among the sounds).
-    pub fn json(&self, stored: Option<usize>, counts: Option<(usize, usize, usize)>) -> Value {
+    /// `stored`: songs with a waveform, a sound or a loudness; `counts`: (waveforms, sounds, silent ones among the
+    /// sounds, loudness measurements).
+    pub fn json(&self, stored: Option<usize>, counts: Option<(usize, usize, usize, usize)>) -> Value {
         let secs = |i: &Instant| i.elapsed().as_secs();
         json!({
             "phase": self.phase.as_str(),
@@ -68,10 +70,12 @@ impl Progress {
             "stored": stored,
             "need_wave": self.need_wave,
             "need_sound": self.need_sound,
+            "need_loud": self.need_loud,
             "sound_failed": self.sound_failed,
             "waves": counts.map(|c| c.0),
             "sounds": counts.map(|c| c.1),
             "silent": counts.map(|c| c.2),
+            "louds": counts.map(|c| c.3),
         })
     }
 }
@@ -82,7 +86,7 @@ pub struct Working {
     pub id: String,
     /// "artist – title"
     pub title: String,
-    /// "download", "sound" or "waveform"
+    /// "download", "sound", "waveform" or "loudness"
     pub step: &'static str,
     pub started: Instant,
 }
@@ -136,97 +140,216 @@ fn day_time(t: &str) -> Option<String> {
     Some(format!("{}.{} {}", t.get(8..10)?, t.get(5..7)?, t.get(11..16)?))
 }
 
-/// The screen for one snapshot; any field may be missing.
-pub fn render(v: &Value) -> String {
+/// How a line reads: as it is, all well, worth a look, wrong. The live screen colours it.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum Tone {
+    #[default]
+    Plain,
+    Good,
+    Warn,
+    Bad,
+}
+
+/// One snapshot in words: what the live screen and the printed text both show.
+#[derive(Debug, Default)]
+pub struct View {
+    /// "re-with 0.2.0"
+    pub title: String,
+    /// "3 sa 12 dk açık · 59 MB"
+    pub meta: String,
+    pub navidrome: String,
+    pub sync: String,
+    pub phase: (String, Tone),
+    /// (songs seen, songs in the pass)
+    pub progress: Option<(u64, u64)>,
+    /// (label, text, tone): this pass, rate, errors, on disk
+    pub rows: Vec<(&'static str, String, Tone)>,
+    /// (song, step, time on it)
+    pub working: Vec<(String, &'static str, String)>,
+}
+
+/// The snapshot in words; any field may be missing.
+pub fn view(v: &Value) -> View {
     let n = |x: &Value| x.as_u64();
     let w = &v["waveforms"];
-    let mut out = String::new();
-    let mut line = |s: String| {
-        out.push_str(&s);
-        out.push('\n');
-    };
-    let mut head = format!("re-with {}", v["version"].as_str().unwrap_or("?"));
+    let mut meta = vec![];
     if let Some(u) = n(&v["uptime_s"]) {
-        head += &format!(" · {} açık", span(u));
+        meta.push(format!("{} açık", span(u)));
     }
     if let Some(kb) = n(&v["rss_kb"]) {
-        head += &format!(" · {} MB", kb / 1024);
+        meta.push(format!("{} MB", kb / 1024));
     }
-    line(head);
     let scan = match w["scanning"].as_bool() {
         Some(true) => "taranıyor",
         Some(false) => "tarama yok",
         None => "bilinmiyor",
     };
     let last = w["last_scan"].as_str().and_then(day_time).map(|t| format!(" · son tarama {t}")).unwrap_or_default();
-    line(format!("Navidrome    {scan}{last}"));
-    line(String::new());
-
-    let phase = match w["phase"].as_str().unwrap_or("off") {
-        "waiting" => "bekliyor: Navidrome'un taraması bitince başlar",
-        "listing" => "Navidrome'dan şarkı listesi alınıyor",
-        "working" => "çalışıyor: şarkılar indirilip işleniyor",
-        "unreachable" => "Navidrome'a ulaşılamıyor; kalan şarkılar bir sonraki denemede",
-        "downloads-off" => "duruyor: Navidrome'da indirme kapalı (EnableDownloads)",
-        "current" if n(&w["failed"]).unwrap_or(0) + n(&w["sound_failed"]).unwrap_or(0) > 0 => {
-            "tur bitti, bazı şarkılar yapılamadı (aşağıda); Navidrome yeniden tarayınca yeniden denenir"
-        }
-        "current" => "güncel: her şarkı hazır; Navidrome yeniden tarayınca değişenler işlenir",
-        _ => "kapalı (dalga formu ayarı yok)",
-    };
-    line(format!("Analiz       {phase}"));
-    line("  (her şarkı için dalga formu ve ses: tempo, ton, ses yüksekliği, enerji)".into());
     let (total, done, failed) = (n(&w["total"]).unwrap_or(0), n(&w["done"]).unwrap_or(0), n(&w["failed"]).unwrap_or(0));
+    let sound_failed = n(&w["sound_failed"]).unwrap_or(0);
+    let phase = match w["phase"].as_str().unwrap_or("off") {
+        "waiting" => ("bekliyor: Navidrome'un taraması bitince başlar", Tone::Plain),
+        "listing" => ("Navidrome'dan şarkı listesi alınıyor", Tone::Plain),
+        "working" => ("çalışıyor: şarkılar indirilip işleniyor", Tone::Good),
+        "unreachable" => ("Navidrome'a ulaşılamıyor; kalan şarkılar bir sonraki denemede", Tone::Bad),
+        "downloads-off" => ("duruyor: Navidrome'da indirme kapalı (EnableDownloads)", Tone::Bad),
+        "current" if failed + sound_failed > 0 => {
+            ("tur bitti, bazı şarkılar yapılamadı (aşağıda); Navidrome yeniden tarayınca yeniden denenir", Tone::Warn)
+        }
+        "current" => ("güncel: her şarkı hazır; Navidrome yeniden tarayınca değişenler işlenir", Tone::Good),
+        _ => ("kapalı (dalga formu ayarı yok)", Tone::Plain),
+    };
     let seen = done + failed;
-    if let Some(fill) = (seen * 20).checked_div(total) {
-        let fill = fill.min(20) as usize;
-        let bar = "█".repeat(fill) + &"░".repeat(20 - fill);
-        line(format!("  {bar}  {seen} / {total}  %{}", (seen * 100 + total / 2) / total));
+    let mut rows = vec![];
+    let (nw, ns, nl) = (n(&w["need_wave"]).unwrap_or(0), n(&w["need_sound"]).unwrap_or(0), n(&w["need_loud"]).unwrap_or(0));
+    if total > 0 && nw + ns + nl > 0 {
+        let needs = [(nw, "dalga formu"), (ns, "ses analizi"), (nl, "loudness")].into_iter().filter(|(k, _)| *k > 0);
+        let parts: Vec<String> = std::iter::once(format!("{total} şarkı")).chain(needs.map(|(k, what)| format!("{k} {what}"))).collect();
+        rows.push(("bu tur", parts.join(" · "), Tone::Plain));
     }
-    let (nw, ns) = (n(&w["need_wave"]).unwrap_or(0), n(&w["need_sound"]).unwrap_or(0));
-    if total > 0 && nw + ns > 0 {
-        line(format!("  bu tur     {total} şarkı · {nw} dalga formu · {ns} ses analizi"));
-    }
-    let working = w["working"].as_array().cloned().unwrap_or_default();
-    for (i, x) in working.iter().enumerate() {
-        let step = match x[1].as_str() {
-            Some("download") => " · indiriliyor",
-            Some("sound") => " · ses analizi",
-            Some("waveform") => " · dalga formu",
-            _ => "",
-        };
-        let label = if i == 0 { "  şimdi      " } else { "             " };
-        line(format!("{label}{}{step} ({})", x[0].as_str().unwrap_or("?"), span(n(&x[2]).unwrap_or(0))));
-    }
+    let working: Vec<(String, &'static str, String)> = w["working"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|x| {
+                    let step = match x[1].as_str() {
+                        Some("download") => "indiriliyor",
+                        Some("sound") => "ses analizi",
+                        Some("waveform") => "dalga formu",
+                        Some("loudness") => "loudness",
+                        _ => "",
+                    };
+                    (x[0].as_str().unwrap_or("?").to_string(), step, span(n(&x[2]).unwrap_or(0)))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     if w["phase"] == "working"
         && let Some(p) = n(&w["pass_s"]).filter(|p| *p > 0 && seen > 0)
     {
         let left = total.saturating_sub(seen) * p / seen;
         let at_once = if working.len() > 1 { format!(" · {} şarkı aynı anda", working.len()) } else { String::new() };
-        line(format!("  hız        ~{}/dk · kalan ~{}{at_once}", seen * 60 / p, span(left)));
+        rows.push(("hız", format!("~{}/dk · kalan ~{}{at_once}", seen * 60 / p, span(left)), Tone::Plain));
     }
     if failed > 0 {
         let last = w["last_error"].as_str().map(|e| format!(" · son: {e}")).unwrap_or_default();
-        line(format!("  hata       {failed}{last}"));
+        rows.push(("hata", format!("{failed}{last}"), Tone::Bad));
     }
-    if let Some(f) = n(&w["sound_failed"]).filter(|f| *f > 0) {
-        line(format!("  ses hatası {f} (dalga formu yine yapıldı; Navidrome'un sonraki taramasında yeniden denenir)"));
+    if sound_failed > 0 {
+        rows.push(("ses hatası", format!("{sound_failed} (dalga formu yine yapıldı; Navidrome'un sonraki taramasında yeniden denenir)"), Tone::Warn));
     }
     match (n(&w["waves"]), n(&w["sounds"])) {
         (Some(wv), Some(sn)) => {
             let silent = n(&w["silent"]).filter(|s| *s > 0).map(|s| format!(" ({s} sessiz)")).unwrap_or_default();
-            line(format!("  diskte     {wv} dalga formu · {sn} ses{silent}"));
+            let louds = n(&w["louds"]).map(|l| format!(" · {l} loudness")).unwrap_or_default();
+            rows.push(("diskte", format!("{wv} dalga formu · {sn} ses{silent}{louds}"), Tone::Plain));
         }
         _ => {
             if let Some(s) = n(&w["stored"]) {
-                line(format!("  diskte     {s} şarkı"));
+                rows.push(("diskte", format!("{s} şarkı"), Tone::Plain));
             }
         }
     }
-    line(String::new());
     let (on, groups) = (n(&v["sync"]["online"]).unwrap_or(0), n(&v["sync"]["groups"]).unwrap_or(0));
-    line(format!("Senkron      {on} çevrimiçi · {groups} grup"));
+    View {
+        title: format!("re-with {}", v["version"].as_str().unwrap_or("?")),
+        meta: meta.join(" · "),
+        navidrome: format!("{scan}{last}"),
+        sync: format!("{on} çevrimiçi · {groups} grup"),
+        phase: (phase.0.to_string(), phase.1),
+        progress: (total > 0).then_some((seen.min(total), total)),
+        rows,
+        working,
+    }
+}
+
+/// What every analysed song gets, under the phase.
+const WHAT: &str = "her şarkı için dalga formu, ses (tempo, ton, enerji) ve loudness";
+
+fn percent(seen: u64, total: u64) -> u64 {
+    (seen * 100 + total / 2) / total
+}
+
+/// The screen for one snapshot as plain text: piped, or `status --once`.
+pub fn render(v: &Value) -> String {
+    let v = view(v);
+    let mut out = String::new();
+    let mut line = |s: String| {
+        out.push_str(&s);
+        out.push('\n');
+    };
+    line(if v.meta.is_empty() { v.title } else { format!("{} · {}", v.title, v.meta) });
+    line(format!("Navidrome    {}", v.navidrome));
+    line(String::new());
+    line(format!("Analiz       {}", v.phase.0));
+    line(format!("  ({WHAT})"));
+    if let Some((seen, total)) = v.progress {
+        let fill = (seen * 20 / total).min(20) as usize;
+        line(format!("  {}{}  {seen} / {total}  %{}", "█".repeat(fill), "░".repeat(20 - fill), percent(seen, total)));
+    }
+    for (label, text, _) in &v.rows {
+        line(format!("  {label:<11}{text}"));
+    }
+    for (i, (title, step, took)) in v.working.iter().enumerate() {
+        let label = if i == 0 { "şimdi" } else { "" };
+        let step = if step.is_empty() { String::new() } else { format!(" · {step}") };
+        line(format!("  {label:<11}{title}{step} ({took})"));
+    }
+    line(String::new());
+    line(format!("Senkron      {}", v.sync));
     out
+}
+
+/// The live screen.
+pub fn draw(f: &mut ratatui::Frame, v: &View) {
+    use ratatui::layout::{Constraint, Layout};
+    use ratatui::style::{Color, Style, Stylize};
+    use ratatui::text::{Line, Span};
+    use ratatui::widgets::{Block, Gauge, Padding, Paragraph, Row, Table, Wrap};
+    let tone = |t: Tone| match t {
+        Tone::Plain => Style::default(),
+        Tone::Good => Style::default().fg(Color::Green),
+        Tone::Warn => Style::default().fg(Color::Yellow),
+        Tone::Bad => Style::default().fg(Color::Red),
+    };
+    let label = |s: &str| Span::from(format!("{s:<11}")).dim();
+    let boxed = |title: Line<'static>| Block::bordered().title(title).padding(Padding::horizontal(1));
+    let analysis_h = 2 + 1 + u16::from(v.progress.is_some()) + v.rows.len() as u16;
+    let [head, server, analysis, now, foot] =
+        Layout::vertical([Constraint::Length(1), Constraint::Length(4), Constraint::Length(analysis_h), Constraint::Min(3), Constraint::Length(1)])
+            .areas(f.area());
+
+    f.render_widget(Line::from(vec![Span::from(v.title.as_str()).bold(), Span::from(format!("  {}", v.meta)).dim()]), head);
+
+    let server_lines = vec![Line::from(vec![label("Navidrome"), Span::from(v.navidrome.as_str())]), Line::from(vec![label("Senkron"), Span::from(v.sync.as_str())])];
+    f.render_widget(Paragraph::new(server_lines).block(boxed(Line::from(" Sunucu "))), server);
+
+    let block = boxed(Line::from(vec![Span::from(" Analiz · "), Span::styled(format!("{} ", v.phase.0), tone(v.phase.1))]));
+    let inner = block.inner(analysis);
+    f.render_widget(block, analysis);
+    let [what, gauge, rows] = Layout::vertical([Constraint::Length(1), Constraint::Length(u16::from(v.progress.is_some())), Constraint::Fill(1)]).areas(inner);
+    f.render_widget(Line::from(WHAT).dim().italic(), what);
+    if let Some((seen, total)) = v.progress {
+        let g = Gauge::default()
+            .ratio(seen as f64 / total as f64)
+            .label(format!("{seen} / {total} · %{}", percent(seen, total)))
+            .gauge_style(Style::default().fg(Color::Green).bg(Color::DarkGray));
+        f.render_widget(g, gauge);
+    }
+    let lines: Vec<Line> = v.rows.iter().map(|(l, t, s)| Line::from(vec![label(l), Span::styled(t.as_str(), tone(*s))])).collect();
+    f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), rows);
+
+    let block = boxed(Line::from(format!(" Şimdi işlenen ({}) ", v.working.len())));
+    if v.working.is_empty() {
+        f.render_widget(Paragraph::new(Line::from("—").dim()).block(block), now);
+    } else {
+        let rows = v.working.iter().map(|(t, s, took)| Row::new(vec![t.clone(), s.to_string(), took.clone()]));
+        let t = Table::new(rows, [Constraint::Fill(1), Constraint::Length(12), Constraint::Length(10)])
+            .header(Row::new(vec!["şarkı", "adım", "süre"]).dim())
+            .block(block);
+        f.render_widget(t, now);
+    }
+    f.render_widget(Line::from("q / Esc: çık · her saniye yenilenir").dim(), foot);
 }
 
 /// One snapshot from the running re-with's socket.
@@ -245,33 +368,56 @@ pub fn read(_: &Path) -> std::io::Result<Value> {
     Err(std::io::ErrorKind::Unsupported.into())
 }
 
-/// `re-with status`: redraws every second on a terminal, prints once otherwise.
+/// `re-with status`: a live screen on a terminal (q, Esc or Ctrl-C quits), printed once when piped or `once`.
 #[cfg(unix)]
-pub fn client(path: &Path) -> std::process::ExitCode {
-    use std::io::{IsTerminal, Write};
-    let live = std::io::stdout().is_terminal();
-    loop {
-        let got = read(path);
-        let screen = match got {
-            Ok(v) => render(&v),
-            Err(e) if !live => {
-                eprintln!("re-with çalışmıyor ({}: {e})", path.display());
-                return std::process::ExitCode::FAILURE;
+pub fn client(path: &Path, once: bool) -> std::process::ExitCode {
+    use std::io::IsTerminal;
+    if once || !std::io::stdout().is_terminal() {
+        return match read(path) {
+            Ok(v) => {
+                print!("{}", render(&v));
+                std::process::ExitCode::SUCCESS
             }
-            Err(e) => format!("re-with çalışmıyor ({}: {e})\n", path.display()), // e.g. restarting: keep trying
+            Err(e) => {
+                eprintln!("re-with çalışmıyor ({}: {e})", path.display());
+                std::process::ExitCode::FAILURE
+            }
         };
-        if !live {
-            print!("{screen}");
-            return std::process::ExitCode::SUCCESS;
+    }
+    let mut term = ratatui::init(); // raw mode and the alternate screen; a panic puts the terminal back too
+    let r = live(&mut term, path);
+    ratatui::restore();
+    match r {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("re-with status: {e}");
+            std::process::ExitCode::FAILURE
         }
-        print!("\x1b[H\x1b[2J{screen}\nÇıkmak için Ctrl-C");
-        let _ = std::io::stdout().flush();
-        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+#[cfg(unix)]
+fn live(term: &mut ratatui::DefaultTerminal, path: &Path) -> std::io::Result<()> {
+    use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
+    loop {
+        let v = match read(path) {
+            Ok(v) => view(&v),
+            // e.g. restarting: keep trying
+            Err(e) => View { title: "re-with".into(), phase: (format!("çalışmıyor ({}: {e})", path.display()), Tone::Bad), ..View::default() },
+        };
+        term.draw(|f| draw(f, &v))?;
+        if event::poll(Duration::from_secs(1))?
+            && let Event::Key(k) = event::read()?
+            && k.kind == KeyEventKind::Press
+            && (matches!(k.code, KeyCode::Char('q') | KeyCode::Esc) || (k.code == KeyCode::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL)))
+        {
+            return Ok(());
+        }
     }
 }
 
 #[cfg(not(unix))]
-pub fn client(_: &Path) -> std::process::ExitCode {
+pub fn client(_: &Path, _: bool) -> std::process::ExitCode {
     eprintln!("re-with status needs unix sockets");
     std::process::ExitCode::FAILURE
 }
@@ -295,6 +441,25 @@ mod tests {
             "12 dalga formu · 7268 ses analizi", "7268 dalga formu · 3100 ses (2 sessiz)", "ses hatası 1"] {
             assert!(s.contains(want), "no {want:?} in:\n{s}");
         }
+    }
+
+    #[test]
+    fn live_screen_draws_the_view() {
+        let v = json!({
+            "version": "0.2.9", "uptime_s": 125, "rss_kb": 40960, "sync": {"online": 2, "groups": 0},
+            "waveforms": {"phase": "working", "scanning": false, "total": 10, "done": 4, "failed": 1, "pass_s": 50,
+                "working": [["Artist – Song", "loudness", 3]], "last_error": "x: bad", "need_loud": 10, "waves": 9, "sounds": 9, "louds": 4}
+        });
+        let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(90, 24)).unwrap();
+        t.draw(|f| draw(f, &view(&v))).unwrap();
+        let b = t.backend().buffer();
+        let text: String = (0..b.area.height).map(|y| (0..b.area.width).map(|x| b[(x, y)].symbol()).collect::<String>() + "\n").collect();
+        for want in ["re-with 0.2.9", "2 dk 5 sn açık · 40 MB", "çalışıyor", "5 / 10 · %50", "10 loudness", "Artist – Song", "loudness", "2 çevrimiçi · 0 grup", "hata", "q / Esc"] {
+            assert!(text.contains(want), "no {want:?} in:\n{text}");
+        }
+        // a tiny terminal must not panic
+        let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(20, 5)).unwrap();
+        t.draw(|f| draw(f, &view(&v))).unwrap();
     }
 
     #[test]
