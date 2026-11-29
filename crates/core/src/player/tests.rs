@@ -818,6 +818,27 @@ fn loudness_album_gain_coming_later_reaches_the_playing_deck() {
 }
 
 #[test]
+fn loudness_album_gain_reaches_the_appended_song() {
+    let mut t = T::new("gains6");
+    t.c.online = true;
+    t.c.set_crossfade(0);
+    let on = |id: &str| json!({"id": id, "title": id, "duration": 200, "albumId": "A"});
+    t.c.play(vec![on("a1"), on("a2")], 0);
+    t.run(false, |m, _| (m == "relay /re-with/gains").then(|| json!({"a1": [3, null], "a2": [1, null]})));
+    t.at(190.0);
+    t.clear();
+    t.c.tick();
+    assert!(t.has("0 append a2 gain=1"), "{:?}", t.log());
+    // the album's gain comes before a2 starts: a2 starts at it
+    t.c.gains_fetch();
+    t.run(false, |m, _| (m == "relay /re-with/gains").then(|| json!({"a1": [3, -2], "a2": [1, -2]})));
+    t.clear();
+    ev(&mut t, 0, DeckEvent::StartFile);
+    assert_eq!(t.current(), "a2");
+    assert!(t.has("0 gain -2"), "{:?}", t.log());
+}
+
+#[test]
 fn loudness_repeat_all_appends_at_the_next_place() {
     let mut t = T::new("gains4");
     t.c.online = true;

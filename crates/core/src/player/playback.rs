@@ -74,7 +74,7 @@ impl PlayerCore {
                     if turn {
                         self.drop_dj_picks();
                     }
-                    self.apply_gains(false); // not known when it was appended
+                    self.apply_gains(true); // not known when it was appended, or its album's came since
                     self.gains_fetch();
                     self.state_changed();
                     self.timer(3000, |c| c.publish());
