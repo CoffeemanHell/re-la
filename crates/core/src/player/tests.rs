@@ -818,6 +818,20 @@ fn loudness_album_gain_coming_later_reaches_the_playing_deck() {
 }
 
 #[test]
+fn loudness_album_gain_kept_when_an_older_answer_comes_last() {
+    let mut t = T::new("gains7");
+    t.c.online = true;
+    let on = |id: &str| json!({"id": id, "title": id, "duration": 200, "albumId": "A"});
+    t.c.play(vec![on("a1"), on("a2")], 0);
+    t.run(false, |m, _| (m == "relay /re-with/gains").then(|| json!({"a1": [3, -2], "a2": [1, -2]})));
+    t.c.gains.remove("a2");
+    t.c.gains_fetch(); // asks for a2 again; its answer is from before the album was measured
+    t.run(false, |m, _| (m == "relay /re-with/gains").then(|| json!({"a1": [3, null], "a2": [1, null]})));
+    assert_eq!(t.c.gains.get("a1"), Some(&(3.0, Some(-2.0))));
+    assert_eq!(t.c.gains.get("a2"), Some(&(1.0, None)));
+}
+
+#[test]
 fn loudness_album_gain_reaches_the_appended_song() {
     let mut t = T::new("gains6");
     t.c.online = true;

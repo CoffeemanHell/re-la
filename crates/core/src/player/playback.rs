@@ -684,7 +684,11 @@ impl PlayerCore {
                 return; // another account's
             }
             let Some(b) = r else { return };
-            c.gains.extend(crate::relay::gains(&b));
+            for (id, (own, album)) in crate::relay::gains(&b) {
+                // an older answer (out of order) has no album gain where a newer one had
+                let album = album.or_else(|| c.gains.get(&id).and_then(|g| g.1));
+                c.gains.insert(id, (own, album));
+            }
             c.apply_gains(true); // an album gain may have come for a deck already at its own
         };
         let body = serde_json::to_vec(&ids).unwrap_or_default();
