@@ -233,6 +233,7 @@ impl Ctx<'_> {
                 p.last_error = Some(format!("{} (ses): {e}", song.title));
             }
         }
+        let mut lost = None; // the loudness save's error
         let made = match fetched {
             Ok(()) if !need_wave && !need_loud => {
                 let _ = std::fs::remove_file(&file);
@@ -244,7 +245,7 @@ impl Ctx<'_> {
                 match decode::native(ffmpeg, &file, need_wave, need_loud, DECODE_LIMIT).await {
                     Ok((levels, loud)) => {
                         // its own result, as the sound's: a loudness that can't be saved still lets the waveform be
-                        let lost = match loud.map(|l| store.lock().unwrap().save_loud(&song.id, &song.key, &l)) {
+                        lost = match loud.map(|l| store.lock().unwrap().save_loud(&song.id, &song.key, &l)) {
                             Some(Err(e)) => {
                                 eprintln!("loudness {}: {e}", song.id);
                                 Some(format!("{} (loudness): {e}", song.title))
@@ -253,14 +254,11 @@ impl Ctx<'_> {
                         };
                         if !need_wave {
                             let _ = std::fs::remove_file(&file);
-                            match lost {
+                            match lost.take() {
                                 Some(e) => self.failed(e),
                                 None => self.progress.lock().unwrap().done += 1,
                             }
                             return Ok(());
-                        }
-                        if let Some(e) = lost {
-                            self.progress.lock().unwrap().last_error = Some(e);
                         }
                         levels.ok_or_else(|| "no audio".to_string())
                     }
@@ -280,7 +278,11 @@ impl Ctx<'_> {
         let _ = std::fs::remove_file(&file);
         let saved = made.and_then(|l| store.lock().unwrap().save(&song.id, &song.key, &l).map_err(|e| e.to_string()));
         match saved {
-            Ok(()) => self.progress.lock().unwrap().done += 1,
+            // a loudness that could not be saved fails the song too, counted once
+            Ok(()) => match lost {
+                Some(e) => self.failed(e),
+                None => self.progress.lock().unwrap().done += 1,
+            },
             Err(e) => {
                 eprintln!("waveform {}: {e}", song.id);
                 self.failed(format!("{}: {e}", song.title));

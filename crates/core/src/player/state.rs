@@ -334,6 +334,7 @@ pub struct PlayerCore {
     pub(super) index_busy: bool,               // the DJ's library index is being walked
     pub(super) index_next: f64,                // clock ms: no walk before it
     pub(super) gains: HashMap<String, (f32, Option<f32>)>, // re-with's loudness gains: (own, album) dB, this account's
+    pub(super) gains_asked: HashMap<String, f64>, // when a song was last asked again for its album gain (clock ms)
     pub(super) genres_seq: u64,                // the latest genre rebuild asked for
 }
 
@@ -447,6 +448,7 @@ impl PlayerCore {
             index_busy: false,
             index_next: 0.0,
             gains: HashMap::new(),
+            gains_asked: HashMap::new(),
             genres_seq: 0,
             settings,
             login,
@@ -781,7 +783,7 @@ impl PlayerCore {
         d.seeking = false;
         d.appended = false;
         d.failed = false;
-        let gain = self.gain_of(id);
+        let gain = self.gain_of(id, self.deck_at(k));
         let d = &mut self.decks[k];
         d.gain = gain;
         d.out.load(&url, paused, gain.unwrap_or(0.0));

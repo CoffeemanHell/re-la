@@ -299,7 +299,7 @@ impl PlayerCore {
                     d.appended_live = src.live_transcode;
                     d.appended_idx = n;
                     d.appended_from_dur = dur;
-                    let gain = self.gain_of(&next);
+                    let gain = self.gain_of(&next, n);
                     let d = &mut self.decks[k];
                     d.appended_gain = gain;
                     d.out.append(&src.url, gain.unwrap_or(0.0));
@@ -605,22 +605,29 @@ impl PlayerCore {
 
     /// The loudness gain (dB) the song plays at: 0 with normalization off; its album's when the queue plays the album in
     /// a row (the song before or after it is from the same album), else its own. None: re-with's gain not known (yet).
-    pub(super) fn gain_of(&self, id: &str) -> Option<f64> {
+    /// `at`: the queue place the deck plays it from, when that holds it.
+    pub(super) fn gain_of(&self, id: &str, at: i64) -> Option<f64> {
         if !self.options.get("loudness").and_then(Value::as_bool).unwrap_or(true) || id.starts_with("station:") {
             return Some(0.0);
         }
         let (own, album) = *self.gains.get(id)?;
-        // a song may be in the queue twice: the playing place, else the next (preloaded or appended), else the nearest
-        let i = [self.idx, self.upcoming()].into_iter().find(|&i| self.valid(i) && self.song_id(i) == id).or_else(|| {
+        // a song may be in the queue twice: the deck's place, else the nearest
+        let i = Some(at).filter(|&i| self.valid(i) && self.song_id(i) == id).or_else(|| {
             (0..self.queue.len() as i64).filter(|&i| self.song_id(i) == id).min_by_key(|i| (i - self.idx).abs())
         });
         Some(f64::from(if i.is_some_and(|i| self.album_in_a_row(i)) { album.unwrap_or(own) } else { own }))
     }
 
-    /// The song at queue index `i` has a song of its album right before or after it.
+    /// The song at queue index `i` has another song of its album right before or after it (not itself again).
     fn album_in_a_row(&self, i: i64) -> bool {
         let album_of = |i: i64| self.valid(i).then(|| text(&self.queue[i as usize]["albumId"])).filter(|a| !a.is_empty());
-        album_of(i).is_some_and(|a| album_of(i - 1).as_ref() == Some(&a) || album_of(i + 1).as_ref() == Some(&a))
+        let other = |j: i64| album_of(i).is_some_and(|a| album_of(j) == Some(a)) && self.song_id(j) != self.song_id(i);
+        other(i - 1) || other(i + 1)
+    }
+
+    /// The queue place deck `k` plays from: the playing one, else the next (preloaded).
+    pub(super) fn deck_at(&self, k: usize) -> i64 {
+        if k == self.cur { self.idx } else { self.upcoming() }
     }
 
     /// Sets the decks' gains: `all`, every one again (the setting or re-with's gains changed); else only those not
@@ -632,7 +639,7 @@ impl PlayerCore {
             if id.is_empty() || (!all && self.decks[k].gain.is_some()) {
                 continue;
             }
-            let g = self.gain_of(&id);
+            let g = self.gain_of(&id, self.deck_at(k));
             if g.is_none() && !all {
                 continue;
             }
@@ -652,11 +659,20 @@ impl PlayerCore {
         if !self.online || self.login.token.is_empty() || !self.options.get("loudness").and_then(Value::as_bool).unwrap_or(true) {
             return;
         }
+        // an album gain asked for again at most every 10 minutes: one song of the album may never be measured
+        let now = self.clock_ms;
+        let again = |c: &Self, id: &str| c.gains_asked.get(id).is_none_or(|t| now - t >= 600_000.0);
         let ids: Vec<String> = (self.idx - 1..=self.idx + 5)
             .filter(|&i| self.valid(i))
-            .filter(|&i| self.gains.get(&self.song_id(i)).is_none_or(|g| g.1.is_none() && self.album_in_a_row(i)))
+            .filter(|&i| {
+                let id = self.song_id(i);
+                self.gains.get(&id).is_none_or(|g| g.1.is_none() && self.album_in_a_row(i) && again(self, &id))
+            })
             .map(|i| self.song_id(i))
             .collect();
+        for id in ids.iter().filter(|id| self.gains.contains_key(*id)) {
+            self.gains_asked.insert(id.clone(), now);
+        }
         if ids.is_empty() {
             return;
         }
