@@ -26,6 +26,13 @@ as JSON (`{"id": [bpm, camelot, energy, intro, outro]}`; up to 50,000 ids and 8 
 analysed, or with nothing to hear in it, is left out of the answer: ask again later. Checked against the BPM tags of 307 real songs: 77 % within
 4 %, 87 % counting half and double time (the tags come from another analyzer and are not always right either).
 
+Each song's loudness (BS.1770 / EBU R128, true peak) is kept too (`<id>.lu`); `<navidrome-url>/re-with/gains` gives
+each posted song's own gain and its album's to -18 LUFS, held under -1 dBTP. `<navidrome-url>/re-with/library`
+(a POST of `{"etag": ""}`) gives every sound and gain of the songs the caller sees in one answer, zstd-compressed when
+the app asks for it (about 1 MB for 7,500 songs); posting that answer's etag back gives only the etag while nothing
+changed. `/sounds`, `/gains` and `/library` answer only for songs the caller's own login lists in Navidrome (walked
+with search3 and kept for 5 minutes), so a user who sees some libraries learns nothing of the others.
+
 To turn it on:
 
 1. Install ffmpeg (`apt install ffmpeg`; Navidrome usually has it already).
@@ -92,11 +99,14 @@ Add `deploy/Caddyfile.snippet` to your Navidrome site block in the Caddyfile, th
 
 ## Status
 
-On the server, `sudo re-with status` shows what re-with is doing, redrawn every second (Ctrl-C quits): the analysis
-pass (done / total, how many songs need a waveform and how many a sound, the song now and its step: download, sound
-or waveform; rate and time left, errors, waveforms and sounds on disk), Navidrome's scan, and how many people are listening
-together (counts only). It reads the unix socket `/run/re-with/status.sock` (the unit's `RuntimeDirectory`), never
-a TCP port, so nothing of it reaches the internet. Piped, it prints once. `STATUS_SOCKET` points it elsewhere.
+On the server, `sudo re-with status` shows what re-with is doing on a full-screen terminal view (ratatui), redrawn
+every second (q, Esc or Ctrl-C quits): the analysis pass (done / total, how many songs need a waveform, a sound and a
+loudness measurement, the songs being worked on and their step: download, sound, waveform or loudness; rate and time
+left, errors, what is on disk), Navidrome's scan, and how many people are listening together (counts only). It reads
+the unix socket `/run/re-with/status.sock` (the unit's `RuntimeDirectory`), never a TCP port, so nothing of it reaches
+the internet. Piped or with `--once`, it prints plain text once. `STATUS_SOCKET` points it elsewhere.
+
+`re-with --help` lists the commands, their options and the settings below.
 
 ## Settings
 

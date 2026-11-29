@@ -8,6 +8,12 @@ import uniffi.rela.DeckNote
 /** The core speaks mpv: volume is 0..100 on mpv's cubic scale, ExoPlayer's is linear 0..1. */
 fun exoVolume(v: Double): Float = (v / 100.0).coerceIn(0.0, 1.0).pow(3).toFloat()
 
+/**
+ * The volume [level] with a loudness gain of [gainDb] on top. shortcut: ExoPlayer's volume stops at 1, so a positive gain
+ * at full volume is cut there (the song plays quieter than -18 LUFS); an AudioProcessor could lift it past 1.
+ */
+fun gainVolume(level: Float, gainDb: Double): Float = (level * 10.0.pow(gainDb / 20.0)).coerceIn(0.0, 1.0).toFloat()
+
 /** A codec as mpv names it in audio-params/format ("audio/flac" → "flac"). */
 fun codecName(mime: String?): String = when (mime) {
     null -> ""

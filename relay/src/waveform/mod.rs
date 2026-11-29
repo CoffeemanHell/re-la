@@ -1,6 +1,7 @@
 //! Waveforms: every song's levels worked out once on the server (ffmpeg), served to the clients.
 pub mod decode;
 pub mod levels;
+pub mod loudness;
 pub mod navidrome;
 pub mod route;
 pub mod scan;

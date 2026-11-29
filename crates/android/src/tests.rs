@@ -29,12 +29,13 @@ struct Rec {
 }
 
 impl DeckOut for Rec {
-    fn load(&self, url: String, paused: bool) {
+    fn load(&self, url: String, paused: bool, _: f64) {
         self.calls.lock().unwrap().push(format!("load {url} {paused}"));
     }
-    fn append(&self, url: String) {
+    fn append(&self, url: String, _: f64) {
         self.calls.lock().unwrap().push(format!("append {url}"));
     }
+    fn set_gain(&self, _: f64) {}
     fn clear_appended(&self) {}
     fn drop_first(&self) {}
     fn set_paused(&self, paused: bool) {

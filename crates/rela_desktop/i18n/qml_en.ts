@@ -2516,6 +2516,26 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>Auto continue</translation>
     </message>
     <message>
+        <location filename="../themes/default/SettingsDialog.qml" line="242"/>
+        <source>Ses seviyesi eşitleme</source>
+        <translation>Loudness normalization</translation>
+    </message>
+    <message>
+        <location filename="../themes/default/SettingsDialog.qml" line="243"/>
+        <source>re-with&apos;in ölçtüğü loudness ile şarkılar -18 LUFS hedefine çekilir; tepe payı yetmezse daha az yükseltilir. Albüm sırayla çalarken tek bir albüm kazancı kullanılır, şarkılar arasındaki fark korunur. Limiter yok, tepe noktası kırpılmaz.</source>
+        <translation>Songs are moved toward -18 LUFS by the loudness re-with measured, raised less when peak headroom runs out. An album played in order gets one gain for all its songs, so their differences stay. No limiter, peaks are never clipped.</translation>
+    </message>
+    <message>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="216"/>
+        <source>SES SEVİYESİ EŞİTLEME</source>
+        <translation>LOUDNESS NORMALIZATION</translation>
+    </message>
+    <message>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="217"/>
+        <source>RE-WITH&apos;İN ÖLÇTÜĞÜ LOUDNESS İLE ŞARKILAR -18 LUFS HEDEFİNE ÇEKİLİR; TEPE PAYI YETMEZSE DAHA AZ YÜKSELTİLİR. ALBÜM SIRAYLA ÇALARKEN TEK BİR ALBÜM KAZANCI KULLANILIR, ŞARKILAR ARASINDAKİ FARK KORUNUR. LIMITER YOK, TEPE NOKTASI KIRPILMAZ.</source>
+        <translation>SONGS ARE MOVED TOWARD -18 LUFS BY THE LOUDNESS RE-WITH MEASURED, RAISED LESS WHEN PEAK HEADROOM RUNS OUT. AN ALBUM PLAYED IN ORDER GETS ONE GAIN FOR ALL ITS SONGS, SO THEIR DIFFERENCES STAY. NO LIMITER, PEAKS ARE NEVER CLIPPED.</translation>
+    </message>
+    <message>
         <location filename="../themes/nothing/SettingsDialog.qml" line="211"/>
         <source>SES KARTINI UYGULAMAYA AYIRIR, WINDOWS MİKSERİ ATLANIR: BIT-PERFECT.</source>
         <translation>GIVES THE SOUND CARD TO THE APP ALONE, SKIPPING THE WINDOWS MIXER: BIT-PERFECT.</translation>

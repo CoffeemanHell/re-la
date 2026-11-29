@@ -40,6 +40,7 @@ class ExoDeck(context: Context, private val index: UInt, private val report: (UI
     private val logic = DeckLogic { report(index, it) }
     private var released = false
     private var level = 1f
+    private var gain = 0.0 // dB, the playing item's
     private var muted = false
     private val player: ExoPlayer = ExoPlayer.Builder(context, renderers(context, AudioPrefs.floatOutput(context))).build().apply {
         if (AudioPrefs.offload(context)) trackSelectionParameters = trackSelectionParameters.buildUpon().setAudioOffloadPreferences(
@@ -70,14 +71,28 @@ class ExoDeck(context: Context, private val index: UInt, private val report: (UI
         main.post { if (!released) player.block() }
     }
 
-    override fun load(url: String, paused: Boolean) = on {
-        setMediaItem(MediaItem.fromUri(url))
+    /** An item with its loudness gain (dB) in the tag: it goes on when the item plays, gapless too. */
+    private fun item(url: String, gain: Double) = MediaItem.Builder().setUri(url).setTag(gain).build()
+
+    private fun ExoPlayer.applyVolume() {
+        volume = if (muted) 0f else gainVolume(level, gain)
+    }
+
+    override fun load(url: String, paused: Boolean, gain: Double) = on {
+        this@ExoDeck.gain = gain
+        applyVolume()
+        setMediaItem(item(url, gain))
         logic.started()
         playWhenReady = !paused
         prepare()
     }
 
-    override fun append(url: String) = on { addMediaItem(MediaItem.fromUri(url)) }
+    override fun append(url: String, gain: Double) = on { addMediaItem(item(url, gain)) }
+
+    override fun setGain(gain: Double) = on {
+        this@ExoDeck.gain = gain
+        applyVolume()
+    }
 
     override fun clearAppended() = on {
         if (mediaItemCount > currentMediaItemIndex + 1) removeMediaItems(currentMediaItemIndex + 1, mediaItemCount)
@@ -91,13 +106,13 @@ class ExoDeck(context: Context, private val index: UInt, private val report: (UI
 
     override fun setVolume(volume: Double) = on {
         level = exoVolume(volume)
-        this.volume = if (muted) 0f else level
+        applyVolume()
     }
 
     /** Silent whatever volume the core sets, until it is lifted. */
     fun mute(mute: Boolean) = on {
         muted = mute
-        volume = if (mute) 0f else level
+        applyVolume()
     }
 
     override fun setSpeed(speed: Double) = on { playbackParameters = PlaybackParameters(speed.toFloat()) }
@@ -133,6 +148,10 @@ class ExoDeck(context: Context, private val index: UInt, private val report: (UI
         }
 
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+            (item?.localConfiguration?.tag as? Double)?.let {
+                gain = it
+                player.applyVolume()
+            }
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                 logic.gaplessMove(player.playbackState == Player.STATE_READY, player.duration)
             }
