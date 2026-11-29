@@ -875,6 +875,7 @@ fn loudness_gains_answer_older_than_the_library_is_dropped() {
     t.c.online = true;
     let on = |id: &str| json!({"id": id, "title": id, "duration": 200, "albumId": "A"});
     t.c.play(vec![on("a1"), on("a2")], 0); // asks /gains
+    t.c.gains_asked.insert("a1".into(), t.c.clock_ms); // as if it were a retry for the album gain
     t.c.library_fetch();
     let mut relays: Vec<_> = t.c.take_jobs().into_iter().filter_map(|j| if let Job::Relay { then, .. } = j { Some(then) } else { None }).collect();
     assert_eq!(relays.len(), 2);
