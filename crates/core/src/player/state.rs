@@ -310,6 +310,8 @@ pub struct PlayerCore {
     pub(super) failed: i32, // songs in a row that failed to open
     pub(super) extending: bool,
     pub(super) extend_seq: u64,
+    /// DJ requests sent: which song Navidrome is asked about next (see dj::seed); a dropped request does not count back
+    pub(super) seed_turn: u64,
     pub(super) extend_retry: f64, // clock ms; extend waits until then after a call that added nothing
     pub(super) play: u64,         // play serial: bumped whenever a song starts
     pub(super) now_sent: Option<u64>,
@@ -422,6 +424,7 @@ impl PlayerCore {
             failed: 0,
             extending: false,
             extend_seq: 0,
+            seed_turn: 0,
             extend_retry: 0.0,
             play: 0,
             now_sent: None,

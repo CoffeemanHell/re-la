@@ -376,7 +376,8 @@ impl PlayerCore {
         // DJ: Navidrome is asked about the listener's own last song (the anchor) and the last song queued by turns (see
         // dj::seed); the picks follow on from the last song queued. Without DJ the current song.
         let seed = if self.dj {
-            crate::dj::seed(&self.queue, self.extend_seq).cloned().unwrap_or_default()
+            self.seed_turn += 1;
+            crate::dj::seed(&self.queue, self.seed_turn - 1).cloned().unwrap_or_default()
         } else {
             self.queue[self.idx as usize].clone()
         };

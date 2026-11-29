@@ -1170,8 +1170,7 @@ fn extend_dj_asks_about_the_anchor() {
         let calls = t.run(false, answer);
         asked.push(if has_call(&calls, &format!("getSimilarSongs?id={last}&count=50")) { "last" } else if has_call(&calls, "getSimilarSongs?id=s0&count=50") { "anchor" } else { "?" });
     }
-    asked.sort_unstable();
-    assert_eq!(asked, ["anchor", "last"], "one batch each way");
+    assert_eq!(asked, ["last", "anchor"], "the first batch asked about s0 itself");
 }
 
 /// The DJ fills the queue after one song from a pool of 30 songs by 30 artists.

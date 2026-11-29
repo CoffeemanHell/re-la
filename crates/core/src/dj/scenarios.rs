@@ -181,13 +181,14 @@ fn sit(lib: &Lib, seed: &str, k: &Knobs, steps: usize, rng_seed: u64, skip: impl
     let mut b = lib.brain();
     let mut rng = fastrand::Rng::with_seed(rng_seed);
     let mut queue: Vec<Value> = vec![lib.get(seed).json.clone()];
+    let mut turn = 0u64; // refill requests: which song Navidrome is asked about (see super::seed)
     let (mut idx, mut now) = (0usize, 1_000_000.0);
     let (mut from_similar, mut picks) = (0, 0);
     while queue.len() < steps {
         // fewer than 2 ahead: a batch more, as playback::extend does; seed: the listener's own last song or the last queued, by turns
         let need = if queue.len() - idx - 1 < 2 { k.batch as usize } else { 0 };
         if need > 0 {
-            let cur = super::seed(&queue, (queue.len() / k.batch.max(1) as usize) as u64).unwrap()["id"].as_str().unwrap().to_string();
+            let cur = super::seed(&queue, { turn += 1; turn - 1 }).unwrap()["id"].as_str().unwrap().to_string();
             let similar_songs = lib.similar(&cur, &mut rng);
             let similar: Vec<String> = similar_songs.iter().map(|s| s["id"].as_str().unwrap().to_string()).collect();
             let mut pool = similar_songs.clone();
@@ -480,12 +481,13 @@ fn real_library() {
         let mut b = brain(feel);
         let mut rng = fastrand::Rng::with_seed(r);
         let mut queue = vec![songs[seed].0.clone()];
+        let mut turn = 0u64;
         let mut idx = 0;
         let mut now = 1e6;
         while queue.len() < steps {
             let need = (k.batch as usize + idx + 1).saturating_sub(queue.len());
             if need > 0 {
-                let lib_seed = super::seed(&queue, (queue.len() / k.batch.max(1) as usize) as u64).unwrap()["id"].as_str().unwrap().to_string();
+                let lib_seed = super::seed(&queue, { turn += 1; turn - 1 }).unwrap()["id"].as_str().unwrap().to_string();
                 let cur = by_id[lib_seed.as_str()];
                 let sim = similar(cur, &mut rng);
                 let ids: Vec<String> = sim.iter().map(|s| s["id"].as_str().unwrap().to_string()).collect();
@@ -642,10 +644,11 @@ fn server_library() {
         let mut b = brain();
         let mut rng = fastrand::Rng::with_seed(r);
         let mut queue = vec![songs[seed].0.clone()];
+        let mut turn = 0u64;
         let (mut idx, mut now) = (0, 1e6);
         while queue.len() < steps {
             if queue.len() - idx - 1 < 2 {
-                let lib_seed = super::seed(&queue, (queue.len() / k.batch.max(1) as usize) as u64).unwrap()["id"].as_str().unwrap().to_string();
+                let lib_seed = super::seed(&queue, { turn += 1; turn - 1 }).unwrap()["id"].as_str().unwrap().to_string();
                 let last = by_id[lib_seed.as_str()];
                 let sim = navidrome_similar(last, &mut rng);
                 let ids: Vec<String> = sim.iter().map(|s| s["id"].as_str().unwrap().to_string()).collect();
