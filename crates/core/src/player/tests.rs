@@ -804,6 +804,20 @@ fn loudness_gains_late_twice_and_turned_on() {
 }
 
 #[test]
+fn loudness_album_gain_coming_later_reaches_the_playing_deck() {
+    let mut t = T::new("gains3");
+    t.c.online = true;
+    let on = |id: &str| json!({"id": id, "title": id, "duration": 200, "albumId": "A"});
+    t.c.play(vec![on("a1"), on("a2")], 0);
+    t.run(false, |m, _| (m == "relay /re-with/gains").then(|| json!({"a1": [3, null], "a2": [1, null]})));
+    assert!(t.has("0 gain 3"), "{:?}", t.log());
+    t.clear();
+    t.c.gains_fetch();
+    t.run(false, |m, _| (m == "relay /re-with/gains").then(|| json!({"a1": [3, -2], "a2": [1, -2]})));
+    assert!(t.has("0 gain -2"), "{:?}", t.log());
+}
+
+#[test]
 fn end_file_eof_advances_or_stops() {
     let mut t = T::new("eof");
     t.c.play(songs(2), 0);

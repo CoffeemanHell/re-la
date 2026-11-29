@@ -623,7 +623,8 @@ impl PlayerCore {
         album_of(i).is_some_and(|a| album_of(i - 1).as_ref() == Some(&a) || album_of(i + 1).as_ref() == Some(&a))
     }
 
-    /// Sets the decks' gains: `all`, every one again (the setting changed); else only those not known at load. A gain
+    /// Sets the decks' gains: `all`, every one again (the setting or re-with's gains changed); else only those not
+    /// known at load, only a changed one reaching the deck. A gain
     /// still unknown plays at 0 dB and stays unknown, so re-with's answer still sets it.
     pub(super) fn apply_gains(&mut self, all: bool) {
         for k in 0..2 {
@@ -668,7 +669,7 @@ impl PlayerCore {
             }
             let Some(b) = r else { return };
             c.gains.extend(crate::relay::gains(&b));
-            c.apply_gains(false);
+            c.apply_gains(true); // an album gain may have come for a deck already at its own
         };
         let body = serde_json::to_vec(&ids).unwrap_or_default();
         self.jobs.push(super::Job::Relay { url, login: self.login.clone(), body, then: Box::new(then) });
