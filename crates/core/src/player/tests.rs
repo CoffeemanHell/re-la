@@ -804,6 +804,26 @@ fn loudness_gains_late_twice_and_turned_on() {
 }
 
 #[test]
+fn loudness_unmeasured_song_plays_at_the_median_gain() {
+    let mut t = T::new("gains_median");
+    t.c.online = true;
+    t.c.set_crossfade(0);
+    // none known yet: 0 dB, as without re-with
+    assert_eq!(t.c.typical_gain(), 0.0);
+    for (id, g) in [("m1", -9.0), ("m2", -7.0), ("m3", -5.0)] {
+        t.c.gains.insert(id.into(), (g, None));
+    }
+    let on = |id: &str, album: &str| json!({"id": id, "title": id, "duration": 200, "albumId": album});
+    t.c.play(vec![on("u", "U"), on("m1", "M")], 0);
+    t.run(false, |m, _| (m == "relay /re-with/gains").then(|| json!({})));
+    assert!(t.has("0 load u paused=false gain=-7"), "{:?}", t.log());
+    // measured later: its own gain replaces the median
+    t.c.gains_fetch();
+    t.run(false, |m, _| (m == "relay /re-with/gains").then(|| json!({"u": [-3, null]})));
+    assert!(t.has("0 gain -3"), "{:?}", t.log());
+}
+
+#[test]
 fn loudness_album_gain_coming_later_reaches_the_playing_deck() {
     let mut t = T::new("gains3");
     t.c.online = true;
