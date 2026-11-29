@@ -791,9 +791,10 @@ impl PlayerCore {
         d.appended = false;
         d.failed = false;
         let gain = self.gain_of(id, self.deck_at(k));
+        let now = gain.unwrap_or_else(|| self.typical_gain());
         let d = &mut self.decks[k];
         d.gain = gain;
-        d.out.load(&url, paused, gain.unwrap_or(0.0));
+        d.out.load(&url, paused, now);
         self.gains_fetch();
     }
 

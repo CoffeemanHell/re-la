@@ -300,9 +300,10 @@ impl PlayerCore {
                     d.appended_idx = n;
                     d.appended_from_dur = dur;
                     let gain = self.gain_of(&next, n);
+                    let now = gain.unwrap_or_else(|| self.typical_gain());
                     let d = &mut self.decks[k];
                     d.appended_gain = gain;
-                    d.out.append(&src.url, gain.unwrap_or(0.0));
+                    d.out.append(&src.url, now);
                 }
             } else {
                 // crossfade: preload next on the other deck, paused
@@ -624,6 +625,18 @@ impl PlayerCore {
         Some(f64::from(if i.is_some_and(|i| self.album_in_a_row(i)) { album.unwrap_or(own) } else { own }))
     }
 
+    /// The gain for a song re-with has not measured yet: the median of the songs it has (0 dB with none), so it is
+    /// not louder than the rest by the median's dB (-7 dB on a typical library) while a first pass runs. Never above
+    /// 0 dB: without its own peak, a boost could clip the song.
+    pub(super) fn typical_gain(&self) -> f64 {
+        let mut g: Vec<f32> = self.gains.values().map(|g| g.0).collect();
+        if g.is_empty() {
+            return 0.0;
+        }
+        let mid = g.len() / 2;
+        f64::from(*g.select_nth_unstable_by(mid, f32::total_cmp).1).min(0.0)
+    }
+
     /// The song at queue index `i` has another song of its album right before or after it (not itself again).
     fn album_in_a_row(&self, i: i64) -> bool {
         let album_of = |i: i64| self.valid(i).then(|| text(&self.queue[i as usize]["albumId"])).filter(|a| !a.is_empty());
@@ -638,7 +651,7 @@ impl PlayerCore {
 
     /// Sets the decks' gains: `all`, every one again (the setting or re-with's gains changed); else only those not
     /// known at load, only a changed one reaching the deck. A gain
-    /// still unknown plays at 0 dB and stays unknown, so re-with's answer still sets it.
+    /// still unknown plays at the typical gain and stays unknown, so re-with's answer still sets it.
     pub(super) fn apply_gains(&mut self, all: bool) {
         for k in 0..2 {
             let id = self.decks[k].id.clone();
@@ -649,9 +662,9 @@ impl PlayerCore {
             if g.is_none() && !all {
                 continue;
             }
+            let now = g.unwrap_or_else(|| self.typical_gain());
             let d = &mut self.decks[k];
-            let now = g.unwrap_or(0.0);
-            if d.gain.unwrap_or(0.0) != now {
+            if g.is_none() || d.gain != g {
                 d.out.set_gain(now);
             }
             d.gain = g;
