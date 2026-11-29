@@ -730,7 +730,9 @@ impl PlayerCore {
             }
             let _ = ix.save();
             c.library_etag = if whole { lib.etag } else { String::new() };
-            c.gains_got(gains);
+            // the whole library as re-with has it now: an album gain no longer there (a song re-measured) goes too
+            c.gains = gains.into_iter().collect();
+            c.apply_gains(true);
         };
         let body = serde_json::json!({"etag": self.library_etag}).to_string().into_bytes();
         self.jobs.push(super::Job::Relay { url, login: self.login.clone(), body, then: Box::new(then) });
