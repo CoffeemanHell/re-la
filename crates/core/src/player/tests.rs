@@ -810,6 +810,10 @@ fn loudness_unmeasured_song_plays_at_the_median_gain() {
     t.c.set_crossfade(0);
     // none known yet: 0 dB, as without re-with
     assert_eq!(t.c.typical_gain(), 0.0);
+    // a quiet library's positive median: no boost without the song's own peak
+    t.c.gains.insert("q".into(), (4.0, None));
+    assert_eq!(t.c.typical_gain(), 0.0);
+    t.c.gains.clear();
     for (id, g) in [("m1", -9.0), ("m2", -7.0), ("m3", -5.0)] {
         t.c.gains.insert(id.into(), (g, None));
     }
