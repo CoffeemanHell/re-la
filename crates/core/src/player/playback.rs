@@ -610,36 +610,52 @@ impl PlayerCore {
             return Some(0.0);
         }
         let (own, album) = *self.gains.get(id)?;
-        // the place nearest the playing one: a song may be in the queue twice
-        let i = (0..self.queue.len() as i64).filter(|&i| self.song_id(i) == id).min_by_key(|i| (i - self.idx).abs());
-        let album_of = |i: i64| self.valid(i).then(|| text(&self.queue[i as usize]["albumId"])).filter(|a| !a.is_empty());
-        let in_a_row = i.is_some_and(|i| album_of(i).is_some_and(|a| album_of(i - 1).as_ref() == Some(&a) || album_of(i + 1).as_ref() == Some(&a)));
-        Some(f64::from(if in_a_row { album.unwrap_or(own) } else { own }))
+        // a song may be in the queue twice: the playing place, else the next (preloaded or appended), else the nearest
+        let i = [self.idx, self.upcoming()].into_iter().find(|&i| self.valid(i) && self.song_id(i) == id).or_else(|| {
+            (0..self.queue.len() as i64).filter(|&i| self.song_id(i) == id).min_by_key(|i| (i - self.idx).abs())
+        });
+        Some(f64::from(if i.is_some_and(|i| self.album_in_a_row(i)) { album.unwrap_or(own) } else { own }))
     }
 
-    /// Sets the decks' gains: `all`, every one again (the setting changed); else only those not known at load.
+    /// The song at queue index `i` has a song of its album right before or after it.
+    fn album_in_a_row(&self, i: i64) -> bool {
+        let album_of = |i: i64| self.valid(i).then(|| text(&self.queue[i as usize]["albumId"])).filter(|a| !a.is_empty());
+        album_of(i).is_some_and(|a| album_of(i - 1).as_ref() == Some(&a) || album_of(i + 1).as_ref() == Some(&a))
+    }
+
+    /// Sets the decks' gains: `all`, every one again (the setting changed); else only those not known at load. A gain
+    /// still unknown plays at 0 dB and stays unknown, so re-with's answer still sets it.
     pub(super) fn apply_gains(&mut self, all: bool) {
         for k in 0..2 {
             let id = self.decks[k].id.clone();
             if id.is_empty() || (!all && self.decks[k].gain.is_some()) {
                 continue;
             }
-            let Some(g) = self.gain_of(&id).or(all.then_some(0.0)) else { continue };
-            let d = &mut self.decks[k];
-            if d.gain != Some(g) {
-                d.out.set_gain(g);
+            let g = self.gain_of(&id);
+            if g.is_none() && !all {
+                continue;
             }
-            d.gain = Some(g);
+            let d = &mut self.decks[k];
+            let now = g.unwrap_or(0.0);
+            if d.gain.unwrap_or(0.0) != now {
+                d.out.set_gain(now);
+            }
+            d.gain = g;
         }
     }
 
-    /// re-with's gains for the songs around the playing one that have none yet. An older re-with (no /gains) or
-    /// none: the songs play at 0 dB.
+    /// re-with's gains for the songs around the playing one that have none yet, or no album gain while the queue
+    /// plays their album in a row (re-with has none until every song of the album is measured). An older re-with (no
+    /// /gains) or none: the songs play at 0 dB.
     pub(super) fn gains_fetch(&mut self) {
         if !self.online || self.login.token.is_empty() || !self.options.get("loudness").and_then(Value::as_bool).unwrap_or(true) {
             return;
         }
-        let ids: Vec<String> = (self.idx - 1..=self.idx + 5).filter(|&i| self.valid(i)).map(|i| self.song_id(i)).filter(|id| !self.gains.contains_key(id)).collect();
+        let ids: Vec<String> = (self.idx - 1..=self.idx + 5)
+            .filter(|&i| self.valid(i))
+            .filter(|&i| self.gains.get(&self.song_id(i)).is_none_or(|g| g.1.is_none() && self.album_in_a_row(i)))
+            .map(|i| self.song_id(i))
+            .collect();
         if ids.is_empty() {
             return;
         }

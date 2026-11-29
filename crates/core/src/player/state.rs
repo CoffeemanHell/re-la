@@ -1317,6 +1317,7 @@ impl PlayerCore {
             "loudness" => {
                 self.drop_prefetch(); // appended at the old gain
                 self.apply_gains(true);
+                self.gains_fetch(); // none asked for while it was off
             }
             "offlineGb" => {
                 self.cache_next = 0.0;

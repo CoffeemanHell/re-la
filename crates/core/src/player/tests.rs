@@ -778,6 +778,32 @@ fn loudness_gains_album_in_a_row_or_own() {
 }
 
 #[test]
+fn loudness_gains_late_twice_and_turned_on() {
+    let mut t = T::new("gains2");
+    t.c.online = true;
+    t.c.set_crossfade(0);
+    let on = |id: &str, album: &str| json!({"id": id, "title": id, "duration": 200, "albumId": album});
+    // off at load: nothing asked; turned on, the playing song's gain is asked for and set when it comes
+    t.c.set_option("loudness", json!(false));
+    t.c.play(vec![on("x", "A"), on("y", "B"), on("x", "A"), on("z", "A"), on("w", "W")], 1);
+    assert!(t.run(false, |_, _| None).iter().all(|c| !c.contains("gains")));
+    t.c.set_option("loudness", json!(false));
+    t.c.set_option("loudness", json!(true));
+    t.clear();
+    let gains = json!({"x": [3, null], "y": [-5, null], "z": [1, null], "w": [2, null]});
+    let calls = t.run(false, |m, _| (m == "relay /re-with/gains").then(|| gains.clone()));
+    assert!(calls.iter().any(|c| c.contains("gains")), "{calls:?}");
+    assert!(t.has("0 gain -5"), "{:?}", t.log());
+    // album gains not known yet: the songs playing their album in a row are asked again, the others not
+    t.c.set_option("loudness", json!(false));
+    t.c.set_option("loudness", json!(true));
+    let calls = t.run(false, |m, _| (m == "relay /re-with/gains").then(|| json!({"x": [3, -2], "z": [1, -2]})));
+    assert!(calls.iter().any(|c| c.starts_with("relay /re-with/gains [\"x\",\"z\"]")), "{calls:?}");
+    // y plays: of the two x, the next one (beside z, its album) is the one preloaded
+    assert_eq!(t.c.gain_of("x"), Some(-2.0));
+}
+
+#[test]
 fn end_file_eof_advances_or_stops() {
     let mut t = T::new("eof");
     t.c.play(songs(2), 0);

@@ -244,15 +244,23 @@ impl Ctx<'_> {
                 match decode::native(ffmpeg, &file, need_wave, need_loud, DECODE_LIMIT).await {
                     Ok((levels, loud)) => {
                         // its own result, as the sound's: a loudness that can't be saved still lets the waveform be
-                        if let Some(l) = loud
-                            && let Err(e) = store.lock().unwrap().save_loud(&song.id, &song.key, &l)
-                        {
-                            eprintln!("loudness {}: {e}", song.id);
-                        }
+                        let lost = match loud.map(|l| store.lock().unwrap().save_loud(&song.id, &song.key, &l)) {
+                            Some(Err(e)) => {
+                                eprintln!("loudness {}: {e}", song.id);
+                                Some(format!("{} (loudness): {e}", song.title))
+                            }
+                            _ => None,
+                        };
                         if !need_wave {
                             let _ = std::fs::remove_file(&file);
-                            self.progress.lock().unwrap().done += 1;
+                            match lost {
+                                Some(e) => self.failed(e),
+                                None => self.progress.lock().unwrap().done += 1,
+                            }
                             return Ok(());
+                        }
+                        if let Some(e) = lost {
+                            self.progress.lock().unwrap().last_error = Some(e);
                         }
                         levels.ok_or_else(|| "no audio".to_string())
                     }

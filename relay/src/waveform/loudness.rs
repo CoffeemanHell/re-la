@@ -221,7 +221,13 @@ impl Meter {
         (self.sub, self.sub_n) = (0.0, 0);
     }
 
-    pub fn finish(self) -> Loudness {
+    pub fn finish(mut self) -> Loudness {
+        // the last sample intervals are only interpolated once later samples come: zeros, past the gating path
+        for ch in 0..self.tp.hist.len() {
+            for _ in 1..TAPS {
+                self.tp.push(ch, 0.0);
+            }
+        }
         let hist = if self.hist.iter().any(|&c| c > 0) { self.hist } else { vec![] };
         Loudness { hist, peak: self.tp.peak as f32 }
     }
@@ -288,6 +294,17 @@ mod tests {
         let l = measure(f, &sine(f, 0.5, 44_100.0 / 4.0, 2.0, std::f64::consts::FRAC_PI_4));
         let db = 20.0 * f64::from(l.peak / 0.5).log10();
         assert!(db > -0.3 && db < 0.3, "{db} dB from the real peak");
+    }
+
+    #[test]
+    fn true_peak_measures_the_last_samples() {
+        // a burst at the very end: its peaks between samples count as if silence followed
+        let f = Format { rate: 44_100, channels: 1, mask: 0 };
+        let burst: Vec<f32> = sine(f, 0.5, 44_100.0 / 4.0, 0.001, std::f64::consts::FRAC_PI_4).into_iter().take(4).collect();
+        let end: Vec<f32> = [vec![0.0; 1000], burst].concat();
+        let padded: Vec<f32> = [end.clone(), vec![0.0; 100]].concat();
+        let (a, b) = (measure(f, &end).peak, measure(f, &padded).peak);
+        assert!(a > 0.4 && (a - b).abs() < 1e-6, "{a} vs {b}");
     }
 
     #[test]

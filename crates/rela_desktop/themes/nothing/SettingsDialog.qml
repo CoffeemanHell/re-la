@@ -214,7 +214,7 @@ Dialog {
                     }
                     SwitchRow {
                         label: qsTr("SES SEVİYESİ EŞİTLEME")
-                        hint: qsTr("RE-WITH'İN ÖLÇTÜĞÜ LOUDNESS İLE HER ŞARKI -18 LUFS'A GETİRİLİR. ALBÜM SIRAYLA ÇALARKEN ALBÜMÜN KENDİ SEVİYESİ KORUNUR. LIMITER YOK, TEPE NOKTASI KIRPILMAZ.")
+                        hint: qsTr("RE-WITH'İN ÖLÇTÜĞÜ LOUDNESS İLE ŞARKILAR -18 LUFS HEDEFİNE ÇEKİLİR; TEPE PAYI YETMEZSE DAHA AZ YÜKSELTİLİR. ALBÜM SIRAYLA ÇALARKEN TEK BİR ALBÜM KAZANCI KULLANILIR, ŞARKILAR ARASINDAKİ FARK KORUNUR. LIMITER YOK, TEPE NOKTASI KIRPILMAZ.")
                         checked: Player.options.loudness !== false
                         onToggled: on => Player.setOption("loudness", on)
                     }

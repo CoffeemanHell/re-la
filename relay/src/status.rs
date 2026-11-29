@@ -314,7 +314,11 @@ pub fn draw(f: &mut ratatui::Frame, v: &View) {
     };
     let label = |s: &str| Span::from(format!("{s:<11}")).dim();
     let boxed = |title: Line<'static>| Block::bordered().title(title).padding(Padding::horizontal(1));
-    let analysis_h = 2 + 1 + u16::from(v.progress.is_some()) + v.rows.len() as u16;
+    let lines: Vec<Line> = v.rows.iter().map(|(l, t, s)| Line::from(vec![label(l), Span::styled(t.as_str(), tone(*s))])).collect();
+    let rows_p = Paragraph::new(lines).wrap(Wrap { trim: false });
+    // borders and padding take 4 columns; a long row wraps onto more lines
+    let rows_h = rows_p.line_count(f.area().width.saturating_sub(4)) as u16;
+    let analysis_h = 2 + 1 + u16::from(v.progress.is_some()) + rows_h;
     let [head, server, analysis, now, foot] =
         Layout::vertical([Constraint::Length(1), Constraint::Length(4), Constraint::Length(analysis_h), Constraint::Min(3), Constraint::Length(1)])
             .areas(f.area());
@@ -336,8 +340,7 @@ pub fn draw(f: &mut ratatui::Frame, v: &View) {
             .gauge_style(Style::default().fg(Color::Green).bg(Color::DarkGray));
         f.render_widget(g, gauge);
     }
-    let lines: Vec<Line> = v.rows.iter().map(|(l, t, s)| Line::from(vec![label(l), Span::styled(t.as_str(), tone(*s))])).collect();
-    f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), rows);
+    f.render_widget(rows_p, rows);
 
     let block = boxed(Line::from(format!(" Şimdi işlenen ({}) ", v.working.len())));
     if v.working.is_empty() {
@@ -457,6 +460,14 @@ mod tests {
         for want in ["re-with 0.2.9", "2 dk 5 sn açık · 40 MB", "çalışıyor", "5 / 10 · %50", "10 loudness", "Artist – Song", "loudness", "2 çevrimiçi · 0 grup", "hata", "q / Esc"] {
             assert!(text.contains(want), "no {want:?} in:\n{text}");
         }
+        // a wrapped row gets its lines: the disk counts below it stay on screen
+        let mut v = v.clone();
+        v["waveforms"]["sound_failed"] = json!(1);
+        let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+        t.draw(|f| draw(f, &view(&v))).unwrap();
+        let b = t.backend().buffer();
+        let text: String = (0..b.area.height).map(|y| (0..b.area.width).map(|x| b[(x, y)].symbol()).collect::<String>() + "\n").collect();
+        assert!(text.contains("ses hatası") && text.contains("diskte"), "{text}");
         // a tiny terminal must not panic
         let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(20, 5)).unwrap();
         t.draw(|f| draw(f, &view(&v))).unwrap();

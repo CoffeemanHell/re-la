@@ -264,9 +264,10 @@ impl Store {
         }
     }
 
-    /// (the song's own gain, its album's gain) in dB; None when it has no loudness to go by.
+    /// (the song's own gain, its album's gain) in dB; None when it has no loudness to go by. A measured song too
+    /// short or quiet for its own (an interlude) plays at 0 dB alone, and with its album's gain among the album.
     pub fn gains(&mut self, id: &str) -> Option<(f32, Option<f32>)> {
-        let own = self.louds.get(id)?.1?;
+        let own = self.louds.get(id)?.1;
         let album = match self.album_of.get(id) {
             Some(a) if self.members.get(a).is_some_and(|m| m.len() > 1) => {
                 let a = a.clone();
@@ -281,7 +282,10 @@ impl Store {
             }
             _ => None,
         };
-        Some((own, album))
+        if own.is_none() && album.is_none() {
+            return None;
+        }
+        Some((own.unwrap_or(0.0), album))
     }
 
     /// Every song of the album measured, their blocks gated together; None if one is missing.
@@ -417,6 +421,11 @@ mod tests {
         // the album reads as the loud song (the quiet one is gated out): -8 dB for both
         assert!((album.unwrap() + 8.0).abs() < 0.1, "{album:?}");
         assert_eq!(s.gains("a").unwrap().1, album);
+        // an interlude with no loudness of its own: 0 dB alone, the album's gain among the album
+        s.save_loud("i", &key(3), &Loudness { hist: vec![], peak: 0.3 }).unwrap();
+        s.set_albums([("a", "x"), ("b", "x"), ("i", "x"), ("c", "")]);
+        let (own, with) = s.gains("i").unwrap();
+        assert!(own == 0.0 && (with.unwrap() - album.unwrap()).abs() < 0.01, "{own} {with:?}");
         s.forget_loud("a");
         assert!(s.gains("a").is_none() && s.gains("b").unwrap().1.is_none() && !dir.join("a.lu").exists());
         let _ = std::fs::remove_dir_all(&dir);

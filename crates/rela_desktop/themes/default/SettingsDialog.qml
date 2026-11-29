@@ -240,7 +240,7 @@ Dialog {
                     }
                     SwitchRow {
                         label: qsTr("Ses seviyesi eşitleme")
-                        hint: qsTr("re-with'in ölçtüğü loudness ile her şarkı -18 LUFS'a getirilir. Albüm sırayla çalarken albümün kendi seviyesi korunur. Limiter yok, tepe noktası kırpılmaz.")
+                        hint: qsTr("re-with'in ölçtüğü loudness ile şarkılar -18 LUFS hedefine çekilir; tepe payı yetmezse daha az yükseltilir. Albüm sırayla çalarken tek bir albüm kazancı kullanılır, şarkılar arasındaki fark korunur. Limiter yok, tepe noktası kırpılmaz.")
                         checked: Player.options.loudness !== false
                         onToggled: on => Player.setOption("loudness", on)
                     }
