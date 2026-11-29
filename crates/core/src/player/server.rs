@@ -47,6 +47,7 @@ impl PlayerCore {
         self.generation += 1; // cancels in-flight connects and pending retries
         self.gains.clear();
         self.gains_asked.clear();
+        self.library_etag.clear();
         self.swap = None; // the old queue belongs to this account
         self.persist_seq += 1; // a pending queue save must not go out with the next login's token
         if self.downloading || self.caching {
@@ -83,6 +84,7 @@ impl PlayerCore {
         }
         self.generation += 1;
         self.gains_asked.clear();
+        self.library_etag.clear();
         self.gains.clear(); // ids are another server's after a new login
         let g = self.generation;
         self.connecting = true;

@@ -335,6 +335,7 @@ pub struct PlayerCore {
     pub(super) index_next: f64,                // clock ms: no walk before it
     pub(super) gains: HashMap<String, (f32, Option<f32>)>, // re-with's loudness gains: (own, album) dB, this account's
     pub(super) gains_asked: HashMap<String, f64>, // when a song was last asked again for its album gain (clock ms)
+    pub(super) library_etag: String,              // of re-with's last /library answer, this account's
     pub(super) genres_seq: u64,                // the latest genre rebuild asked for
 }
 
@@ -449,6 +450,7 @@ impl PlayerCore {
             index_next: 0.0,
             gains: HashMap::new(),
             gains_asked: HashMap::new(),
+            library_etag: String::new(),
             genres_seq: 0,
             settings,
             login,

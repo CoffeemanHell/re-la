@@ -26,6 +26,13 @@ as JSON (`{"id": [bpm, camelot, energy, intro, outro]}`; up to 50,000 ids and 8 
 analysed, or with nothing to hear in it, is left out of the answer: ask again later. Checked against the BPM tags of 307 real songs: 77 % within
 4 %, 87 % counting half and double time (the tags come from another analyzer and are not always right either).
 
+Each song's loudness (BS.1770 / EBU R128, true peak) is kept too (`<id>.lu`); `<navidrome-url>/re-with/gains` gives
+each posted song's own gain and its album's to -18 LUFS, held under -1 dBTP. `<navidrome-url>/re-with/library`
+(a POST of `{"etag": ""}`) gives every sound and gain of the songs the caller sees in one answer, zstd-compressed when
+the app asks for it (about 1 MB for 7,500 songs); posting that answer's etag back gives only the etag while nothing
+changed. `/sounds`, `/gains` and `/library` answer only for songs the caller's own login lists in Navidrome (walked
+with search3 and kept for 15 minutes), so a user who sees some libraries learns nothing of the others.
+
 To turn it on:
 
 1. Install ffmpeg (`apt install ffmpeg`; Navidrome usually has it already).

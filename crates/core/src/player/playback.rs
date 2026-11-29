@@ -563,7 +563,7 @@ impl PlayerCore {
         self.index_next = self.clock_ms + if ok { 6.0 * 3_600_000.0 } else { 15.0 * 60_000.0 };
         let _ = self.dj_brain().index.save();
         self.dj_rebuild_genres();
-        self.sounds_fetch();
+        self.library_fetch();
     }
 
     /// re-with's sounds (tempo, key, energy, print) for the index's songs that have none yet, or one from before re-with
@@ -684,14 +684,47 @@ impl PlayerCore {
                 return; // another account's
             }
             let Some(b) = r else { return };
-            for (id, (own, album)) in crate::relay::gains(&b) {
-                // an older answer (out of order) has no album gain where a newer one had
-                let album = album.or_else(|| c.gains.get(&id).and_then(|g| g.1));
-                c.gains.insert(id, (own, album));
-            }
-            c.apply_gains(true); // an album gain may have come for a deck already at its own
+            c.gains_got(crate::relay::gains(&b));
         };
         let body = serde_json::to_vec(&ids).unwrap_or_default();
+        self.jobs.push(super::Job::Relay { url, login: self.login.clone(), body, then: Box::new(then) });
+    }
+
+    fn gains_got(&mut self, gains: Vec<(String, (f32, Option<f32>))>) {
+        for (id, (own, album)) in gains {
+            // an older answer (out of order) has no album gain where a newer one had
+            let album = album.or_else(|| self.gains.get(&id).and_then(|g| g.1));
+            self.gains.insert(id, (own, album));
+        }
+        self.apply_gains(true); // an album gain may have come for a deck already at its own
+    }
+
+    /// re-with's sounds and gains of every song this login sees, in one answer (zstd on the way), after each walk.
+    /// The last answer's etag goes along: an unchanged library costs a few bytes. An older re-with (no /library): the
+    /// sounds the index lacks, by /sounds.
+    /// shortcut: the etag is kept in memory only, so each start downloads it once (~1 MB for 7 500 songs).
+    fn library_fetch(&mut self) {
+        if !self.online || self.login.token.is_empty() {
+            return;
+        }
+        let relay = text(self.options.get("relayUrl").unwrap_or(&Value::Null));
+        let Some(url) = crate::relay::url(&self.login.server, &relay, &["library"]) else { return };
+        let generation = self.generation;
+        let then = move |c: &mut PlayerCore, r: Option<Vec<u8>>| {
+            if generation != c.generation {
+                return; // another account's
+            }
+            let Some(lib) = r.as_deref().and_then(crate::relay::library) else { return c.sounds_fetch() };
+            c.library_etag = lib.etag;
+            let Some((sounds, gains)) = lib.data else { return };
+            let ix = &mut c.dj_brain().index;
+            for (id, s) in sounds {
+                ix.set_sound(&id, s);
+            }
+            let _ = ix.save();
+            c.gains_got(gains);
+        };
+        let body = serde_json::json!({"etag": self.library_etag}).to_string().into_bytes();
         self.jobs.push(super::Job::Relay { url, login: self.login.clone(), body, then: Box::new(then) });
     }
 

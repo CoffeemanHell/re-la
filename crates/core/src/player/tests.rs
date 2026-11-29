@@ -2325,6 +2325,33 @@ fn sounds_after_the_walk() {
     assert!(posted.contains("\"L2\""), "L2's is an older re-with's: {posted}");
 }
 
+// re-with 3: the whole library's sounds and gains in one answer after the walk; next time the etag goes along, and
+// an unchanged library sends nothing more
+#[test]
+fn library_after_the_walk() {
+    let mut t = indexing("ix-library");
+    t.c.tick();
+    let calls = t.run(false, |m, q| match m {
+        "search3" => library(q, 3),
+        "relay /re-with/library" => Some(json!({"etag": "e1", "gains": {"L1": [-3, -2]}, "sounds": {"L1": [124.0, 20, 0.7, 0.5, 0.8, 1.0], "L2": [90.0, 8, 0.5, 0.5, 0.5]}})),
+        _ => None,
+    });
+    assert!(calls.iter().any(|c| c.starts_with("relay /re-with/library {\"etag\":\"\"}")), "{calls:?}");
+    assert!(!calls.iter().any(|c| c.starts_with("relay /re-with/sounds")), "{calls:?}");
+    assert_eq!(t.c.dj_brain().index.get("L2").unwrap().sound.unwrap().bpm, 90.0);
+    assert_eq!(t.c.gains.get("L1"), Some(&(-3.0, Some(-2.0))));
+    t.advance(7.0 * 3_600_000.0);
+    t.c.tick();
+    let calls = t.run(false, |m, q| match m {
+        "getAlbumList2" => ok(json!({"albumList2": {}})),
+        "search3" => library(q, 3),
+        "relay /re-with/library" => Some(json!({"etag": "e1"})),
+        _ => None,
+    });
+    assert!(calls.iter().any(|c| c.starts_with("relay /re-with/library {\"etag\":\"e1\"}")), "{calls:?}");
+    assert_eq!(t.c.gains.get("L1"), Some(&(-3.0, Some(-2.0))), "kept");
+}
+
 #[test]
 fn no_full_scan_on_mobile() {
     let mut t = indexing("ix-mobile");
