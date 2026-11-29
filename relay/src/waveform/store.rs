@@ -1,6 +1,7 @@
 //! `<dir>/<id>.wf`: a song's levels and the key (size, suffix) they were made from; `<dir>/<id>.snd`: its sound
-//! (tempo, key, energy), one line of text with the key and the analysis version. Written to a temp file and
-//! renamed, so a crash never leaves half a file.
+//! (tempo, key, energy), one line of text with the key and the analysis version; `<dir>/<id>.lu`: its loudness, the
+//! same way. Written to a temp file and renamed, so a crash never leaves half a file.
+use super::loudness::{self, Loudness};
 use super::sound::{self, Sound};
 use super::{BINS, Levels};
 use std::collections::HashMap;
@@ -94,11 +95,29 @@ fn clean_suffix(s: &str) -> String {
     if c.is_empty() { "-".into() } else { c }
 }
 
-/// The folder of `.wf` and `.snd` files, with every waveform's key and every sound in memory.
+/// A `.lu` line: `version size suffix peak i:count…`; None when broken or of another version.
+fn parse_loud(line: &str) -> Option<(Key, Loudness)> {
+    let mut f = line.split_whitespace();
+    if f.next()?.parse::<u8>().ok()? != loudness::VERSION {
+        return None;
+    }
+    let key = Key { size: f.next()?.parse().ok()?, suffix: f.next()?.to_string() };
+    Some((key, Loudness::from_text(f)?))
+}
+
+/// The folder of `.wf`, `.snd` and `.lu` files, with every waveform's key, every sound and every song's own gain in
+/// memory (not the loudness histograms: an album's are read from disk when its gain is first asked for).
 pub struct Store {
     dir: PathBuf,
     keys: HashMap<String, Key>,
     sounds: HashMap<String, (Key, Sound)>,
+    /// The key the loudness was made from and the song's own gain (None: nothing to measure).
+    louds: HashMap<String, (Key, Option<f32>)>,
+    /// song -> album and album -> songs, from the last song list.
+    album_of: HashMap<String, String>,
+    members: HashMap<String, Vec<String>>,
+    /// Albums whose gain was worked out (None: a song of it has no loudness yet, or nothing to measure).
+    album_gains: HashMap<String, Option<f32>>,
 }
 
 impl Store {
@@ -107,11 +126,11 @@ impl Store {
         let work = dir.join(".work");
         let _ = std::fs::remove_dir_all(&work);
         std::fs::create_dir_all(&work)?;
-        let (mut keys, mut sounds) = (HashMap::new(), HashMap::new());
+        let (mut keys, mut sounds, mut louds) = (HashMap::new(), HashMap::new(), HashMap::new());
         for e in std::fs::read_dir(&dir)? {
             let path = e?.path();
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
-            if name.ends_with(".wf.tmp") || name.ends_with(".snd.tmp") {
+            if name.ends_with(".wf.tmp") || name.ends_with(".snd.tmp") || name.ends_with(".lu.tmp") {
                 let _ = std::fs::remove_file(&path);
             } else if let Some(id) = name.strip_suffix(".wf")
                 && safe_id(id)
@@ -129,9 +148,21 @@ impl Store {
                         let _ = std::fs::remove_file(&path); // broken or an older analysis: made again
                     }
                 }
+            } else if let Some(id) = name.strip_suffix(".lu")
+                && safe_id(id)
+            {
+                match std::fs::read_to_string(&path).ok().as_deref().and_then(parse_loud) {
+                    Some((k, l)) => {
+                        louds.insert(id.to_string(), (k, Loudness::gain([&l]).map(|g| g as f32)));
+                    }
+                    None => {
+                        let _ = std::fs::remove_file(&path); // broken or an older measurement: made again
+                    }
+                }
             }
         }
-        Ok(Store { dir, keys, sounds })
+        let (album_of, members, album_gains) = Default::default();
+        Ok(Store { dir, keys, sounds, louds, album_of, members, album_gains })
     }
 
     pub fn work_dir(&self) -> PathBuf {
@@ -142,17 +173,17 @@ impl Store {
         self.keys.get(id)
     }
 
-    /// Every song with a waveform or a sound.
+    /// Every song with a waveform, a sound or a loudness.
     pub fn ids(&self) -> Vec<String> {
-        let mut v: Vec<String> = self.keys.keys().chain(self.sounds.keys()).cloned().collect();
+        let mut v: Vec<String> = self.keys.keys().chain(self.sounds.keys()).chain(self.louds.keys()).cloned().collect();
         v.sort_unstable();
         v.dedup();
         v
     }
 
-    /// (waveforms, sounds, sounds with nothing to hear)
-    pub fn counts(&self) -> (usize, usize, usize) {
-        (self.keys.len(), self.sounds.len(), self.sounds.values().filter(|(_, s)| s.energy < 0.0).count())
+    /// (waveforms, sounds, sounds with nothing to hear, loudness measurements)
+    pub fn counts(&self) -> (usize, usize, usize, usize) {
+        (self.keys.len(), self.sounds.len(), self.sounds.values().filter(|(_, s)| s.energy < 0.0).count(), self.louds.len())
     }
 
     /// The key the song's sound was made from.
@@ -190,6 +221,84 @@ impl Store {
         Ok(())
     }
 
+    /// The song's loudness was made from a file with this key (by this measurement).
+    pub fn loud_current(&self, id: &str, key: &Key) -> bool {
+        self.louds.get(id).is_some_and(|(k, _)| k.size == key.size && k.suffix == clean_suffix(&key.suffix))
+    }
+
+    /// Forgets the song's loudness (made from a file that has changed since).
+    pub fn forget_loud(&mut self, id: &str) {
+        if self.louds.remove(id).is_some()
+            && let Some(p) = self.path(id)
+        {
+            let _ = std::fs::remove_file(p.with_extension("lu"));
+        }
+        self.album_changed(id);
+    }
+
+    pub fn save_loud(&mut self, id: &str, key: &Key, l: &Loudness) -> io::Result<()> {
+        let path = self.path(id).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "unsafe id"))?.with_extension("lu");
+        let suffix = clean_suffix(&key.suffix);
+        let tmp = path.with_extension("lu.tmp");
+        std::fs::write(&tmp, format!("{} {} {suffix} {}\n", loudness::VERSION, key.size, l.to_text()))?;
+        std::fs::rename(&tmp, &path)?;
+        self.louds.insert(id.to_string(), (Key { size: key.size, suffix }, Loudness::gain([l]).map(|g| g as f32)));
+        self.album_changed(id);
+        Ok(())
+    }
+
+    fn album_changed(&mut self, id: &str) {
+        if let Some(a) = self.album_of.get(id) {
+            self.album_gains.remove(a);
+        }
+    }
+
+    /// Which album each song is on, from a whole song list (songs without an album are albums of their own).
+    pub fn set_albums<'a>(&mut self, songs: impl IntoIterator<Item = (&'a str, &'a str)>) {
+        self.album_of.clear();
+        self.members.clear();
+        self.album_gains.clear();
+        for (id, album) in songs.into_iter().filter(|(_, a)| !a.is_empty()) {
+            self.album_of.insert(id.to_string(), album.to_string());
+            self.members.entry(album.to_string()).or_default().push(id.to_string());
+        }
+    }
+
+    /// (the song's own gain, its album's gain) in dB; None when it has no loudness to go by. A measured song too
+    /// short or quiet for its own (an interlude) plays at 0 dB alone, and with its album's gain among the album.
+    pub fn gains(&mut self, id: &str) -> Option<(f32, Option<f32>)> {
+        let own = self.louds.get(id)?.1;
+        let album = match self.album_of.get(id) {
+            Some(a) if self.members.get(a).is_some_and(|m| m.len() > 1) => {
+                let a = a.clone();
+                match self.album_gains.get(&a) {
+                    Some(g) => *g,
+                    None => {
+                        let g = self.album_gain(&a);
+                        self.album_gains.insert(a, g);
+                        g
+                    }
+                }
+            }
+            _ => None,
+        };
+        if own.is_none() && album.is_none() {
+            return None;
+        }
+        Some((own.unwrap_or(0.0), album))
+    }
+
+    /// Every song of the album measured, their blocks gated together; None if one is missing.
+    fn album_gain(&self, album: &str) -> Option<f32> {
+        let mut all = vec![];
+        for id in self.members.get(album)? {
+            self.louds.get(id)?;
+            let line = std::fs::read_to_string(self.path(id)?.with_extension("lu")).ok()?;
+            all.push(parse_loud(&line)?.1);
+        }
+        Loudness::gain(&all).map(|g| g as f32)
+    }
+
     fn path(&self, id: &str) -> Option<PathBuf> {
         safe_id(id).then(|| self.dir.join(format!("{id}.wf")))
     }
@@ -207,10 +316,13 @@ impl Store {
     pub fn remove(&mut self, id: &str) {
         if let Some(p) = self.path(id) {
             let _ = std::fs::remove_file(p.with_extension("snd"));
+            let _ = std::fs::remove_file(p.with_extension("lu"));
             let _ = std::fs::remove_file(p);
         }
         self.keys.remove(id);
         self.sounds.remove(id);
+        self.louds.remove(id);
+        self.album_changed(id);
     }
 
     pub fn read(&self, id: &str) -> Option<Vec<u8>> {
@@ -284,6 +396,38 @@ mod tests {
         assert_eq!(s.ids(), ["a"]);
         s.remove("a");
         assert!(s.sound("a").is_none() && !dir.join("a.snd").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn loudness_and_album_gains() {
+        let dir = std::env::temp_dir().join(format!("rwf-lu-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut s = Store::open(dir.clone()).unwrap();
+        let at = |lufs: f64, peak: f32| {
+            let mut hist = vec![0; loudness::HIST];
+            hist[((lufs + 70.0) * 10.0) as usize] = 100;
+            Loudness { hist, peak }
+        };
+        s.save_loud("a", &key(1), &at(-10.0, 0.5)).unwrap();
+        s.set_albums([("a", "x"), ("b", "x"), ("c", "")]);
+        assert_eq!(s.gains("a").map(|g| g.1), Some(None), "b is not measured yet: no album gain");
+        s.save_loud("b", &key(2), &at(-30.0, 0.1)).unwrap();
+        let s = &mut Store::open(dir.clone()).unwrap(); // from disk
+        s.set_albums([("a", "x"), ("b", "x"), ("c", "")]);
+        assert!(s.loud_current("a", &key(1)) && !s.loud_current("a", &key(9)));
+        let (own, album) = s.gains("b").unwrap();
+        assert!((own - 12.0).abs() < 0.1, "{own}");
+        // the album reads as the loud song (the quiet one is gated out): -8 dB for both
+        assert!((album.unwrap() + 8.0).abs() < 0.1, "{album:?}");
+        assert_eq!(s.gains("a").unwrap().1, album);
+        // an interlude with no loudness of its own: 0 dB alone, the album's gain among the album
+        s.save_loud("i", &key(3), &Loudness { hist: vec![], peak: 0.3 }).unwrap();
+        s.set_albums([("a", "x"), ("b", "x"), ("i", "x"), ("c", "")]);
+        let (own, with) = s.gains("i").unwrap();
+        assert!(own == 0.0 && (with.unwrap() - album.unwrap()).abs() < 0.01, "{own} {with:?}");
+        s.forget_loud("a");
+        assert!(s.gains("a").is_none() && s.gains("b").unwrap().1.is_none() && !dir.join("a.lu").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

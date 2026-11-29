@@ -213,6 +213,12 @@ Dialog {
                         onToggled: on => Player.exclusive = on
                     }
                     SwitchRow {
+                        label: qsTr("SES SEVİYESİ EŞİTLEME")
+                        hint: qsTr("RE-WITH'İN ÖLÇTÜĞÜ LOUDNESS İLE ŞARKILAR -18 LUFS HEDEFİNE ÇEKİLİR; TEPE PAYI YETMEZSE DAHA AZ YÜKSELTİLİR. ALBÜM SIRAYLA ÇALARKEN TEK BİR ALBÜM KAZANCI KULLANILIR, ŞARKILAR ARASINDAKİ FARK KORUNUR. LIMITER YOK, TEPE NOKTASI KIRPILMAZ.")
+                        checked: Player.options.loudness !== false
+                        onToggled: on => Player.setOption("loudness", on)
+                    }
+                    SwitchRow {
                         label: qsTr("OTOMATİK DEVAM")
                         hint: qsTr("KUYRUK BİTMEDEN BENZER ŞARKILAR EKLENİR. NASIL SEÇİLECEĞİNİ DJ MODU BELİRLER.")
                         checked: Player.options.autoContinue === true

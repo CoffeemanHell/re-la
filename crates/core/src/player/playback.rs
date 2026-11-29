@@ -58,6 +58,7 @@ impl PlayerCore {
                     d.pos = -1.0;
                     d.base = 0.0;
                     d.live_transcode = d.appended_live;
+                    d.gain = d.appended_gain;
                     if d.live_transcode {
                         d.dur = 0.0; // the last song's
                     }
@@ -73,6 +74,8 @@ impl PlayerCore {
                     if turn {
                         self.drop_dj_picks();
                     }
+                    self.apply_gains(true); // not known when it was appended, or its album's came since
+                    self.gains_fetch();
                     self.state_changed();
                     self.timer(3000, |c| c.publish());
                 }
@@ -296,7 +299,10 @@ impl PlayerCore {
                     d.appended_live = src.live_transcode;
                     d.appended_idx = n;
                     d.appended_from_dur = dur;
-                    d.out.append(&src.url);
+                    let gain = self.gain_of(&next, n);
+                    let d = &mut self.decks[k];
+                    d.appended_gain = gain;
+                    d.out.append(&src.url, gain.unwrap_or(0.0));
                 }
             } else {
                 // crossfade: preload next on the other deck, paused
@@ -373,9 +379,14 @@ impl PlayerCore {
     /// for when it has few, picked by dj::pick; a listener looking for something else also gets a wider pool. Only the
     /// root extends; followers get the songs with its next state.
     pub(super) fn extend(&mut self, need: i32) {
-        // DJ: the batch follows on from the last song queued, so each one continues the one before; without DJ the
-        // current song
-        let seed = if self.dj { self.queue.last().cloned().unwrap_or_default() } else { self.queue[self.idx as usize].clone() };
+        // DJ: Navidrome is asked about the listener's own last song (the anchor) and the last song queued by turns (see
+        // dj::seed); the picks follow on from the last song queued. Without DJ the current song.
+        let seed = if self.dj {
+            self.seed_turn += 1;
+            crate::dj::seed(&self.queue, self.seed_turn - 1).cloned().unwrap_or_default()
+        } else {
+            self.queue[self.idx as usize].clone()
+        };
         let seed_id = text(&seed["id"]);
         let generation = self.generation;
         self.extend_seq += 1;
@@ -441,7 +452,8 @@ impl PlayerCore {
         let fetch = Arc::new(Mutex::new(Fetch { pool: vec![], similar: vec![], pending: 0 }));
         let finish = Arc::new(Mutex::new(Some(finish)));
         let mut calls = vec![("getSimilarSongs", q(&[("id", &seed_id), ("count", "50")]), "similarSongs", true)];
-        let genre = text(&seed["genre"]);
+        // songs of the genre where the music is now (the last song queued), whichever song Navidrome is asked about
+        let genre = self.queue.last().map(|m| text(&m["genre"]).to_string()).unwrap_or_default();
         if !genre.is_empty() {
             calls.push(("getRandomSongs", q(&[("size", "50"), ("genre", &genre)]), "randomSongs", false));
         }
@@ -453,7 +465,7 @@ impl PlayerCore {
             f.pending = calls.len();
         }
         for (method, params, key, is_similar) in calls {
-            let (fetch, finish, w, extra) = (fetch.clone(), finish.clone(), w.clone(), extra.clone());
+            let (fetch, finish, w, extra, seed_id) = (fetch.clone(), finish.clone(), w.clone(), extra.clone(), seed_id.clone());
             self.api(method, params, true, move |c, r| {
                 let mut f = fetch.lock().unwrap();
                 let got = r.map(|r| songs_of(&r, key)).unwrap_or_default();
@@ -475,7 +487,7 @@ impl PlayerCore {
                 let pool = similar_append(&c.queue, &f.pool);
                 c.dj_brain();
                 let brain = &mut c.brain.as_mut().unwrap().1;
-                let picked = pick(brain, &pool, &c.queue[..at], &c.queue[at..], &f.similar, &w, searching, day, &mut c.rng);
+                let picked = pick(brain, &pool, &c.queue[..at], &c.queue[at..], &f.similar, &seed_id, &w, searching, day, &mut c.rng);
                 drop(f);
                 let Some(finish) = finish.lock().unwrap().take() else { return };
                 type Finish = Box<dyn FnOnce(&mut PlayerCore, Vec<Value>) + Send>;
@@ -557,7 +569,7 @@ impl PlayerCore {
         self.index_next = self.clock_ms + if ok { 6.0 * 3_600_000.0 } else { 15.0 * 60_000.0 };
         let _ = self.dj_brain().index.save();
         self.dj_rebuild_genres();
-        self.sounds_fetch();
+        self.library_fetch();
     }
 
     /// re-with's sounds (tempo, key, energy, print) for the index's songs that have none yet, or one from before re-with
@@ -594,6 +606,139 @@ impl PlayerCore {
             }
             let _ = ix.save();
         };
+        self.jobs.push(super::Job::Relay { url, login: self.login.clone(), body, then: Box::new(then) });
+    }
+
+    /// The loudness gain (dB) the song plays at: 0 with normalization off; its album's when the queue plays the album in
+    /// a row (the song before or after it is from the same album), else its own. None: re-with's gain not known (yet).
+    /// `at`: the queue place the deck plays it from, when that holds it.
+    pub(super) fn gain_of(&self, id: &str, at: i64) -> Option<f64> {
+        if !self.options.get("loudness").and_then(Value::as_bool).unwrap_or(true) || id.starts_with("station:") {
+            return Some(0.0);
+        }
+        let (own, album) = *self.gains.get(id)?;
+        // a song may be in the queue twice: the deck's place, else the nearest
+        let i = Some(at).filter(|&i| self.valid(i) && self.song_id(i) == id).or_else(|| {
+            (0..self.queue.len() as i64).filter(|&i| self.song_id(i) == id).min_by_key(|i| (i - self.idx).abs())
+        });
+        Some(f64::from(if i.is_some_and(|i| self.album_in_a_row(i)) { album.unwrap_or(own) } else { own }))
+    }
+
+    /// The song at queue index `i` has another song of its album right before or after it (not itself again).
+    fn album_in_a_row(&self, i: i64) -> bool {
+        let album_of = |i: i64| self.valid(i).then(|| text(&self.queue[i as usize]["albumId"])).filter(|a| !a.is_empty());
+        let other = |j: i64| album_of(i).is_some_and(|a| album_of(j) == Some(a)) && self.song_id(j) != self.song_id(i);
+        other(i - 1) || other(i + 1)
+    }
+
+    /// The queue place deck `k` plays from: the playing one, else the next (preloaded).
+    pub(super) fn deck_at(&self, k: usize) -> i64 {
+        if k == self.cur { self.idx } else { self.upcoming() }
+    }
+
+    /// Sets the decks' gains: `all`, every one again (the setting or re-with's gains changed); else only those not
+    /// known at load, only a changed one reaching the deck. A gain
+    /// still unknown plays at 0 dB and stays unknown, so re-with's answer still sets it.
+    pub(super) fn apply_gains(&mut self, all: bool) {
+        for k in 0..2 {
+            let id = self.decks[k].id.clone();
+            if id.is_empty() || (!all && self.decks[k].gain.is_some()) {
+                continue;
+            }
+            let g = self.gain_of(&id, self.deck_at(k));
+            if g.is_none() && !all {
+                continue;
+            }
+            let d = &mut self.decks[k];
+            let now = g.unwrap_or(0.0);
+            if d.gain.unwrap_or(0.0) != now {
+                d.out.set_gain(now);
+            }
+            d.gain = g;
+        }
+    }
+
+    /// re-with's gains for the songs around the playing one that have none yet, or no album gain while the queue
+    /// plays their album in a row (re-with has none until every song of the album is measured). An older re-with (no
+    /// /gains) or none: the songs play at 0 dB.
+    pub(super) fn gains_fetch(&mut self) {
+        if !self.online || self.login.token.is_empty() || !self.options.get("loudness").and_then(Value::as_bool).unwrap_or(true) {
+            return;
+        }
+        // an album gain asked for again at most every 10 minutes: one song of the album may never be measured
+        let now = self.clock_ms;
+        let again = |c: &Self, id: &str| c.gains_asked.get(id).is_none_or(|t| now - t >= 600_000.0);
+        let ids: Vec<String> = (self.idx - 1..=self.idx + 5)
+            .filter(|&i| self.valid(i))
+            .filter(|&i| {
+                let id = self.song_id(i);
+                self.gains.get(&id).is_none_or(|g| g.1.is_none() && self.album_in_a_row(i) && again(self, &id))
+            })
+            .map(|i| self.song_id(i))
+            .collect();
+        for id in ids.iter().filter(|id| self.gains.contains_key(*id)) {
+            self.gains_asked.insert(id.clone(), now);
+        }
+        if ids.is_empty() {
+            return;
+        }
+        let relay = text(self.options.get("relayUrl").unwrap_or(&Value::Null));
+        let Some(url) = crate::relay::url(&self.login.server, &relay, &["gains"]) else { return };
+        let generation = self.generation;
+        let epoch = self.gains_epoch;
+        let then = move |c: &mut PlayerCore, r: Option<Vec<u8>>| {
+            if generation != c.generation || epoch != c.gains_epoch {
+                return; // another account's, or older than the library answer since
+            }
+            let Some(b) = r else { return };
+            c.gains_got(crate::relay::gains(&b));
+        };
+        let body = serde_json::to_vec(&ids).unwrap_or_default();
+        self.jobs.push(super::Job::Relay { url, login: self.login.clone(), body, then: Box::new(then) });
+    }
+
+    fn gains_got(&mut self, gains: Vec<(String, (f32, Option<f32>))>) {
+        for (id, (own, album)) in gains {
+            // an older answer (out of order) has no album gain where a newer one had
+            let album = album.or_else(|| self.gains.get(&id).and_then(|g| g.1));
+            self.gains.insert(id, (own, album));
+        }
+        self.apply_gains(true); // an album gain may have come for a deck already at its own
+    }
+
+    /// re-with's sounds and gains of every song this login sees, in one answer (zstd on the way), after each walk.
+    /// The last answer's etag goes along: an unchanged library costs a few bytes. An older re-with (no /library): the
+    /// sounds the index lacks, by /sounds.
+    /// shortcut: the etag is kept in memory only, so each start downloads it once (~1 MB for 7 500 songs).
+    pub(super) fn library_fetch(&mut self) {
+        if !self.online || self.login.token.is_empty() {
+            return;
+        }
+        let relay = text(self.options.get("relayUrl").unwrap_or(&Value::Null));
+        let Some(url) = crate::relay::url(&self.login.server, &relay, &["library"]) else { return };
+        let generation = self.generation;
+        let then = move |c: &mut PlayerCore, r: Option<Vec<u8>>| {
+            if generation != c.generation {
+                return; // another account's
+            }
+            let Some(lib) = r.as_deref().and_then(crate::relay::library) else { return c.sounds_fetch() };
+            let Some((sounds, gains)) = lib.data else { return c.library_etag = lib.etag };
+            let ix = &mut c.dj_brain().index;
+            // songs the index has not got yet (a walk cut short) take no sound: the next walk asks for all again
+            let whole = sounds.iter().all(|(id, _)| ix.get(id).is_some());
+            for (id, s) in sounds {
+                ix.set_sound(&id, s);
+            }
+            let _ = ix.save();
+            c.library_etag = if whole { lib.etag } else { String::new() };
+            // the whole library as re-with has it now: an album gain no longer there (a song re-measured) goes too
+            c.gains = gains.into_iter().collect();
+            c.gains_epoch += 1; // a /gains answer asked for before this is older than it
+            c.apply_gains(true);
+            c.gains_asked.clear(); // the asks it made stale count for nothing: one more each (snapshots come 6 h apart)
+            c.gains_fetch(); // what the dropped answers held and the snapshot lacks, asked for again
+        };
+        let body = serde_json::json!({"etag": self.library_etag}).to_string().into_bytes();
         self.jobs.push(super::Job::Relay { url, login: self.login.clone(), body, then: Box::new(then) });
     }
 

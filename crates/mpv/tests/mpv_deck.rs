@@ -58,7 +58,7 @@ fn until(rx: &mpsc::Receiver<DeckEvent>, pred: impl Fn(&DeckEvent) -> bool) -> V
 fn plays_a_wav_to_the_end() {
     let f = wav("one", 1.5);
     let (mut d, rx) = deck();
-    d.load(f.to_str().unwrap(), false);
+    d.load(f.to_str().unwrap(), false, 0.0);
     let seen = until(&rx, |e| matches!(e, DeckEvent::FileLoaded));
     assert!(seen.contains(&DeckEvent::StartFile), "{seen:?}");
     let seen = until(&rx, |e| matches!(e, DeckEvent::EndFile { .. }));
@@ -72,9 +72,9 @@ fn plays_a_wav_to_the_end() {
 fn append_starts_next_without_end_file() {
     let (a, b) = (wav("a", 1.0), wav("b", 1.0));
     let (mut d, rx) = deck();
-    d.load(a.to_str().unwrap(), false);
+    d.load(a.to_str().unwrap(), false, 0.0);
     until(&rx, |e| matches!(e, DeckEvent::FileLoaded));
-    d.append(b.to_str().unwrap());
+    d.append(b.to_str().unwrap(), 0.0);
     // mpv ends the first file (eof) and starts the appended one in the same deck: the core ignores that end while it
     // has appended
     let seen = until(&rx, |e| matches!(e, DeckEvent::StartFile));
@@ -91,7 +91,7 @@ fn append_starts_next_without_end_file() {
 #[test]
 fn a_missing_file_is_an_error_with_mpv_text() {
     let (mut d, rx) = deck();
-    d.load("/nonexistent/re-la.flac", false);
+    d.load("/nonexistent/re-la.flac", false, 0.0);
     let seen = until(&rx, |e| matches!(e, DeckEvent::EndFile { .. }));
     match seen.last().unwrap() {
         DeckEvent::EndFile { reason: EndReason::Error, error } => assert!(!error.is_empty()),
@@ -103,7 +103,7 @@ fn a_missing_file_is_an_error_with_mpv_text() {
 fn dropping_a_deck_ends_its_threads() {
     let a = wav("drop", 5.0);
     let (mut d, rx) = deck();
-    d.load(a.to_str().unwrap(), false);
+    d.load(a.to_str().unwrap(), false, 0.0);
     until(&rx, |e| matches!(e, DeckEvent::Position(Some(_))));
     let (done, gone) = mpsc::channel();
     std::thread::spawn(move || {
@@ -128,11 +128,35 @@ fn soak() {
         for v in 0..50 {
             d.set_volume(f64::from(v));
         }
-        d.load(url, false);
-        d.append(url); // the gapless path: the second plays on without an EndFile for the first
+        d.load(url, false, 0.0);
+        d.append(url, 0.0); // the gapless path: the second plays on without an EndFile for the first
         until(&rx, |e| matches!(e, DeckEvent::EndFile { .. }));
         let _ = d.audio_log();
         rounds += 1;
     }
     eprintln!("soak: {rounds} decks");
+}
+
+/// The loudness gain rides on each file: mpv puts it on when that file starts, the appended one's too.
+#[test]
+fn gain_follows_the_file() {
+    let (a, b) = (wav("ga", 1.0), wav("gb", 1.0));
+    let (mut d, rx) = deck();
+    let gain = |d: &dyn rela_core::player::Deck| {
+        let log = d.audio_log();
+        log.split_whitespace().find_map(|w| w.strip_prefix("volume-gain=")).unwrap_or_default().parse::<f64>().unwrap_or(f64::NAN)
+    };
+    d.load(a.to_str().unwrap(), false, -6.5);
+    until(&rx, |e| matches!(e, DeckEvent::FileLoaded));
+    assert!((gain(&*d) + 6.5).abs() < 1e-6, "{}", d.audio_log());
+    d.append(b.to_str().unwrap(), 2.25);
+    until(&rx, |e| matches!(e, DeckEvent::StartFile));
+    until(&rx, |e| matches!(e, DeckEvent::FileLoaded));
+    assert!((gain(&*d) - 2.25).abs() < 1e-6, "{}", d.audio_log());
+    d.set_gain(-1.0);
+    let end = Instant::now() + Duration::from_secs(2);
+    while (gain(&*d) + 1.0).abs() > 1e-6 && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(10)); // set on the command thread
+    }
+    assert!((gain(&*d) + 1.0).abs() < 1e-6, "{}", d.audio_log());
 }

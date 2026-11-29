@@ -146,6 +146,8 @@ pub(super) struct DeckState {
     pub(super) appended_from_dur: f64,
     pub(super) appended_live: bool, // the appended song is a live transcode
     pub(super) appended_idx: i64, // queue index of the appended song
+    pub(super) gain: Option<f64>, // loudness gain (dB) the file plays at; None: not known yet when it was loaded
+    pub(super) appended_gain: Option<f64>,
     pub(super) props: HashMap<String, String>, // observed audio-params/* etc.
 }
 
@@ -169,6 +171,8 @@ impl DeckState {
             appended_from_dur: 0.0,
             appended_live: false,
             appended_idx: -1,
+            gain: None,
+            appended_gain: None,
             props: HashMap::new(),
         }
     }
@@ -238,6 +242,7 @@ pub(crate) fn default_options() -> Map<String, Value> {
         "transcodeWifi": "",      // "opus-128"; empty: the original
         "transcodeMobile": "",
         "coverQuality": "high",   // low | medium | high: cover pixels ×0.5 / ×0.75 / ×1
+        "loudness": true,         // loudness normalization by re-with's gains: an album's own when it plays in a row
     })
     .as_object()
     .cloned()
@@ -310,6 +315,8 @@ pub struct PlayerCore {
     pub(super) failed: i32, // songs in a row that failed to open
     pub(super) extending: bool,
     pub(super) extend_seq: u64,
+    /// DJ requests sent: which song Navidrome is asked about next (see dj::seed); a dropped request does not count back
+    pub(super) seed_turn: u64,
     pub(super) extend_retry: f64, // clock ms; extend waits until then after a call that added nothing
     pub(super) play: u64,         // play serial: bumped whenever a song starts
     pub(super) now_sent: Option<u64>,
@@ -328,6 +335,10 @@ pub struct PlayerCore {
     pub(super) by_listener: bool,              // a command from someone in the room is running
     pub(super) index_busy: bool,               // the DJ's library index is being walked
     pub(super) index_next: f64,                // clock ms: no walk before it
+    pub(super) gains: HashMap<String, (f32, Option<f32>)>, // re-with's loudness gains: (own, album) dB, this account's
+    pub(super) gains_asked: HashMap<String, f64>, // when a song was last asked again for its album gain (clock ms)
+    pub(super) gains_epoch: u64,                  // library answers applied: older /gains answers are dropped
+    pub(super) library_etag: String,              // of re-with's last /library answer, this account's
     pub(super) genres_seq: u64,                // the latest genre rebuild asked for
 }
 
@@ -422,6 +433,7 @@ impl PlayerCore {
             failed: 0,
             extending: false,
             extend_seq: 0,
+            seed_turn: 0,
             extend_retry: 0.0,
             play: 0,
             now_sent: None,
@@ -440,6 +452,10 @@ impl PlayerCore {
             by_listener: false,
             index_busy: false,
             index_next: 0.0,
+            gains: HashMap::new(),
+            gains_asked: HashMap::new(),
+            gains_epoch: 0,
+            library_etag: String::new(),
             genres_seq: 0,
             settings,
             login,
@@ -774,7 +790,11 @@ impl PlayerCore {
         d.seeking = false;
         d.appended = false;
         d.failed = false;
-        d.out.load(&url, paused);
+        let gain = self.gain_of(id, self.deck_at(k));
+        let d = &mut self.decks[k];
+        d.gain = gain;
+        d.out.load(&url, paused, gain.unwrap_or(0.0));
+        self.gains_fetch();
     }
 
     pub(super) fn load(&mut self, i: i64, pos: f64) {
@@ -869,6 +889,8 @@ impl PlayerCore {
 
     pub(super) fn queue_edited(&mut self) {
         self.drop_prefetch();
+        self.apply_gains(true); // the playing song's neighbors may have changed: album or own gain
+        self.gains_fetch();
         self.publish();
         self.state_changed();
     }
@@ -1303,6 +1325,11 @@ impl PlayerCore {
         match key {
             "audioDevice" => self.decks.iter_mut().for_each(|d| d.out.set_audio_device(&text(&value))),
             "transcodeWifi" | "transcodeMobile" => self.drop_preload(),
+            "loudness" => {
+                self.drop_prefetch(); // appended at the old gain
+                self.apply_gains(true);
+                self.gains_fetch(); // none asked for while it was off
+            }
             "offlineGb" => {
                 self.cache_next = 0.0;
                 if self.cache_cap() > 0 {
@@ -1378,7 +1405,8 @@ impl PlayerCore {
         self.set_speed(cur, 1.0);
         let d = &mut self.decks[cur];
         d.out.set_volume(v);
-        d.out.load(&text(&st["url"]), false);
+        d.gain = Some(0.0);
+        d.out.load(&text(&st["url"]), false, 0.0);
         self.clear_radio(); // never the previous station's track
         self.station = json!({"id": st["id"], "name": st["name"]}).as_object().cloned().unwrap();
         self.want_station.clear();

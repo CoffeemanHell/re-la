@@ -3,10 +3,13 @@
 use std::sync::Arc;
 
 pub trait Deck: Send {
-    /// Replace whatever the deck holds with url (loadfile replace), paused or not.
-    fn load(&mut self, url: &str, paused: bool);
-    /// Gapless: queue url after the current file in the same deck (loadfile append).
-    fn append(&mut self, url: &str);
+    /// Replace whatever the deck holds with url (loadfile replace), paused or not, at `gain` dB (loudness
+    /// normalization, on top of the volume).
+    fn load(&mut self, url: &str, paused: bool, gain: f64);
+    /// Gapless: queue url after the current file in the same deck (loadfile append), at `gain` dB once it plays.
+    fn append(&mut self, url: &str, gain: f64);
+    /// The playing file's gain in dB, now (it was not known when it was loaded, or the setting changed).
+    fn set_gain(&mut self, gain: f64);
     /// Forget the appended file (playlist-clear).
     fn clear_appended(&mut self);
     /// After a gapless move: drop the finished file from the deck's playlist (playlist-remove 0).

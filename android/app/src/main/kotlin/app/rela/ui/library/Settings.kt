@@ -429,6 +429,7 @@ fun SettingsPage(page: String) {
                         }
                     }
                     item { SwitchRow(str(R.string.auto_continue), str(R.string.auto_continue_hint), on("autoContinue")) { set("autoContinue", it) } }
+                    item { SwitchRow(str(R.string.loudness), str(R.string.loudness_hint), flag("loudness")) { set("loudness", it) } }
                     item { Header(str(R.string.audio_experimental)) }
                     item { AudioSwitch(str(R.string.float_output), str(R.string.float_output_hint), "floatOutput") }
                     item {

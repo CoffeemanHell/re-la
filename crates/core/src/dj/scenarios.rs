@@ -181,17 +181,18 @@ fn sit(lib: &Lib, seed: &str, k: &Knobs, steps: usize, rng_seed: u64, skip: impl
     let mut b = lib.brain();
     let mut rng = fastrand::Rng::with_seed(rng_seed);
     let mut queue: Vec<Value> = vec![lib.get(seed).json.clone()];
+    let mut turn = 0u64; // refill requests: which song Navidrome is asked about (see super::seed)
     let (mut idx, mut now) = (0usize, 1_000_000.0);
     let (mut from_similar, mut picks) = (0, 0);
     while queue.len() < steps {
-        // fewer than 2 ahead: a batch more, as playback::extend does; seed = the last song queued
+        // fewer than 2 ahead: a batch more, as playback::extend does; seed: the listener's own last song or the last queued, by turns
         let need = if queue.len() - idx - 1 < 2 { k.batch as usize } else { 0 };
         if need > 0 {
-            let cur = queue.last().unwrap()["id"].as_str().unwrap().to_string();
+            let cur = super::seed(&queue, { turn += 1; turn - 1 }).unwrap()["id"].as_str().unwrap().to_string();
             let similar_songs = lib.similar(&cur, &mut rng);
             let similar: Vec<String> = similar_songs.iter().map(|s| s["id"].as_str().unwrap().to_string()).collect();
             let mut pool = similar_songs.clone();
-            pool.extend(lib.random_genre(&cur, 50, &mut rng));
+            pool.extend(lib.random_genre(queue.last().unwrap()["id"].as_str().unwrap(), 50, &mut rng));
             let history = &queue[..=idx];
             let kk = Knobs { batch: need as i32, ..k.clone() };
             for id in extra_ids(&b, history, &queue[idx + 1..], &kk, DAY, &mut rng) {
@@ -199,10 +200,14 @@ fn sit(lib: &Lib, seed: &str, k: &Knobs, steps: usize, rng_seed: u64, skip: impl
             }
             let (h, u) = queue.split_at(idx + 1);
             // bare picks are fetched whole, as playback does with getSong
-            let got: Vec<Value> = pick(&mut b, &pool, h, u, &similar, &kk, false, DAY, &mut rng)
+            let got: Vec<Value> = pick(&mut b, &pool, h, u, &similar, &cur, &kk, false, DAY, &mut rng)
                 .into_iter()
                 .map(|g| if super::bare(&g) { lib.get(g["id"].as_str().unwrap()).json.clone() } else { g })
                 .collect();
+            let got: Vec<Value> = got.into_iter().map(|mut g| {
+                g["dj"] = true.into();
+                g
+            }).collect();
             picks += got.len();
             from_similar += got.iter().filter(|g| similar.iter().any(|id| g["id"] == id.as_str())).count();
             if got.is_empty() {
@@ -476,12 +481,14 @@ fn real_library() {
         let mut b = brain(feel);
         let mut rng = fastrand::Rng::with_seed(r);
         let mut queue = vec![songs[seed].0.clone()];
+        let mut turn = 0u64;
         let mut idx = 0;
         let mut now = 1e6;
         while queue.len() < steps {
             let need = (k.batch as usize + idx + 1).saturating_sub(queue.len());
             if need > 0 {
-                let cur = by_id[queue[idx]["id"].as_str().unwrap()];
+                let lib_seed = super::seed(&queue, { turn += 1; turn - 1 }).unwrap()["id"].as_str().unwrap().to_string();
+                let cur = by_id[lib_seed.as_str()];
                 let sim = similar(cur, &mut rng);
                 let ids: Vec<String> = sim.iter().map(|s| s["id"].as_str().unwrap().to_string()).collect();
                 // without: the pool's own copies carry no moods either (pick puts them in the index)
@@ -498,9 +505,13 @@ fn real_library() {
                 let kk = Knobs { batch: need as i32, ..k.clone() };
                 pool.extend(extra_ids(&b, &queue[..=idx], &queue[idx + 1..], &kk, DAY, &mut rng).into_iter().map(|id| json!({ "id": id })));
                 let (h, u) = queue.split_at(idx + 1);
-                let got: Vec<Value> = pick(&mut b, &pool, h, u, &ids, &kk, false, DAY, &mut rng)
+                let got: Vec<Value> = pick(&mut b, &pool, h, u, &ids, &lib_seed, &kk, false, DAY, &mut rng)
                     .into_iter()
                     .map(|g| if super::bare(&g) { songs[by_id[g["id"].as_str().unwrap()]].0.clone() } else { g })
+                    .map(|mut g| {
+                        g["dj"] = true.into();
+                        g
+                    })
                     .collect();
                 if got.is_empty() {
                     break;
@@ -628,22 +639,24 @@ fn server_library() {
         rng.shuffle(&mut v);
         v.into_iter().take(50).map(|i| songs[i].0.clone()).collect()
     };
-    // a sitting the way the player queues: fewer than 2 ahead, a batch more after the last song queued
+    // a sitting the way the player queues: fewer than 2 ahead, a batch more about the listener's own last song
     let run = |seed: usize, k: &Knobs, steps: usize, r: u64| -> Vec<(usize, String)> {
         let mut b = brain();
         let mut rng = fastrand::Rng::with_seed(r);
         let mut queue = vec![songs[seed].0.clone()];
+        let mut turn = 0u64;
         let (mut idx, mut now) = (0, 1e6);
         while queue.len() < steps {
             if queue.len() - idx - 1 < 2 {
-                let last = by_id[queue.last().unwrap()["id"].as_str().unwrap()];
+                let lib_seed = super::seed(&queue, { turn += 1; turn - 1 }).unwrap()["id"].as_str().unwrap().to_string();
+                let last = by_id[lib_seed.as_str()];
                 let sim = navidrome_similar(last, &mut rng);
                 let ids: Vec<String> = sim.iter().map(|s| s["id"].as_str().unwrap().to_string()).collect();
                 let mut pool = sim;
-                pool.extend(random_genre(last, &mut rng));
+                pool.extend(random_genre(by_id[queue.last().unwrap()["id"].as_str().unwrap()], &mut rng));
                 pool.extend(extra_ids(&b, &queue[..=idx], &queue[idx + 1..], k, DAY, &mut rng).into_iter().map(|id| json!({ "id": id })));
                 let (h, u) = queue.split_at(idx + 1);
-                let picked = pick(&mut b, &pool, h, u, &ids, k, false, DAY, &mut rng);
+                let picked = pick(&mut b, &pool, h, u, &ids, &lib_seed, k, false, DAY, &mut rng);
                 let rows = &b.last_pick.as_ref().unwrap().rows;
                 let parts: HashMap<&str, String> = rows
                     .iter()
@@ -654,6 +667,7 @@ fn server_library() {
                     .map(|g| {
                         let id = g["id"].as_str().unwrap();
                         let mut s = if super::bare(&g) { songs[by_id[id]].0.clone() } else { g.clone() };
+                        s["dj"] = true.into();
                         s["djWhy"] = format!("{} [{}; pool {} similar {}]", g["djWhy"].as_str().unwrap_or(""), parts[id], rows.len(), ids.len()).into();
                         s
                     })

@@ -1,7 +1,8 @@
 //! A song's levels from ffmpeg: its own process (a broken file can't take re-with down), lowest priority, at the
 //! file's own sample rate and channels (no `-ac`: ffmpeg's mono-to-stereo mix is 3 dB down; the accumulator takes
-//! any number of channels, a peak is the loudest of them). Its sound (tempo, key, energy) from a second decode, as
-//! stereo at `sound::RATE`.
+//! any number of channels, a peak is the loudest of them). Its loudness from the same decode (the WAV header says
+//! the rate and the speakers). Its sound (tempo, key, energy) from a second decode, as stereo at `sound::RATE`.
+use super::loudness::{Format, Loudness, Meter};
 use super::sound::{self, Analyzer, Sound};
 use super::{Accumulator, Levels};
 use std::path::Path;
@@ -23,7 +24,7 @@ fn spawn(ffmpeg: &str, file: &Path, format: &[&str]) -> std::io::Result<Child> {
             .arg(file)
             .args(["-map", "0:a:0"])
             .args(format)
-            .args(["-f", "f32le", "pipe:1"])
+            .args(["-c:a", "pcm_f32le", "-map_metadata", "-1", "-bitexact", "-f", "wav", "pipe:1"])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -36,8 +37,31 @@ fn spawn(ffmpeg: &str, file: &Path, format: &[&str]) -> std::io::Result<Child> {
     }
 }
 
-/// Streams the decoded samples to `take`; Err: ffmpeg's first error line.
-async fn run(ffmpeg: &str, file: &Path, format: &[&str], mut take: impl FnMut(&[f32])) -> Result<(), String> {
+/// The format in ffmpeg's WAV header and where the samples start; None while the header is not whole yet.
+fn wav_header(b: &[u8]) -> Option<(Format, usize)> {
+    let u16_at = |i: usize| Some(u16::from_le_bytes(b.get(i..i + 2)?.try_into().ok()?));
+    let u32_at = |i: usize| Some(u32::from_le_bytes(b.get(i..i + 4)?.try_into().ok()?));
+    if b.get(..4)? != b"RIFF" || b.get(8..12)? != b"WAVE" {
+        return None;
+    }
+    let (mut at, mut f) = (12, Format::default());
+    loop {
+        let (id, size) = (b.get(at..at + 4)?, u32_at(at + 4)? as usize);
+        match id {
+            b"fmt " => {
+                f.channels = u16_at(at + 10)?;
+                f.rate = u32_at(at + 12)?;
+                f.mask = if size >= 40 { u32_at(at + 28)? } else if f.channels == 2 { 0b11 } else { 0 };
+            }
+            b"data" => return (f.channels > 0 && f.rate > 0).then_some((f, at + 8)),
+            _ => {}
+        }
+        at += 8 + size + (size & 1);
+    }
+}
+
+/// Streams the decoded samples to `take` with their format; Err: ffmpeg's first error line.
+async fn run(ffmpeg: &str, file: &Path, format: &[&str], mut take: impl FnMut(Format, &[f32])) -> Result<(), String> {
     let mut child = spawn(ffmpeg, file, format).map_err(|e| format!("ffmpeg: {e}"))?;
     let mut err = child.stderr.take().expect("piped");
     // read alongside stdout: a chatty ffmpeg must not block on a full stderr pipe
@@ -57,16 +81,29 @@ async fn run(ffmpeg: &str, file: &Path, format: &[&str], mut take: impl FnMut(&[
     let mut out = child.stdout.take().expect("piped");
     let (mut buf, mut have) = (vec![0u8; 1 << 16], 0usize);
     let mut samples = Vec::with_capacity(buf.len() / 4);
+    let mut fmt = None;
     loop {
         let n = out.read(&mut buf[have..]).await.map_err(|e| format!("read: {e}"))?;
         if n == 0 {
             break;
         }
         have += n;
+        let f = match fmt {
+            Some(f) => f,
+            None => match wav_header(&buf[..have]) {
+                Some((f, at)) => {
+                    buf.copy_within(at..have, 0);
+                    have -= at;
+                    *fmt.insert(f)
+                }
+                None if have == buf.len() => return Err("ffmpeg: no WAV header".into()),
+                None => continue,
+            },
+        };
         let whole = have / 4 * 4;
         samples.clear();
         samples.extend(buf[..whole].as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)));
-        take(&samples);
+        take(f, &samples);
         buf.copy_within(whole..have, 0); // a sample split across reads waits for its other bytes
         have -= whole;
     }
@@ -82,17 +119,33 @@ async fn run(ffmpeg: &str, file: &Path, format: &[&str], mut take: impl FnMut(&[
 /// Err: a short reason for the log ("timeout", "no audio" or ffmpeg's first error line). Past `limit` the
 /// ffmpeg process is killed.
 pub async fn levels(ffmpeg: &str, file: &Path, limit: Duration) -> Result<Levels, String> {
-    let mut acc = Accumulator::new();
-    let done = tokio::time::timeout(limit, run(ffmpeg, file, &[], |s| acc.push(s))).await;
+    native(ffmpeg, file, true, false, limit).await?.0.ok_or_else(|| "no audio".to_string())
+}
+
+/// One decode at the file's own rate and channels for its levels (`wave`) and its loudness (`loud`), each only if
+/// asked. Levels None: no audio; loudness None only if not asked (silence still has a peak, and no gain).
+pub async fn native(ffmpeg: &str, file: &Path, wave: bool, loud: bool, limit: Duration) -> Result<(Option<Levels>, Option<Loudness>), String> {
+    let mut acc = wave.then(Accumulator::new);
+    let mut meter: Option<Meter> = None;
+    let take = |f: Format, s: &[f32]| {
+        if let Some(a) = acc.as_mut() {
+            a.push(s);
+        }
+        if loud {
+            meter.get_or_insert_with(|| Meter::new(f)).push(s);
+        }
+    };
+    let done = tokio::time::timeout(limit, run(ffmpeg, file, &[], take)).await;
     done.unwrap_or_else(|_| Err("timeout".into()))?;
-    acc.finish().ok_or_else(|| "no audio".to_string())
+    let loudness = loud.then(|| meter.map(Meter::finish).unwrap_or_default());
+    Ok((acc.and_then(Accumulator::finish), loudness))
 }
 
 /// The song's sound; Err as for `levels`. The analysis itself runs off the async threads.
 pub async fn sound(ffmpeg: &str, file: &Path, limit: Duration) -> Result<Sound, String> {
     let rate = sound::RATE.to_string();
     let mut a = Analyzer::new();
-    let done = tokio::time::timeout(limit, run(ffmpeg, file, &["-ac", "2", "-ar", &rate], |s| a.push(s))).await;
+    let done = tokio::time::timeout(limit, run(ffmpeg, file, &["-ac", "2", "-ar", &rate], |_, s| a.push(s))).await;
     done.unwrap_or_else(|_| Err("timeout".into()))?;
     tokio::task::spawn_blocking(move || a.finish()).await.map_err(|e| e.to_string())?.ok_or_else(|| "no audio".to_string())
 }
@@ -224,6 +277,29 @@ mod tests {
         }
         println!("\n{n} with a BPM tag: {exact} within 4 %, {octave} half/double, {third} 3:2 or 4:3, {} other", n - exact - octave - third);
         println!("key tags: {keys}/{key_n} the same; {secs:.0} s of analysis in all");
+    }
+
+    /// Our loudness against ffmpeg's ebur128 filter on real files: LOUD_EVAL=<file with one path per line>
+    /// cargo test --offline -p re-with --release loudness_eval -- --ignored --nocapture
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore]
+    async fn loudness_eval() {
+        let list = std::fs::read_to_string(std::env::var("LOUD_EVAL").expect("LOUD_EVAL")).unwrap();
+        let (mut n, mut worst_i, mut worst_tp) = (0, 0f64, 0f64);
+        for f in list.lines().map(str::trim).filter(|l| !l.is_empty()).map(PathBuf::from) {
+            let Ok((_, Some(l))) = native("ffmpeg", &f, false, true, LIMIT).await else { continue };
+            let Some(i) = super::Loudness::integrated([&l]) else { continue };
+            let tp = 20.0 * f64::from(l.peak).log10();
+            let o = Command::new("ffmpeg").args(["-nostats", "-i"]).arg(&f).args(["-map", "0:a:0", "-af", "ebur128=peak=true", "-f", "null", "-"]).output().unwrap();
+            let err = String::from_utf8_lossy(&o.stderr);
+            let last = |key: &str| err.lines().rev().find_map(|l| l.trim().strip_prefix(key)?.split_whitespace().next()?.parse::<f64>().ok());
+            let (Some(fi), Some(ftp)) = (last("I:"), last("Peak:")) else { continue };
+            n += 1;
+            worst_i = worst_i.max((i - fi).abs());
+            worst_tp = worst_tp.max((tp - ftp).abs());
+            println!("I {i:>6.2} ffmpeg {fi:>6.2}   TP {tp:>6.2} ffmpeg {ftp:>6.2}   {}", f.display());
+        }
+        println!("\n{n} files: integrated within {worst_i:.2} LU, true peak within {worst_tp:.2} dB of ffmpeg");
     }
 
     fn camelot_name(k: u8) -> String {

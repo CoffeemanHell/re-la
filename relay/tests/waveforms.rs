@@ -25,7 +25,7 @@ struct Lib {
     fail_search: bool,
     downloads_off: bool,
     downloads: usize,
-    hidden: Vec<String>, // getSong says "not found" (another user's library)
+    hidden: Vec<String>, // getSong says "not found", search3 leaves out for "ana" (another user's library)
     crash: Option<String>, // download of this id drops the connection (Navidrome going away)
     listings: usize,       // of the transcoding profiles
     scan_on_list: bool,    // a scan starts while search3 is being read
@@ -37,7 +37,7 @@ type Q = Query<HashMap<String, String>>;
 fn authed(q: &HashMap<String, String>) -> bool {
     let (Some(t), Some(s)) = (q.get("t"), q.get("s")) else { return false };
     let want: String = Md5::digest(format!("{PASSWORD}{s}").as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
-    q.get("u").map(String::as_str) == Some("re-with") && *t == want
+    matches!(q.get("u").map(String::as_str), Some("re-with" | "ana")) && *t == want
 }
 
 fn ok(body: serde_json::Value) -> Response {
@@ -78,7 +78,8 @@ async fn search3(State(l): State<Shared>, Query(q): Q) -> Response {
         .skip(off)
         .take(n)
         .take(if shifted { l.songs.len() - 1 } else { usize::MAX })
-        .map(|(id, size, suffix)| json!({"id": id, "title": id, "size": size, "suffix": suffix}))
+        .filter(|s| q["u"] != "ana" || !l.hidden.contains(&s.0))
+        .map(|(id, size, suffix)| json!({"id": id, "title": id, "size": size, "suffix": suffix, "albumId": "al"}))
         .collect();
     ok(json!({"searchResult3": {"song": page}}))
 }
@@ -575,11 +576,19 @@ fn beeps(dir: &Path) -> Vec<u8> {
 }
 
 async fn post_sounds(base: &str, body: &str, login: bool) -> reqwest::Response {
-    let mut r = reqwest::Client::new().post(format!("{base}/sounds")).body(body.to_string());
-    if login {
+    post_to(base, "sounds", body, login).await
+}
+
+async fn post_to(base: &str, path: &str, body: &str, login: bool) -> reqwest::Response {
+    post_as(base, path, body, login.then_some("re-with")).await
+}
+
+async fn post_as(base: &str, path: &str, body: &str, user: Option<&str>) -> reqwest::Response {
+    let mut r = reqwest::Client::new().post(format!("{base}/{path}")).body(body.to_string()).header("accept-encoding", "identity");
+    if let Some(u) = user {
         let s = "cafe";
         let t: String = Md5::digest(format!("{PASSWORD}{s}").as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
-        r = r.header("X-Subsonic-User", "re-with").header("X-Subsonic-Token", t).header("X-Subsonic-Salt", s);
+        r = r.header("X-Subsonic-User", u).header("X-Subsonic-Token", t).header("X-Subsonic-Salt", s);
     }
     r.send().await.unwrap()
 }
@@ -595,7 +604,7 @@ async fn sounds_endpoint() {
         l.songs.push(("long".into(), b.len() as u64, "flac".into()));
         l.audio.insert("long".into(), b);
     }
-    let (base, dir) = relay("snd", lib).await;
+    let (base, dir) = relay("snd", lib.clone()).await;
     until(&dir, &["long", "short"]).await;
     for _ in 0..100 {
         if dir.join("long.snd").exists() && dir.join("short.snd").exists() {
@@ -612,4 +621,58 @@ async fn sounds_endpoint() {
     assert!([60.0, 120.0, 240.0].iter().any(|b| (bpm - b).abs() < 2.0), "{bpm}");
     assert_eq!(post_sounds(&base, r#"["long"]"#, false).await.status(), 401);
     assert_eq!(post_sounds(&base, "not json", true).await.status(), 400);
+
+    // loudness: both songs measured, one album: each its own gain, both the same album gain
+    for _ in 0..100 {
+        if dir.join("long.lu").exists() && dir.join("short.lu").exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let r = post_to(&base, "gains", r#"["long","short","nope"]"#, true).await;
+    assert_eq!(r.status(), 200);
+    let v: serde_json::Value = serde_json::from_slice(&r.bytes().await.unwrap()).unwrap();
+    let o = v.as_object().unwrap();
+    let mut keys: Vec<_> = o.keys().collect();
+    keys.sort();
+    assert_eq!(keys, ["long", "short"], "{v}");
+    assert!(o["long"][0].as_f64().unwrap().is_finite() && o["short"][0].as_f64().unwrap().is_finite(), "{v}");
+    assert!(o["long"][1].as_f64().is_some() && o["long"][1] == o["short"][1], "{v}");
+    assert_eq!(post_to(&base, "gains", r#"["long"]"#, false).await.status(), 401);
+
+    // another user who sees only "long": nothing of "short" comes back to them, asked for or in the library
+    lib.lock().unwrap().hidden.push("short".into());
+    let keys = |b: &[u8], k: &str| {
+        let v: serde_json::Value = serde_json::from_slice(b).unwrap();
+        let o = if k.is_empty() { &v } else { &v[k] };
+        o.as_object().unwrap().keys().cloned().collect::<Vec<_>>()
+    };
+    for path in ["gains", "sounds"] {
+        let r = post_as(&base, path, r#"["long","short"]"#, Some("ana")).await;
+        assert_eq!(keys(&r.bytes().await.unwrap(), ""), ["long"], "{path}");
+    }
+    let r = post_as(&base, "library", r#"{"etag":""}"#, Some("ana")).await;
+    assert_eq!(r.status(), 200);
+    let v: serde_json::Value = serde_json::from_slice(&r.bytes().await.unwrap()).unwrap();
+    let b = v.to_string();
+    assert_eq!((keys(b.as_bytes(), "sounds"), keys(b.as_bytes(), "gains")), (vec!["long".into()], vec!["long".into()]), "{v}");
+    let etag = v["etag"].as_str().unwrap().to_string();
+    // nothing changed: the etag alone
+    let r = post_as(&base, "library", &json!({"etag": etag}).to_string(), Some("ana")).await;
+    assert_eq!(serde_json::from_slice::<serde_json::Value>(&r.bytes().await.unwrap()).unwrap(), json!({"etag": etag}));
+    // zstd when asked for. Plain HTTP: a reqwest built with zstd (the app's, in a workspace build) would unpack it
+    let head = {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let s = "cafe";
+        let t: String = Md5::digest(format!("{PASSWORD}{s}").as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+        let mut c = tokio::net::TcpStream::connect(base.trim_start_matches("http://")).await.unwrap();
+        let req = format!("POST /library HTTP/1.1\r\nHost: x\r\nAccept-Encoding: zstd\r\nX-Subsonic-User: re-with\r\nX-Subsonic-Token: {t}\r\nX-Subsonic-Salt: {s}\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}");
+        c.write_all(req.as_bytes()).await.unwrap();
+        let mut b = vec![];
+        c.read_to_end(&mut b).await.unwrap();
+        String::from_utf8_lossy(&b[..b.windows(4).position(|w| w == b"\r\n\r\n").unwrap()]).to_ascii_lowercase()
+    };
+    assert!(head.starts_with("http/1.1 200") && head.contains("content-encoding: zstd"), "{head}");
+    assert_eq!(post_as(&base, "library", "{}", None).await.status(), 401);
+    assert_eq!(post_as(&base, "library", "nope", Some("ana")).await.status(), 400);
 }

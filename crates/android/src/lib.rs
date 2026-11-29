@@ -30,8 +30,12 @@ pub fn set_language(lang: String) {
 /// One ExoPlayer: Kotlin runs each call on the player's looper. Calls come from the core's thread.
 #[uniffi::export(with_foreign)]
 pub trait DeckOut: Send + Sync {
-    fn load(&self, url: String, paused: bool);
-    fn append(&self, url: String);
+    /// gain: loudness normalization in dB, on top of the volume.
+    fn load(&self, url: String, paused: bool, gain: f64);
+    /// gain: the appended song's, from when it plays.
+    fn append(&self, url: String, gain: f64);
+    /// The playing song's gain, now.
+    fn set_gain(&self, gain: f64);
     fn clear_appended(&self);
     fn drop_first(&self);
     fn set_paused(&self, paused: bool);
@@ -300,11 +304,14 @@ impl PlayerListener for Front {
 struct Out(Arc<dyn DeckOut>);
 
 impl Deck for Out {
-    fn load(&mut self, url: &str, paused: bool) {
-        self.0.load(url.into(), paused);
+    fn load(&mut self, url: &str, paused: bool, gain: f64) {
+        self.0.load(url.into(), paused, gain);
     }
-    fn append(&mut self, url: &str) {
-        self.0.append(url.into());
+    fn append(&mut self, url: &str, gain: f64) {
+        self.0.append(url.into(), gain);
+    }
+    fn set_gain(&mut self, gain: f64) {
+        self.0.set_gain(gain);
     }
     fn clear_appended(&mut self) {
         self.0.clear_appended();

@@ -31,12 +31,17 @@ impl FakeDeck {
 }
 
 impl Deck for FakeDeck {
-    fn load(&mut self, url: &str, paused: bool) {
+    fn load(&mut self, url: &str, paused: bool, gain: f64) {
         let from = url.split_once("&timeOffset=").map_or(String::new(), |(_, s)| format!(" from {s}"));
-        self.push(format!("load {}{from} paused={paused}", id_of_url(url)));
+        let gain = if gain == 0.0 { String::new() } else { format!(" gain={gain}") };
+        self.push(format!("load {}{from} paused={paused}{gain}", id_of_url(url)));
     }
-    fn append(&mut self, url: &str) {
-        self.push(format!("append {}", id_of_url(url)));
+    fn append(&mut self, url: &str, gain: f64) {
+        let gain = if gain == 0.0 { String::new() } else { format!(" gain={gain}") };
+        self.push(format!("append {}{gain}", id_of_url(url)));
+    }
+    fn set_gain(&mut self, gain: f64) {
+        self.push(format!("gain {gain}"));
     }
     fn clear_appended(&mut self) {
         self.push("clear".into());
@@ -741,6 +746,207 @@ fn gapless_appends_and_moves_on_start_file() {
     assert!(t.has("0 clear"), "{:?}", t.log());
 }
 
+// loudness: the album's gain while its songs play in a row, the song's own otherwise; a gain that comes after the
+// load is put on the playing deck; off: 0 dB everywhere
+#[test]
+fn loudness_gains_album_in_a_row_or_own() {
+    let mut t = T::new("gains");
+    t.c.online = true;
+    t.c.set_crossfade(0);
+    let on = |id: &str, album: &str| json!({"id": id, "title": id, "duration": 200, "albumId": album});
+    t.c.play(vec![on("a1", "A"), on("a2", "A"), on("x", "X"), on("b", "B")], 0);
+    assert!(t.has("0 load a1 paused=false"), "not known yet: 0 dB {:?}", t.log());
+    t.clear();
+    let gains = json!({"a1": [-6, -4], "a2": [-2, -4], "x": [3, -1], "b": [-8, null]});
+    let calls = t.run(false, |m, _| (m == "relay /re-with/gains").then(|| gains.clone()));
+    assert!(calls.iter().any(|c| c.starts_with("relay /re-with/gains [\"a1\",\"a2\",\"x\",\"b\"]")), "{calls:?}");
+    assert!(t.has("0 gain -4"), "came late: a1 plays at its album's gain now {:?}", t.log());
+    assert_eq!(t.c.gain_of("a2", -1), Some(-4.0)); // after a1, same album
+    assert_eq!(t.c.gain_of("x", -1), Some(3.0)); // alone from its album: its own
+    assert_eq!(t.c.gain_of("b", -1), Some(-8.0));
+    assert_eq!(t.c.gain_of("nope", -1), None);
+    // gapless: the next song is appended at its gain
+    t.at(190.0);
+    t.clear();
+    t.c.tick();
+    assert!(t.has("0 append a2 gain=-4"), "{:?}", t.log());
+    // off: the playing deck goes to 0 dB, the appended song is dropped (it had the old gain)
+    t.clear();
+    t.c.set_option("loudness", json!(false));
+    assert!(t.has("0 clear") && t.has("0 gain 0"), "{:?}", t.log());
+    assert_eq!(t.c.gain_of("x", -1), Some(0.0));
+}
+
+#[test]
+fn loudness_gains_late_twice_and_turned_on() {
+    let mut t = T::new("gains2");
+    t.c.online = true;
+    t.c.set_crossfade(0);
+    let on = |id: &str, album: &str| json!({"id": id, "title": id, "duration": 200, "albumId": album});
+    // off at load: nothing asked; turned on, the playing song's gain is asked for and set when it comes
+    t.c.set_option("loudness", json!(false));
+    t.c.play(vec![on("x", "A"), on("y", "B"), on("x", "A"), on("z", "A"), on("w", "W")], 1);
+    assert!(t.run(false, |_, _| None).iter().all(|c| !c.contains("gains")));
+    t.c.set_option("loudness", json!(false));
+    t.c.set_option("loudness", json!(true));
+    t.clear();
+    let gains = json!({"x": [3, null], "y": [-5, null], "z": [1, null], "w": [2, null]});
+    let calls = t.run(false, |m, _| (m == "relay /re-with/gains").then(|| gains.clone()));
+    assert!(calls.iter().any(|c| c.contains("gains")), "{calls:?}");
+    assert!(t.has("0 gain -5"), "{:?}", t.log());
+    // album gains not known yet: the songs playing their album in a row are asked again, the others not
+    t.c.set_option("loudness", json!(false));
+    t.c.set_option("loudness", json!(true));
+    let calls = t.run(false, |m, _| (m == "relay /re-with/gains").then(|| json!({"x": [3, -2], "z": [1, -2]})));
+    assert!(calls.iter().any(|c| c.starts_with("relay /re-with/gains [\"x\",\"z\"]")), "{calls:?}");
+    // y plays: of the two x, the next one (beside z, its album) is the one preloaded
+    assert_eq!(t.c.gain_of("x", t.c.upcoming()), Some(-2.0));
+}
+
+#[test]
+fn loudness_album_gain_coming_later_reaches_the_playing_deck() {
+    let mut t = T::new("gains3");
+    t.c.online = true;
+    let on = |id: &str| json!({"id": id, "title": id, "duration": 200, "albumId": "A"});
+    t.c.play(vec![on("a1"), on("a2")], 0);
+    t.run(false, |m, _| (m == "relay /re-with/gains").then(|| json!({"a1": [3, null], "a2": [1, null]})));
+    assert!(t.has("0 gain 3"), "{:?}", t.log());
+    t.clear();
+    t.c.gains_fetch();
+    t.run(false, |m, _| (m == "relay /re-with/gains").then(|| json!({"a1": [3, -2], "a2": [1, -2]})));
+    assert!(t.has("0 gain -2"), "{:?}", t.log());
+}
+
+#[test]
+fn loudness_album_gain_kept_when_an_older_answer_comes_last() {
+    let mut t = T::new("gains7");
+    t.c.online = true;
+    let on = |id: &str| json!({"id": id, "title": id, "duration": 200, "albumId": "A"});
+    t.c.play(vec![on("a1"), on("a2")], 0);
+    t.run(false, |m, _| (m == "relay /re-with/gains").then(|| json!({"a1": [3, -2], "a2": [1, -2]})));
+    t.c.gains.remove("a2");
+    t.c.gains_fetch(); // asks for a2 again; its answer is from before the album was measured
+    t.run(false, |m, _| (m == "relay /re-with/gains").then(|| json!({"a1": [3, null], "a2": [1, null]})));
+    assert_eq!(t.c.gains.get("a1"), Some(&(3.0, Some(-2.0))));
+    assert_eq!(t.c.gains.get("a2"), Some(&(1.0, None)));
+}
+
+#[test]
+fn loudness_follows_queue_edits_and_connecting() {
+    let mut t = T::new("gains8");
+    t.c.online = true;
+    let on = |id: &str| json!({"id": id, "title": id, "duration": 200, "albumId": "A"});
+    t.c.play(vec![on("a1"), on("a2")], 0);
+    t.run(false, |m, _| (m == "relay /re-with/gains").then(|| json!({"a1": [3, -2], "a2": [1, -2]})));
+    assert!(t.has("0 gain -2"), "{:?}", t.log());
+    // a2 removed: a1 plays alone now, at its own gain
+    t.clear();
+    t.c.remove(1);
+    assert!(t.has("0 gain 3"), "{:?}", t.log());
+
+    // the saved queue's song opens offline; once connected its gain is asked for
+    let mut t = T::new("gains9");
+    write_local(&t, "ana", &["s0", "s1"], 1, 30.0);
+    t.c.start();
+    let calls = t.run(false, answers);
+    assert!(calls.iter().any(|c| c.starts_with("relay /re-with/gains") && c.contains("\"s1\"")), "{calls:?}");
+}
+
+#[test]
+fn loudness_two_gains_answers_in_reverse_order() {
+    let mut t = T::new("gains10");
+    t.c.online = true;
+    let on = |id: &str| json!({"id": id, "title": id, "duration": 200, "albumId": "A"});
+    t.c.play(vec![on("a1"), on("a2")], 0); // asks once
+    t.c.gains_fetch(); // asks again before the first answer
+    let mut relays: Vec<_> = t.c.take_jobs().into_iter().filter_map(|j| if let Job::Relay { then, .. } = j { Some(then) } else { None }).collect();
+    assert_eq!(relays.len(), 2);
+    let (second, first) = (relays.pop().unwrap(), relays.pop().unwrap());
+    second(&mut t.c, Some(br#"{"a1":[3,-2],"a2":[1,-2]}"#.to_vec()));
+    first(&mut t.c, Some(br#"{"a1":[3,null],"a2":[1,null]}"#.to_vec()));
+    assert_eq!(t.c.gains.get("a1"), Some(&(3.0, Some(-2.0))));
+    assert_eq!(t.c.gain_of("a1", 0), Some(-2.0));
+    assert!(t.log().iter().rev().find(|l| l.starts_with("0 gain")).is_some_and(|l| l == "0 gain -2"), "{:?}", t.log());
+}
+
+#[test]
+fn loudness_gains_answer_older_than_the_library_is_dropped() {
+    let mut t = T::new("gains11");
+    t.c.online = true;
+    let on = |id: &str| json!({"id": id, "title": id, "duration": 200, "albumId": "A"});
+    t.c.play(vec![on("a1"), on("a2")], 0); // asks /gains
+    t.c.gains_asked.insert("a1".into(), t.c.clock_ms); // as if it were a retry for the album gain
+    t.c.library_fetch();
+    let mut relays: Vec<_> = t.c.take_jobs().into_iter().filter_map(|j| if let Job::Relay { then, .. } = j { Some(then) } else { None }).collect();
+    assert_eq!(relays.len(), 2);
+    let (lib, old) = (relays.pop().unwrap(), relays.pop().unwrap());
+    lib(&mut t.c, Some(br#"{"etag":"e","gains":{"a1":[3,null],"a2":[1,null]},"sounds":{}}"#.to_vec()));
+    old(&mut t.c, Some(br#"{"a1":[3,6],"a2":[1,6]}"#.to_vec()));
+    assert_eq!(t.c.gains.get("a1"), Some(&(3.0, None)));
+    // asked again after the snapshot: that answer counts
+    let calls = t.run(false, |m, _| (m == "relay /re-with/gains").then(|| json!({"a1": [3, -2], "a2": [1, -2]})));
+    assert!(calls.iter().any(|c| c.starts_with("relay /re-with/gains") && c.contains("\"a1\"")), "{calls:?}");
+    assert_eq!(t.c.gains.get("a1"), Some(&(3.0, Some(-2.0))));
+}
+
+#[test]
+fn loudness_album_gain_reaches_the_appended_song() {
+    let mut t = T::new("gains6");
+    t.c.online = true;
+    t.c.set_crossfade(0);
+    let on = |id: &str| json!({"id": id, "title": id, "duration": 200, "albumId": "A"});
+    t.c.play(vec![on("a1"), on("a2")], 0);
+    t.run(false, |m, _| (m == "relay /re-with/gains").then(|| json!({"a1": [3, null], "a2": [1, null]})));
+    t.at(190.0);
+    t.clear();
+    t.c.tick();
+    assert!(t.has("0 append a2 gain=1"), "{:?}", t.log());
+    // the album's gain comes before a2 starts: a2 starts at it
+    t.c.gains_fetch();
+    t.run(false, |m, _| (m == "relay /re-with/gains").then(|| json!({"a1": [3, -2], "a2": [1, -2]})));
+    t.clear();
+    ev(&mut t, 0, DeckEvent::StartFile);
+    assert_eq!(t.current(), "a2");
+    assert!(t.has("0 gain -2"), "{:?}", t.log());
+}
+
+#[test]
+fn loudness_repeat_all_appends_at_the_next_place() {
+    let mut t = T::new("gains4");
+    t.c.online = true;
+    t.c.set_crossfade(0);
+    t.c.set_repeat(1);
+    let on = |id: &str, album: &str| json!({"id": id, "title": id, "duration": 200, "albumId": album});
+    // the last x plays alone; the first, next by repeat, plays beside z
+    t.c.play(vec![on("x", "A"), on("z", "A"), on("y", "B"), on("x", "A")], 3);
+    t.run(false, |m, _| (m == "relay /re-with/gains").then(|| json!({"x": [3, -2], "z": [1, -2], "y": [-5, null]})));
+    t.at(190.0);
+    t.clear();
+    t.c.tick();
+    assert!(t.has("0 append x gain=-2"), "{:?}", t.log());
+}
+
+#[test]
+fn loudness_album_gain_asked_again_within_bounds() {
+    let mut t = T::new("gains5");
+    t.c.online = true;
+    let on = |id: &str, album: &str| json!({"id": id, "title": id, "duration": 200, "albumId": album});
+    // a single-song album twice in a row is not an album in a row: never asked again
+    t.c.play(vec![on("s", "S"), on("s", "S"), on("a1", "A"), on("a2", "A")], 0);
+    let asked = |t: &mut T| {
+        t.c.set_option("loudness", json!(false));
+        t.c.set_option("loudness", json!(true));
+        t.run(false, |m, _| (m == "relay /re-with/gains").then(|| json!({"s": [1, null], "a1": [3, null], "a2": [2, null]})))
+            .into_iter()
+            .find(|c| c.contains("gains"))
+    };
+    assert!(asked(&mut t).is_some_and(|c| c.contains("\"s\"")));
+    assert!(asked(&mut t).is_some_and(|c| !c.contains("\"s\"") && c.contains("\"a1\"")), "asked again once");
+    assert_eq!(asked(&mut t), None, "not again within 10 minutes");
+    t.c.clock_ms += 600_000.0;
+    assert!(asked(&mut t).is_some_and(|c| c.contains("\"a1\"")));
+}
+
 #[test]
 fn end_file_eof_advances_or_stops() {
     let mut t = T::new("eof");
@@ -1141,6 +1347,36 @@ fn extend_dj_marks_picks() {
     let q = t.c.snapshot().queue;
     assert_eq!(q.len(), 6, "a batch (5) ahead");
     assert!(q[1..].iter().all(|s| s["dj"] == true));
+}
+
+/// Navidrome is asked about the listener's own song and the DJ's last pick by turns: similar of similar does not walk
+/// away from what the listener chose.
+#[test]
+fn extend_dj_asks_about_the_anchor() {
+    let mut t = T::new("extend-dj-anchor");
+    let pool: Vec<Value> = (0..60)
+        .map(|i| {
+            let mut s = song(&format!("p{i}"));
+            s["artist"] = format!("Artist {i}").into();
+            s
+        })
+        .collect();
+    let answer = |m: &str, _: &_| match m {
+        "getSimilarSongs" => ok(json!({"similarSongs": {"song": pool[..20]}})),
+        "getRandomSongs" => ok(json!({"randomSongs": {"song": pool[20..]}})),
+        _ => None,
+    };
+    dj_picks_from_pool(&mut t);
+    let mut asked = vec![];
+    for _ in 0..2 {
+        let q = t.c.snapshot().queue;
+        let last = q.last().unwrap()["id"].as_str().unwrap().to_string();
+        t.c.jump(q.len() as i64 - 1);
+        t.c.tick();
+        let calls = t.run(false, answer);
+        asked.push(if has_call(&calls, &format!("getSimilarSongs?id={last}&count=50")) { "last" } else if has_call(&calls, "getSimilarSongs?id=s0&count=50") { "anchor" } else { "?" });
+    }
+    assert_eq!(asked, ["last", "anchor"], "the first batch asked about s0 itself");
 }
 
 /// The DJ fills the queue after one song from a pool of 30 songs by 30 artists.
@@ -2137,6 +2373,54 @@ fn sounds_after_the_walk() {
     let posted = calls.iter().find(|c| c.starts_with("relay /re-with/sounds")).expect("posted again");
     assert!(!posted.contains("\"L1\""), "L1 has one: {posted}");
     assert!(posted.contains("\"L2\""), "L2's is an older re-with's: {posted}");
+}
+
+// re-with 3: the whole library's sounds and gains in one answer after the walk; next time the etag goes along, and
+// an unchanged library sends nothing more
+#[test]
+fn library_after_the_walk() {
+    let mut t = indexing("ix-library");
+    t.c.tick();
+    let calls = t.run(false, |m, q| match m {
+        "search3" => library(q, 3),
+        "relay /re-with/library" => Some(json!({"etag": "e1", "gains": {"L1": [-3, -2]}, "sounds": {"L1": [124.0, 20, 0.7, 0.5, 0.8, 1.0], "L2": [90.0, 8, 0.5, 0.5, 0.5]}})),
+        _ => None,
+    });
+    assert!(calls.iter().any(|c| c.starts_with("relay /re-with/library {\"etag\":\"\"}")), "{calls:?}");
+    assert!(!calls.iter().any(|c| c.starts_with("relay /re-with/sounds")), "{calls:?}");
+    assert_eq!(t.c.dj_brain().index.get("L2").unwrap().sound.unwrap().bpm, 90.0);
+    assert_eq!(t.c.gains.get("L1"), Some(&(-3.0, Some(-2.0))));
+    t.advance(7.0 * 3_600_000.0);
+    t.c.tick();
+    let calls = t.run(false, |m, q| match m {
+        "getAlbumList2" => ok(json!({"albumList2": {}})),
+        "search3" => library(q, 3),
+        "relay /re-with/library" => Some(json!({"etag": "e1"})),
+        _ => None,
+    });
+    assert!(calls.iter().any(|c| c.starts_with("relay /re-with/library {\"etag\":\"e1\"}")), "{calls:?}");
+    assert_eq!(t.c.gains.get("L1"), Some(&(-3.0, Some(-2.0))), "kept");
+    // a new library answer is the whole of it: an album gain it no longer has is dropped
+    t.c.library_etag = "old".into();
+    t.advance(7.0 * 3_600_000.0);
+    t.c.tick();
+    t.run(false, |m, q| match m {
+        "getAlbumList2" => ok(json!({"albumList2": {}})),
+        "search3" => library(q, 3),
+        "relay /re-with/library" => Some(json!({"etag": "e3", "gains": {"L1": [-4, null]}, "sounds": {}})),
+        _ => None,
+    });
+    assert_eq!(t.c.gains.get("L1"), Some(&(-4.0, None)));
+    // a song the index has not got yet: its sound is not kept, so neither is the etag
+    t.advance(7.0 * 3_600_000.0);
+    t.c.tick();
+    t.run(false, |m, q| match m {
+        "getAlbumList2" => ok(json!({"albumList2": {}})),
+        "search3" => library(q, 3),
+        "relay /re-with/library" => Some(json!({"etag": "e2", "gains": {}, "sounds": {"L9": [100.0, 1, 0.5, 0.5, 0.5]}})),
+        _ => None,
+    });
+    assert_eq!(t.c.library_etag, "");
 }
 
 #[test]
