@@ -569,7 +569,7 @@ fn real_library() {
     for &s in &slow {
         for r in 1..=3 {
             let q = run(s, &Knobs::default(), 31, r, true);
-            let pct = |i: usize| q.get(i).map(|&x| (f64::from(songs[x].1.bpm / songs[s].1.bpm) - 1.0) * 100.0);
+            let pct = |i: usize| q.get(i).filter(|&&x| songs[x].1.bpm > 0.0).map(|&x| (f64::from(songs[x].1.bpm / songs[s].1.bpm) - 1.0) * 100.0);
             d10.extend(pct(10));
             d30.extend(pct(30));
         }
