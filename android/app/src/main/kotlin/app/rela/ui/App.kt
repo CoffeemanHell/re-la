@@ -1,5 +1,6 @@
 package app.rela.ui
 
+import android.widget.Toast
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionLayout
@@ -33,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshots.SnapshotStateList
@@ -193,6 +195,9 @@ private fun Shell(nav: SnapshotStateList<Screen>) {
     val s by Rela.player.collectAsStateWithLifecycle()
     val queue by Rela.queue.collectAsStateWithLifecycle()
     val playing = nav.lastOrNull() == Screen.NowPlaying
+    val ctx = LocalContext.current
+    // the status line the core leaves on connecting (an http link others can read) has no place here: once, as a toast
+    LaunchedEffect(Unit) { s?.takeIf { it.online && it.status.isNotEmpty() }?.let { Toast.makeText(ctx, it.status, Toast.LENGTH_LONG).show() } }
     CompositionLocalProvider(LocalNav provides nav) {
         Scaffold(
             contentWindowInsets = WindowInsets(0), // each screen's top bar takes the status bar
