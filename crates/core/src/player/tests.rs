@@ -1699,6 +1699,16 @@ fn demo_while_connecting_ignores_the_late_ping() {
 }
 
 #[test]
+fn demo_while_connecting_ignores_the_late_failure() {
+    let mut t = empty("demo-late-fail");
+    t.c.login("http://music.example.com", "ana", "pw");
+    let token = t.c.login.token.clone();
+    t.c.demo();
+    t.run(false, |m, q| if m == "ping" { failed(0, &format!("refused t={token}")) } else { answers(m, q) });
+    assert_eq!(t.c.snapshot().status, "Demo · sunucu yok", "neither the failure nor its token reaches the status");
+}
+
+#[test]
 fn download_one_at_a_time() {
     let mut t = T::new("download");
     t.c.start();

@@ -580,7 +580,8 @@ impl PlayerCore {
         self.changes.status = true;
     }
 
-    /// A Subsonic call; then gets the reply or None. Not quiet: a failure sets the status line and last_error.
+    /// A Subsonic call; then gets the reply or None. Not quiet: a failure of this generation sets the status line and
+    /// last_error.
     pub(super) fn api(
         &mut self,
         method: &str,
@@ -593,14 +594,16 @@ impl PlayerCore {
             self.jobs.push(Job::Timer { ms: 0, then: Box::new(move |c| then(c, None)) });
             return;
         };
-        let m = method.to_string();
+        let (m, g) = (method.to_string(), self.generation);
+        let secrets = [self.login.token.clone(), self.login.salt.clone()]; // the request's own: logout and demo clear the token
         let wrapped: ApiThen = Box::new(move |c, r| match r {
             Ok(v) => then(c, Some(v)),
             Err(f) => {
-                if !quiet {
+                if !quiet && g == c.generation {
+                    // a stale failure (logout, demo or a new connect since) says nothing
                     c.last_error = f.code;
                     c.last_msg = f.message.clone();
-                    let st = f.status_text(&m, &[&c.login.token, &c.login.salt]);
+                    let st = f.status_text(&m, &[&secrets[0], &secrets[1]]);
                     c.set_status(st);
                 }
                 then(c, None)
