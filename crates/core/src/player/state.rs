@@ -506,7 +506,7 @@ impl PlayerCore {
             audio_devices: self.audio_devices.clone(),
             signed_in: !self.login.token.is_empty(),
             login_failed: self.login_failed,
-            http_warning: if self.online { plain_http_warning(&self.login.server) } else { String::new() },
+            http_warning: if self.online && !self.login.token.is_empty() { plain_http_warning(&self.login.server) } else { String::new() },
             status: self.status.clone(),
             user: self.login.user.clone(),
             queue: self.queue.clone(),

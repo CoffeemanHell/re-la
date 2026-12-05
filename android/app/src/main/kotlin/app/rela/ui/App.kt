@@ -198,8 +198,9 @@ private fun Shell(nav: SnapshotStateList<Screen>) {
     val playing = nav.lastOrNull() == Screen.NowPlaying
     val snack = remember { SnackbarHostState() }
     // connected over http outside the LAN (the login readable on the way): said once per connect, in full
-    LaunchedEffect(Unit) {
-        s?.httpWarning?.takeIf { it.isNotEmpty() }?.let { snack.showSnackbar(it, withDismissAction = true, duration = SnackbarDuration.Long) }
+    val warning = s?.httpWarning.orEmpty() // "" until connected (demo too): a new connection shows it again
+    LaunchedEffect(warning) {
+        if (warning.isNotEmpty()) snack.showSnackbar(warning, withDismissAction = true, duration = SnackbarDuration.Long)
     }
     CompositionLocalProvider(LocalNav provides nav) {
         Scaffold(
