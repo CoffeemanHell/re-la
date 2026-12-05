@@ -1685,6 +1685,20 @@ fn demo_has_no_token() {
 }
 
 #[test]
+fn demo_while_connecting_ignores_the_late_ping() {
+    let mut t = empty("demo-late");
+    t.c.login("http://music.example.com", "ana", "pw");
+    t.c.demo();
+    let calls = t.run(false, answers); // the ping asked before demo answers now
+    assert!(!has_call(&calls, "getPlayQueue?"), "{calls:?}");
+    let s = t.c.snapshot();
+    assert_eq!(s.status, "Demo · sunucu yok");
+    assert!(s.online && !s.connecting && s.http_warning.is_empty());
+    assert_eq!(s.queue.len(), 7);
+    assert!(t.settings.get_string("token").is_empty());
+}
+
+#[test]
 fn download_one_at_a_time() {
     let mut t = T::new("download");
     t.c.start();

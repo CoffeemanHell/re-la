@@ -432,6 +432,8 @@ impl PlayerCore {
             .collect();
         self.queue = Arc::new(q);
         self.idx = 0;
+        self.generation += 1; // a connect still in flight must not land on the demo
+        self.connecting = false;
         self.online = true;
         let mut l = self.login.clone();
         l.token.clear(); // in memory only: demo songs must never reach a real server's play queue
