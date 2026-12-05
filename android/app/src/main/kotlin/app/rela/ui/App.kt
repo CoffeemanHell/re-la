@@ -22,6 +22,9 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Surface
@@ -193,9 +196,16 @@ private fun Shell(nav: SnapshotStateList<Screen>) {
     val s by Rela.player.collectAsStateWithLifecycle()
     val queue by Rela.queue.collectAsStateWithLifecycle()
     val playing = nav.lastOrNull() == Screen.NowPlaying
+    val snack = remember { SnackbarHostState() }
+    // connected over http outside the LAN (the login readable on the way): said once per connect, in full
+    val warning = s?.httpWarning.orEmpty() // "" until connected (demo too): a new connection shows it again
+    LaunchedEffect(warning) {
+        if (warning.isNotEmpty()) snack.showSnackbar(warning, withDismissAction = true, duration = SnackbarDuration.Long)
+    }
     CompositionLocalProvider(LocalNav provides nav) {
         Scaffold(
             contentWindowInsets = WindowInsets(0), // each screen's top bar takes the status bar
+            snackbarHost = { SnackbarHost(snack) },
             bottomBar = {
                 if (!playing) Column {
                     s?.let { st -> MiniPlayer(st, queueSong(st, queue)) { nav.open(Screen.NowPlaying) } }

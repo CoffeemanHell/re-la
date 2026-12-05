@@ -86,6 +86,8 @@ pub struct PlayerState {
     pub signed_in: bool,
     pub login_failed: bool,
     pub status: String,
+    /// Connected over http outside the LAN: the warning to show once.
+    pub http_warning: String,
     pub user: String,
     pub connecting: bool,
     pub queue_length: u32,
@@ -193,6 +195,7 @@ fn player_state(s: &PlayerSnapshot) -> PlayerState {
         signed_in: s.signed_in,
         login_failed: s.login_failed,
         status: s.status.clone(),
+        http_warning: s.http_warning.clone(),
         user: s.user.clone(),
         connecting: s.connecting,
         queue_length: s.queue.len() as u32,

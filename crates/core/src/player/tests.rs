@@ -1685,6 +1685,30 @@ fn demo_has_no_token() {
 }
 
 #[test]
+fn demo_while_connecting_ignores_the_late_ping() {
+    let mut t = empty("demo-late");
+    t.c.login("http://music.example.com", "ana", "pw");
+    t.c.demo();
+    let calls = t.run(false, answers); // the ping asked before demo answers now
+    assert!(!has_call(&calls, "getPlayQueue?"), "{calls:?}");
+    let s = t.c.snapshot();
+    assert_eq!(s.status, "Demo · sunucu yok");
+    assert!(s.online && !s.connecting && s.http_warning.is_empty());
+    assert_eq!(s.queue.len(), 7);
+    assert!(t.settings.get_string("token").is_empty());
+}
+
+#[test]
+fn demo_while_connecting_ignores_the_late_failure() {
+    let mut t = empty("demo-late-fail");
+    t.c.login("http://music.example.com", "ana", "pw");
+    let token = t.c.login.token.clone();
+    t.c.demo();
+    t.run(false, |m, q| if m == "ping" { failed(0, &format!("refused t={token}")) } else { answers(m, q) });
+    assert_eq!(t.c.snapshot().status, "Demo · sunucu yok", "neither the failure nor its token reaches the status");
+}
+
+#[test]
 fn download_one_at_a_time() {
     let mut t = T::new("download");
     t.c.start();

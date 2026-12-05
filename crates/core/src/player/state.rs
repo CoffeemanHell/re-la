@@ -3,7 +3,7 @@
 //! anchor = relay-clock ms at which the current track was at 0:00.
 use super::deck::Deck;
 use crate::queue::{
-    find_station, insert_songs, next_index, queue_window, shuffle_upcoming, stream_quality_text, text,
+    find_station, insert_songs, next_index, plain_http_warning, queue_window, shuffle_upcoming, stream_quality_text, text,
     unshuffle,
 };
 use crate::queue::{RadioPlays, ReportGate};
@@ -94,6 +94,8 @@ pub struct PlayerSnapshot {
     pub signed_in: bool,
     pub login_failed: bool, // status says why the last connect failed
     pub status: String,
+    /// Connected over http outside the LAN: what to tell the user; apart from status, which later calls overwrite.
+    pub http_warning: String,
     pub user: String,
     pub queue: Arc<Vec<Value>>,
     pub index: i64,
@@ -504,6 +506,7 @@ impl PlayerCore {
             audio_devices: self.audio_devices.clone(),
             signed_in: !self.login.token.is_empty(),
             login_failed: self.login_failed,
+            http_warning: if self.online && !self.login.token.is_empty() { plain_http_warning(&self.login.server) } else { String::new() },
             status: self.status.clone(),
             user: self.login.user.clone(),
             queue: self.queue.clone(),
@@ -577,7 +580,8 @@ impl PlayerCore {
         self.changes.status = true;
     }
 
-    /// A Subsonic call; then gets the reply or None. Not quiet: a failure sets the status line and last_error.
+    /// A Subsonic call; then gets the reply or None. Not quiet: a failure of this generation sets the status line and
+    /// last_error.
     pub(super) fn api(
         &mut self,
         method: &str,
@@ -590,14 +594,16 @@ impl PlayerCore {
             self.jobs.push(Job::Timer { ms: 0, then: Box::new(move |c| then(c, None)) });
             return;
         };
-        let m = method.to_string();
+        let (m, g) = (method.to_string(), self.generation);
+        let secrets = [self.login.token.clone(), self.login.salt.clone()]; // the request's own: logout and demo clear the token
         let wrapped: ApiThen = Box::new(move |c, r| match r {
             Ok(v) => then(c, Some(v)),
             Err(f) => {
-                if !quiet {
+                if !quiet && g == c.generation {
+                    // a stale failure (logout, demo or a new connect since) says nothing
                     c.last_error = f.code;
                     c.last_msg = f.message.clone();
-                    let st = f.status_text(&m, &[&c.login.token, &c.login.salt]);
+                    let st = f.status_text(&m, &[&secrets[0], &secrets[1]]);
                     c.set_status(st);
                 }
                 then(c, None)

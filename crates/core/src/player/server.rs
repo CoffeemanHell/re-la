@@ -1,6 +1,6 @@
 //! The server side of the player: login, the saved queue, listening together, calls from themes, demo, downloads.
 use super::state::{Job, PlayerCore, queue_key};
-use crate::queue::{apply_rating, apply_star, for_themes, login_error, next_index, queue_window, readable, subsonic_query, text, writable};
+use crate::queue::{apply_rating, apply_star, for_themes, login_error, next_index, plain_http_warning, queue_window, readable, subsonic_query, text, writable};
 use crate::i18n::{english, tr};
 use crate::subsonic::Login;
 use crate::subwave::SubwaveSnapshot;
@@ -118,7 +118,7 @@ impl PlayerCore {
             c.offline = false;
             c.connecting = false;
             c.fresh = false;
-            c.set_status(""); // connected: nothing to say
+            c.set_status(plain_http_warning(&l.server)); // connected: nothing to say, unless the link is readable
             let relay = relay_url(&l.server, &text(c.options.get("relayUrl").unwrap_or(&Value::Null)));
             c.sync.start(relay, l.user, l.token, l.salt);
             c.restore_queue();
@@ -432,6 +432,10 @@ impl PlayerCore {
             .collect();
         self.queue = Arc::new(q);
         self.idx = 0;
+        self.generation += 1; // a connect still in flight must not land on the demo
+        self.connecting = false;
+        self.extend_seq += 1; // a DJ extension under way is not for the demo queue: let it go, as logout does
+        self.extending = false;
         self.online = true;
         let mut l = self.login.clone();
         l.token.clear(); // in memory only: demo songs must never reach a real server's play queue
