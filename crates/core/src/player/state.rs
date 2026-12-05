@@ -3,7 +3,7 @@
 //! anchor = relay-clock ms at which the current track was at 0:00.
 use super::deck::Deck;
 use crate::queue::{
-    find_station, insert_songs, next_index, queue_window, shuffle_upcoming, stream_quality_text, text,
+    find_station, insert_songs, next_index, plain_http_warning, queue_window, shuffle_upcoming, stream_quality_text, text,
     unshuffle,
 };
 use crate::queue::{RadioPlays, ReportGate};
@@ -94,6 +94,8 @@ pub struct PlayerSnapshot {
     pub signed_in: bool,
     pub login_failed: bool, // status says why the last connect failed
     pub status: String,
+    /// Connected over http outside the LAN: what to tell the user; apart from status, which later calls overwrite.
+    pub http_warning: String,
     pub user: String,
     pub queue: Arc<Vec<Value>>,
     pub index: i64,
@@ -504,6 +506,7 @@ impl PlayerCore {
             audio_devices: self.audio_devices.clone(),
             signed_in: !self.login.token.is_empty(),
             login_failed: self.login_failed,
+            http_warning: if self.online { plain_http_warning(&self.login.server) } else { String::new() },
             status: self.status.clone(),
             user: self.login.user.clone(),
             queue: self.queue.clone(),
