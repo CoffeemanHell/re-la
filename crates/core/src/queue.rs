@@ -390,6 +390,34 @@ pub fn similar_append(queue: &[Value], similar: &[Value]) -> Vec<Value> {
     similar.iter().filter(|s| !id_of(s).is_empty() && have.insert(id_of(s).to_string())).cloned().collect()
 }
 
+/// The status line for a plain-http server outside the local network: the login token travels readable and can be
+/// reused by anyone on the way. "" for https and for addresses on this machine or the LAN.
+pub fn plain_http_warning(server: &str) -> String {
+    let Ok(u) = url::Url::parse(server) else { return String::new() };
+    let local = match u.host() {
+        None => true,
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback() || ip.is_private() || ip.is_link_local(),
+        Some(url::Host::Ipv6(ip)) => {
+            ip.is_loopback()
+                || (ip.segments()[0] & 0xfe00) == 0xfc00 // unique local
+                || (ip.segments()[0] & 0xffc0) == 0xfe80 // link local
+                || ip.to_ipv4_mapped().is_some_and(|v4| v4.is_loopback() || v4.is_private())
+        }
+        Some(url::Host::Domain(d)) => {
+            let d = d.trim_end_matches('.').to_ascii_lowercase();
+            !d.contains('.') || [".local", ".lan", ".home.arpa", ".internal", ".localhost"].iter().any(|t| d.ends_with(t))
+        }
+    };
+    if u.scheme() != "http" || local {
+        return String::new();
+    }
+    tr(
+        "Bağlantı şifresiz (http): oturum bilgisi ağda okunabilir. Sunucunun https adresini kullanın.",
+        "Unencrypted connection (http): the login can be read on the network. Use the server's https address.",
+    )
+    .into()
+}
+
 /// Server address as typed -> "https://host[:port][/path]" without a trailing slash; "" when unusable.
 pub fn normalize_server(input: &str) -> String {
     let mut url = input.trim().to_string();
@@ -658,6 +686,22 @@ mod tests {
         assert_eq!(normalize_server(""), "");
         assert_eq!(normalize_server("https://"), "");
         assert_eq!(normalize_server("ftp://x.com"), "");
+        for local in [
+            "http://10.0.0.2:4533",
+            "http://192.168.1.5",
+            "http://127.0.0.1",
+            "http://localhost:4533",
+            "http://nas.local",
+            "http://nas",
+            "http://[::1]:4533",
+            "http://[fd00::5]",
+            "https://music.example.com",
+        ] {
+            assert_eq!(plain_http_warning(local), "", "{local}");
+        }
+        for remote in ["http://music.example.com", "http://203.0.113.7:4533", "http://[2001:db8::1]"] {
+            assert!(plain_http_warning(remote).contains("http"), "{remote}");
+        }
         assert_eq!(login_error(NO_SERVER, ""), "Sunucuya ulaşılamıyor.");
         assert_eq!(login_error(NOT_SUBSONIC, ""), "Bu adres bir Navidrome/Subsonic sunucusu değil.");
         assert_eq!(login_error(40, "Wrong username or password"), "Kullanıcı adı ya da şifre yanlış.");

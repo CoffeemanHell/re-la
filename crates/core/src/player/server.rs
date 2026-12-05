@@ -1,6 +1,6 @@
 //! The server side of the player: login, the saved queue, listening together, calls from themes, demo, downloads.
 use super::state::{Job, PlayerCore, queue_key};
-use crate::queue::{apply_rating, apply_star, for_themes, login_error, next_index, queue_window, readable, subsonic_query, text, writable};
+use crate::queue::{apply_rating, apply_star, for_themes, login_error, next_index, plain_http_warning, queue_window, readable, subsonic_query, text, writable};
 use crate::i18n::{english, tr};
 use crate::subsonic::Login;
 use crate::subwave::SubwaveSnapshot;
@@ -118,7 +118,7 @@ impl PlayerCore {
             c.offline = false;
             c.connecting = false;
             c.fresh = false;
-            c.set_status(""); // connected: nothing to say
+            c.set_status(plain_http_warning(&l.server)); // connected: nothing to say, unless the link is readable
             let relay = relay_url(&l.server, &text(c.options.get("relayUrl").unwrap_or(&Value::Null)));
             c.sync.start(relay, l.user, l.token, l.salt);
             c.restore_queue();
