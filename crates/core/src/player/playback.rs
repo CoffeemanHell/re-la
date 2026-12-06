@@ -3,7 +3,7 @@ use super::deck::{DeckEvent, EndReason};
 use super::state::PlayerCore;
 use crate::queue::{Drift, drift_action, play_report, scrobble_due, similar_append, text};
 use crate::dj::{Knobs, extra_ids, pick};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::f64::consts::PI;
 use std::sync::{Arc, Mutex};
@@ -573,43 +573,6 @@ impl PlayerCore {
         self.library_fetch();
     }
 
-    /// re-with's sounds (tempo, key, energy, print) for the index's songs that have none yet, or one from before re-with
-    /// 2 (no print): the DJ's flow goes by them. An older re-with is so asked for every song after each walk.
-    /// shortcut: a song's re-with 2 sound is fetched once; a newer analysis reaches the app only with a new index.
-    fn sounds_fetch(&mut self) {
-        if !self.online || self.login.token.is_empty() {
-            return;
-        }
-        let relay = text(self.options.get("relayUrl").unwrap_or(&Value::Null));
-        let Some(url) = crate::relay::url(&self.login.server, &relay, &["sounds"]) else { return };
-        let ids: Vec<&str> = self.dj_brain().index.songs.iter().filter(|s| s.sound.is_none_or(|x| x.print.is_none())).map(|s| s.id.as_str()).collect();
-        // re-with takes up to 50 000 ids (8 MiB) a request; each chunk lands on its own
-        let bodies: Vec<Vec<u8>> = ids.chunks(20_000).map(|c| serde_json::to_vec(c).unwrap_or_default()).collect();
-        for body in bodies {
-            self.sounds_ask(url.clone(), body);
-        }
-    }
-
-    fn sounds_ask(&mut self, url: url::Url, body: Vec<u8>) {
-        let generation = self.generation;
-        let then = move |c: &mut PlayerCore, r: Option<Vec<u8>>| {
-            if generation != c.generation {
-                return; // another account's
-            }
-            let Some(b) = r else { return };
-            let found = crate::relay::sounds(&b);
-            if found.is_empty() {
-                return;
-            }
-            let ix = &mut c.dj_brain().index;
-            for (id, s) in found {
-                ix.set_sound(&id, s);
-            }
-            let _ = ix.save();
-        };
-        self.jobs.push(super::Job::Relay { url, login: self.login.clone(), body, then: Box::new(then) });
-    }
-
     /// The loudness gain (dB) the song plays at: 0 with normalization off; its album's when the queue plays the album in
     /// a row (the song before or after it is from the same album), else its own. None: re-with's gain not known (yet).
     /// `at`: the queue place the deck plays it from, when that holds it.
@@ -675,6 +638,12 @@ impl PlayerCore {
     /// plays their album in a row (re-with has none until every song of the album is measured). An older re-with (no
     /// /gains) or none: the songs play at 0 dB.
     pub(super) fn gains_fetch(&mut self) {
+        self.gains_fetch_at(0);
+    }
+
+    /// `attempt`: how many asks in a row failed (no answer). shortcut: an ask that fails is repeated 3 times, after 5,
+    /// 15 and 45 s, then left to the next song change; an older re-with (no /gains) is so asked 4 times per song.
+    fn gains_fetch_at(&mut self, attempt: u32) {
         if !self.online || self.login.token.is_empty() || !self.options.get("loudness").and_then(Value::as_bool).unwrap_or(true) {
             return;
         }
@@ -699,11 +668,24 @@ impl PlayerCore {
         let Some(url) = crate::relay::url(&self.login.server, &relay, &["gains"]) else { return };
         let generation = self.generation;
         let epoch = self.gains_epoch;
+        let asked = ids.clone();
         let then = move |c: &mut PlayerCore, r: Option<Vec<u8>>| {
             if generation != c.generation || epoch != c.gains_epoch {
                 return; // another account's, or older than the library answer since
             }
-            let Some(b) = r else { return };
+            let Some(b) = r else {
+                for id in &asked {
+                    c.gains_asked.remove(id); // it failed: the retry may ask for its album gains again
+                }
+                if attempt < 3 {
+                    c.timer(5000 * 3u64.pow(attempt), move |c| {
+                        if generation == c.generation {
+                            c.gains_fetch_at(attempt + 1); // asks for what is still missing around the playing song
+                        }
+                    });
+                }
+                return;
+            };
             c.gains_got(crate::relay::gains(&b));
         };
         let body = serde_json::to_vec(&ids).unwrap_or_default();
@@ -717,42 +699,136 @@ impl PlayerCore {
             self.gains.insert(id, (own, album));
         }
         self.apply_gains(true); // an album gain may have come for a deck already at its own
+        self.save_package_soon();
     }
 
-    /// re-with's sounds and gains of every song this login sees, in one answer (zstd on the way), after each walk.
-    /// The last answer's etag goes along: an unchanged library costs a few bytes. An older re-with (no /library): the
-    /// sounds the index lacks, by /sounds.
-    /// shortcut: the etag is kept in memory only, so each start downloads it once (~1 MB for 7 500 songs).
+    pub(super) fn package_file(&self) -> std::path::PathBuf {
+        self.cache_dir.join("package.json")
+    }
+
+    /// What the last run kept of re-with's package, from disk, for this login: the gains (the first song of a start,
+    /// also offline or before the relay answers, opens at its own gain instead of the typical one), the manifest's etag
+    /// and the hash of every song held. re-with's answers replace them as they come.
+    pub(super) fn load_local_package(&mut self) {
+        let Ok(bytes) = std::fs::read(self.package_file()) else { return };
+        let Ok(o) = serde_json::from_slice::<Value>(&bytes) else { return };
+        if text(&o["server"]) != self.login.server || text(&o["user"]) != self.login.user {
+            return;
+        }
+        self.gains = crate::relay::gains(o["gains"].to_string().as_bytes()).into_iter().collect();
+        self.package_etag = text(&o["etag"]);
+        self.package_have = o["have"].as_object().map_or_else(Default::default, |m| {
+            m.iter().filter_map(|(id, h)| Some((id.clone(), h.as_str()?.to_string()))).collect()
+        });
+    }
+
+    /// package.json, debounced 5 s: an answer or two per song change would else write the whole library each time.
+    /// shortcut: ~90 bytes a song (7 500 songs: 700 KB), rewritten whole; a split file when libraries get far bigger.
+    fn save_package_soon(&mut self) {
+        if self.login.token.is_empty() {
+            return;
+        }
+        self.gains_save_seq += 1;
+        let seq = self.gains_save_seq;
+        self.timer(5000, move |c| {
+            if seq != c.gains_save_seq {
+                return; // newer one pending, or logged out meanwhile
+            }
+            let gains: serde_json::Map<String, Value> = c.gains.iter().map(|(id, (own, album))| (id.clone(), json!([own, album]))).collect();
+            let body = json!({"server": c.login.server, "user": c.login.user, "etag": c.package_etag, "have": c.package_have, "gains": gains});
+            let _ = std::fs::create_dir_all(&c.cache_dir);
+            let _ = crate::disk::write_atomic(&c.package_file(), body.to_string().as_bytes());
+        });
+    }
+
+    /// re-with's package, after each walk: what changed in the songs this login sees (waveforms, sounds, gains), checked
+    /// against the hashes of its manifest (`waveform::sync`, in the background). Waveforms go to the disk cache, so the
+    /// seek bar and the DJ's reading of a song find them at once. A re-with without /manifest, or none: nothing comes,
+    /// the gains are asked for per song and waveforms as they play. shortcut: a phone on mobile data fetches the waveforms too (~50 MB for 7 500 songs, once); no
+    /// metered-link check yet.
     pub(super) fn library_fetch(&mut self) {
         if !self.online || self.login.token.is_empty() {
             return;
         }
         let relay = text(self.options.get("relayUrl").unwrap_or(&Value::Null));
-        let Some(url) = crate::relay::url(&self.login.server, &relay, &["library"]) else { return };
+        let (Some(manifest), Some(package)) = (
+            crate::relay::url(&self.login.server, &relay, &["manifest"]),
+            crate::relay::url(&self.login.server, &relay, &["package"]),
+        ) else {
+            return;
+        };
         let generation = self.generation;
-        let then = move |c: &mut PlayerCore, r: Option<Vec<u8>>| {
+        let then = move |c: &mut PlayerCore, r: Option<crate::waveform::Package>| {
             if generation != c.generation {
                 return; // another account's
             }
-            let Some(lib) = r.as_deref().and_then(crate::relay::library) else { return c.sounds_fetch() };
-            let Some((sounds, gains)) = lib.data else { return c.library_etag = lib.etag };
-            let ix = &mut c.dj_brain().index;
-            // songs the index has not got yet (a walk cut short) take no sound: the next walk asks for all again
-            let whole = sounds.iter().all(|(id, _)| ix.get(id).is_some());
-            for (id, s) in sounds {
-                ix.set_sound(&id, s);
+            if let Some(p) = r {
+                c.package_got(p);
             }
-            let _ = ix.save();
-            c.library_etag = if whole { lib.etag } else { String::new() };
-            // the whole library as re-with has it now: an album gain no longer there (a song re-measured) goes too
-            c.gains = gains.into_iter().collect();
-            c.gains_epoch += 1; // a /gains answer asked for before this is older than it
-            c.apply_gains(true);
-            c.gains_asked.clear(); // the asks it made stale count for nothing: one more each (snapshots come 6 h apart)
-            c.gains_fetch(); // what the dropped answers held and the snapshot lacks, asked for again
         };
-        let body = serde_json::json!({"etag": self.library_etag}).to_string().into_bytes();
-        self.jobs.push(super::Job::Relay { url, login: self.login.clone(), body, then: Box::new(then) });
+        self.jobs.push(super::Job::Package {
+            manifest,
+            package,
+            login: self.login.clone(),
+            etag: self.package_etag.clone(),
+            have: self.package_have.clone(),
+            then: Box::new(then),
+        });
+    }
+
+    /// What a sync brought, applied: its sounds to the index, its gains to the songs, the songs it dropped gone.
+    pub(super) fn package_got(&mut self, p: crate::waveform::Package) {
+        for id in &p.removed {
+            self.gains.remove(id);
+        }
+        let (mut sounds, mut gains) = (serde_json::Map::new(), serde_json::Map::new());
+        for r in &p.records {
+            let json = |t: &str| (!t.is_empty()).then(|| serde_json::from_str::<Value>(t).ok()).flatten();
+            match json(&r.gain) {
+                Some(g) => gains.insert(r.id.clone(), g),
+                None => self.gains.remove(&r.id).and(None), // a song that lost its gain
+            };
+            if let Some(s) = json(&r.sound) {
+                sounds.insert(r.id.clone(), s);
+            }
+        }
+        let mut have = p.have;
+        let found = crate::relay::sounds(Value::Object(sounds.clone()).to_string().as_bytes());
+        let ix = &mut self.dj_brain().index;
+        // a sound that did not read, or for a song the index has not got yet (a walk cut short), is not held: the next
+        // sync asks for it again
+        let mut whole = p.complete;
+        for id in sounds.keys().filter(|id| !found.iter().any(|(f, _)| f == *id)) {
+            have.remove(id);
+            whole = false;
+        }
+        let mut stored = vec![];
+        for (id, s) in found {
+            if ix.get(&id).is_some() {
+                ix.set_sound(&id, s);
+                stored.push(id);
+            } else {
+                have.remove(&id);
+                whole = false;
+            }
+        }
+        if ix.save().is_err() {
+            // not on the disk: not held either, or the next start would not ask for them again
+            for id in stored {
+                have.remove(&id);
+            }
+            whole = false;
+        }
+        for (id, g) in crate::relay::gains(Value::Object(gains).to_string().as_bytes()) {
+            self.gains.insert(id, g);
+        }
+        self.package_etag = if whole { p.etag } else { String::new() };
+        self.package_have = have;
+        self.gains_epoch += 1; // a /gains answer asked for before this is older than it
+        self.apply_gains(true);
+        self.gains_asked.clear(); // the asks it made stale count for nothing: one more each (snapshots come 6 h apart)
+        self.save_package_soon();
+        self.gains_fetch(); // what the dropped answers held and the package lacks, asked for again
     }
 
     fn index_page(&mut self, offset: usize, mut ids: HashSet<String>) {

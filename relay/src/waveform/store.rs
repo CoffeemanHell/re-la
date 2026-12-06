@@ -17,6 +17,13 @@ pub struct Key {
     pub suffix: String,
 }
 
+/// A waveform body's name in the manifest: the first 8 bytes of its SHA-256, as 16 hex digits. The apps check what they
+/// download against it.
+pub fn hash(body: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(body).iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
 /// Ids become file names: letters, digits, `_` and `-` only.
 pub fn safe_id(id: &str) -> bool {
     !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
@@ -118,6 +125,8 @@ pub struct Store {
     members: HashMap<String, Vec<String>>,
     /// Albums whose gain was worked out (None: a song of it has no loudness yet, or nothing to measure).
     album_gains: HashMap<String, Option<f32>>,
+    /// Each waveform body's `hash`, worked out when first asked for and dropped when the song's levels change.
+    hashes: HashMap<String, String>,
 }
 
 impl Store {
@@ -162,7 +171,7 @@ impl Store {
             }
         }
         let (album_of, members, album_gains) = Default::default();
-        Ok(Store { dir, keys, sounds, louds, album_of, members, album_gains })
+        Ok(Store { dir, keys, sounds, louds, album_of, members, album_gains, hashes: HashMap::new() })
     }
 
     pub fn work_dir(&self) -> PathBuf {
@@ -310,6 +319,7 @@ impl Store {
         std::fs::write(&tmp, encode(key, l))?;
         std::fs::rename(&tmp, &path)?;
         self.keys.insert(id.to_string(), key.clone());
+        self.hashes.remove(id);
         Ok(())
     }
 
@@ -320,9 +330,20 @@ impl Store {
             let _ = std::fs::remove_file(p);
         }
         self.keys.remove(id);
+        self.hashes.remove(id);
         self.sounds.remove(id);
         self.louds.remove(id);
         self.album_changed(id);
+    }
+
+    /// The `hash` of the body `/waveform/{id}` gives; None without a whole waveform.
+    pub fn wave_hash(&mut self, id: &str) -> Option<String> {
+        if let Some(h) = self.hashes.get(id) {
+            return Some(h.clone());
+        }
+        let h = hash(body(&self.read(id)?)?);
+        self.hashes.insert(id.to_string(), h.clone());
+        Some(h)
     }
 
     pub fn read(&self, id: &str) -> Option<Vec<u8>> {
@@ -341,6 +362,23 @@ mod tests {
 
     fn key(size: u64) -> Key {
         Key { size, suffix: "flac".into() }
+    }
+
+    #[test]
+    fn wave_hash_follows_the_levels() {
+        let dir = std::env::temp_dir().join(format!("re-with-hash-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut st = Store::open(dir).unwrap();
+        let key = Key { size: 1, suffix: "mp3".into() };
+        assert_eq!(st.wave_hash("a"), None);
+        st.save("a", &key, &levels(10)).unwrap();
+        let first = st.wave_hash("a").unwrap();
+        assert_eq!(first.len(), 16);
+        assert_eq!(st.wave_hash("a").as_deref(), Some(first.as_str()));
+        st.save("a", &key, &levels(20)).unwrap();
+        assert_ne!(st.wave_hash("a").unwrap(), first, "new levels, new hash");
+        st.remove("a");
+        assert_eq!(st.wave_hash("a"), None);
     }
 
     #[test]

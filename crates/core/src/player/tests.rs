@@ -247,6 +247,11 @@ impl T {
                         self.c.cache_done(true);
                     }
                     Job::CancelDownload => calls.push("cancel download".into()),
+                    Job::Package { manifest, package, then, .. } => {
+                        // no re-with with a package here: nothing comes
+                        calls.push(format!("package {} {}", manifest.path(), package.path()));
+                        then(&mut self.c, None);
+                    }
                     Job::Work { run } => run()(&mut self.c),
                     Job::Relay { url, body, then, .. } => {
                         let path = url.path().to_string();
@@ -828,6 +833,101 @@ fn loudness_unmeasured_song_plays_at_the_median_gain() {
 }
 
 #[test]
+fn loudness_gains_ask_failed_is_asked_again() {
+    let mut t = T::new("gains_retry");
+    t.c.online = true;
+    let on = |id: &str| json!({"id": id, "title": id, "duration": 200, "albumId": id});
+    t.c.play(vec![on("a")], 0);
+    // no answer: asked again after 5 s, 15 s and 45 s, then no more
+    let asks = |t: &mut T, answer: Option<Value>| {
+        let calls = t.run(true, |m, _| if m == "relay /re-with/gains" { answer.clone() } else { None });
+        calls.iter().filter(|c| c.starts_with("relay /re-with/gains")).count()
+    };
+    assert_eq!(asks(&mut t, None), 4, "the first ask and three more");
+    // a late answer reaches the deck
+    t.c.gains_fetch();
+    t.clear();
+    assert_eq!(asks(&mut t, Some(json!({"a": [-4, null]}))), 1);
+    assert!(t.has("0 gain -4"), "{:?}", t.log());
+    // answered: nothing more is asked
+    assert_eq!(asks(&mut t, Some(json!({"a": [-4, null]}))), 0);
+}
+
+#[test]
+fn package_applies_sounds_and_gains_and_remembers_what_it_holds() {
+    use crate::waveform::{Package, Record};
+    let mut t = indexing("ix-package");
+    t.c.tick();
+    t.run(false, |m, q| if m == "search3" { library(q, 3) } else { None });
+    let rec = |id: &str, sound: &str, gain: &str| Record { id: id.into(), sound: sound.into(), gain: gain.into() };
+    // L1 is in the index; "zz" is not (a walk cut short); L2 loses its gain
+    t.c.gains.insert("L2".into(), (-1.0, None));
+    t.c.package_got(Package {
+        etag: "e1".into(),
+        have: [("L1", "h1"), ("L2", "h2"), ("zz", "h3")].into_iter().map(|(a, b)| (a.into(), b.into())).collect(),
+        removed: vec!["old".into()],
+        records: vec![
+            rec("L1", "[124.0,20,0.7,0.5,0.8,1.0]", "[-3,-2]"),
+            rec("L2", "", ""),
+            rec("zz", "[90.0,8,0.5,0.5,0.5]", "[-4,null]"),
+        ],
+        complete: true,
+    });
+    assert_eq!(t.c.dj_brain().index.get("L1").unwrap().sound.unwrap().bpm, 124.0);
+    assert_eq!(t.c.gains.get("L1"), Some(&(-3.0, Some(-2.0))));
+    assert!(!t.c.gains.contains_key("L2"), "its gain is gone");
+    // the index did not have zz: its sound is not held, so the etag is not kept and zz is asked for again
+    assert_eq!(t.c.package_etag, "");
+    assert!(t.c.package_have.contains_key("L1") && !t.c.package_have.contains_key("zz"));
+    // a whole package keeps its etag, and goes to the disk for the next start
+    t.c.package_got(Package { etag: "e2".into(), have: [("L1".to_string(), "h1".to_string())].into(), removed: vec![], records: vec![], complete: true });
+    assert_eq!(t.c.package_etag, "e2");
+    t.run(true, |_, _| None);
+    let saved: Value = serde_json::from_slice(&std::fs::read(t.dir.join("package.json")).unwrap()).unwrap();
+    assert_eq!((saved["etag"].as_str(), saved["have"]["L1"].as_str()), (Some("e2"), Some("h1")));
+    // the last song gone from the manifest: the empty state is written too, or a restart would bring it back
+    t.c.package_got(Package { etag: "e3".into(), have: Default::default(), removed: vec!["L1".into()], records: vec![], complete: true });
+    t.run(true, |_, _| None);
+    let saved: Value = serde_json::from_slice(&std::fs::read(t.dir.join("package.json")).unwrap()).unwrap();
+    assert!(saved["have"].as_object().unwrap().is_empty() && saved["gains"].get("L1").is_none(), "{saved}");
+}
+
+#[test]
+fn loudness_failed_album_ask_is_asked_again_for_songs_with_an_own_gain() {
+    let mut t = T::new("gains_retry_album");
+    t.c.online = true;
+    let on = |id: &str| json!({"id": id, "title": id, "duration": 200, "albumId": "A"});
+    t.c.gains.insert("a1".into(), (3.0, None));
+    t.c.gains.insert("a2".into(), (1.0, None));
+    t.c.play(vec![on("a1"), on("a2")], 0);
+    // both have an own gain only: the ask is for their album gain, and a failure leaves it open for the retry
+    let calls = t.run(true, |_, _| None);
+    assert_eq!(calls.iter().filter(|c| c.starts_with("relay /re-with/gains")).count(), 4, "{calls:?}");
+}
+
+#[test]
+fn loudness_gains_on_disk_serve_the_next_start() {
+    let mut t = T::new("gains_disk");
+    t.c.online = true;
+    let on = |id: &str| json!({"id": id, "title": id, "duration": 200, "albumId": id});
+    t.c.play(vec![on("a"), on("b")], 0);
+    t.run(true, |m, _| (m == "relay /re-with/gains").then(|| json!({"a": [-6.5, null], "b": [-3, null]})));
+    assert!(t.dir.join("package.json").exists());
+    // next start, before any answer (or offline): the first song opens at its own gain
+    let mut t2 = T::with("gains_disk2", t.dir.clone(), t.settings.clone());
+    t2.c.start();
+    t2.c.play(vec![on("a")], 0);
+    assert!(t2.has("0 load a paused=false gain=-6.5"), "{:?}", t2.log());
+    // another account's gains are not taken, and a logout takes them off the disk
+    t.settings.set("user", json!("bob"));
+    let mut t3 = T::with("gains_disk3", t.dir.clone(), t.settings.clone());
+    t3.c.start();
+    assert!(t3.c.gains.is_empty());
+    t2.c.logout();
+    assert!(!t.dir.join("package.json").exists());
+}
+
+#[test]
 fn loudness_album_gain_coming_later_reaches_the_playing_deck() {
     let mut t = T::new("gains3");
     t.c.online = true;
@@ -894,20 +994,25 @@ fn loudness_two_gains_answers_in_reverse_order() {
 }
 
 #[test]
-fn loudness_gains_answer_older_than_the_library_is_dropped() {
+fn loudness_gains_answer_older_than_the_package_is_dropped() {
+    use crate::waveform::{Package, Record};
     let mut t = T::new("gains11");
     t.c.online = true;
     let on = |id: &str| json!({"id": id, "title": id, "duration": 200, "albumId": "A"});
     t.c.play(vec![on("a1"), on("a2")], 0); // asks /gains
     t.c.gains_asked.insert("a1".into(), t.c.clock_ms); // as if it were a retry for the album gain
-    t.c.library_fetch();
-    let mut relays: Vec<_> = t.c.take_jobs().into_iter().filter_map(|j| if let Job::Relay { then, .. } = j { Some(then) } else { None }).collect();
-    assert_eq!(relays.len(), 2);
-    let (lib, old) = (relays.pop().unwrap(), relays.pop().unwrap());
-    lib(&mut t.c, Some(br#"{"etag":"e","gains":{"a1":[3,null],"a2":[1,null]},"sounds":{}}"#.to_vec()));
+    let old = t.c.take_jobs().into_iter().find_map(|j| if let Job::Relay { then, .. } = j { Some(then) } else { None }).unwrap();
+    let rec = |id: &str, gain: &str| Record { id: id.into(), sound: String::new(), gain: gain.into() };
+    t.c.package_got(Package {
+        etag: "e".into(),
+        have: Default::default(),
+        removed: vec![],
+        records: vec![rec("a1", "[3,null]"), rec("a2", "[1,null]")],
+        complete: true,
+    });
     old(&mut t.c, Some(br#"{"a1":[3,6],"a2":[1,6]}"#.to_vec()));
     assert_eq!(t.c.gains.get("a1"), Some(&(3.0, None)));
-    // asked again after the snapshot: that answer counts
+    // asked again after the package: that answer counts
     let calls = t.run(false, |m, _| (m == "relay /re-with/gains").then(|| json!({"a1": [3, -2], "a2": [1, -2]})));
     assert!(calls.iter().any(|c| c.starts_with("relay /re-with/gains") && c.contains("\"a1\"")), "{calls:?}");
     assert_eq!(t.c.gains.get("a1"), Some(&(3.0, Some(-2.0))));
@@ -2395,80 +2500,14 @@ fn full_scan_pages() {
     assert_eq!(b.index.full_day, day);
 }
 
-// after the walk the index asks re-with for its songs' sounds; the next time only for those still without one, or with
-// an older re-with's (no print)
+// after the walk re-with's package is asked for (its manifest first); nothing of the old /sounds and /library
 #[test]
-fn sounds_after_the_walk() {
-    let mut t = indexing("ix-sounds");
+fn package_after_the_walk() {
+    let mut t = indexing("ix-package-ask");
     t.c.tick();
-    let print = vec![0.0; crate::dj::index::PRINT];
-    let calls = t.run(false, |m, q| match m {
-        "search3" => library(q, 3),
-        "relay /re-with/sounds" => Some(json!({"L1": [124.0, 20, 0.7, 0.5, 0.8, 1.0, print], "L2": [90.0, 8, 0.5, 0.5, 0.5]})),
-        _ => None,
-    });
-    let posted = calls.iter().find(|c| c.starts_with("relay /re-with/sounds")).expect("posted");
-    assert!(posted.contains("\"L0\"") && posted.contains("\"L2\""), "{posted}");
-    let s = t.c.dj_brain().index.get("L1").unwrap().sound.unwrap();
-    assert_eq!((s.bpm, s.key), (124.0, 20));
-    t.advance(7.0 * 3_600_000.0);
-    t.c.tick();
-    let calls = t.run(false, |m, q| match m {
-        "getAlbumList2" => ok(json!({"albumList2": {}})),
-        "search3" => library(q, 3),
-        _ => None,
-    });
-    let posted = calls.iter().find(|c| c.starts_with("relay /re-with/sounds")).expect("posted again");
-    assert!(!posted.contains("\"L1\""), "L1 has one: {posted}");
-    assert!(posted.contains("\"L2\""), "L2's is an older re-with's: {posted}");
-}
-
-// re-with 3: the whole library's sounds and gains in one answer after the walk; next time the etag goes along, and
-// an unchanged library sends nothing more
-#[test]
-fn library_after_the_walk() {
-    let mut t = indexing("ix-library");
-    t.c.tick();
-    let calls = t.run(false, |m, q| match m {
-        "search3" => library(q, 3),
-        "relay /re-with/library" => Some(json!({"etag": "e1", "gains": {"L1": [-3, -2]}, "sounds": {"L1": [124.0, 20, 0.7, 0.5, 0.8, 1.0], "L2": [90.0, 8, 0.5, 0.5, 0.5]}})),
-        _ => None,
-    });
-    assert!(calls.iter().any(|c| c.starts_with("relay /re-with/library {\"etag\":\"\"}")), "{calls:?}");
-    assert!(!calls.iter().any(|c| c.starts_with("relay /re-with/sounds")), "{calls:?}");
-    assert_eq!(t.c.dj_brain().index.get("L2").unwrap().sound.unwrap().bpm, 90.0);
-    assert_eq!(t.c.gains.get("L1"), Some(&(-3.0, Some(-2.0))));
-    t.advance(7.0 * 3_600_000.0);
-    t.c.tick();
-    let calls = t.run(false, |m, q| match m {
-        "getAlbumList2" => ok(json!({"albumList2": {}})),
-        "search3" => library(q, 3),
-        "relay /re-with/library" => Some(json!({"etag": "e1"})),
-        _ => None,
-    });
-    assert!(calls.iter().any(|c| c.starts_with("relay /re-with/library {\"etag\":\"e1\"}")), "{calls:?}");
-    assert_eq!(t.c.gains.get("L1"), Some(&(-3.0, Some(-2.0))), "kept");
-    // a new library answer is the whole of it: an album gain it no longer has is dropped
-    t.c.library_etag = "old".into();
-    t.advance(7.0 * 3_600_000.0);
-    t.c.tick();
-    t.run(false, |m, q| match m {
-        "getAlbumList2" => ok(json!({"albumList2": {}})),
-        "search3" => library(q, 3),
-        "relay /re-with/library" => Some(json!({"etag": "e3", "gains": {"L1": [-4, null]}, "sounds": {}})),
-        _ => None,
-    });
-    assert_eq!(t.c.gains.get("L1"), Some(&(-4.0, None)));
-    // a song the index has not got yet: its sound is not kept, so neither is the etag
-    t.advance(7.0 * 3_600_000.0);
-    t.c.tick();
-    t.run(false, |m, q| match m {
-        "getAlbumList2" => ok(json!({"albumList2": {}})),
-        "search3" => library(q, 3),
-        "relay /re-with/library" => Some(json!({"etag": "e2", "gains": {}, "sounds": {"L9": [100.0, 1, 0.5, 0.5, 0.5]}})),
-        _ => None,
-    });
-    assert_eq!(t.c.library_etag, "");
+    let calls = t.run(false, |m, q| if m == "search3" { library(q, 3) } else { None });
+    assert!(calls.iter().any(|c| c == "package /re-with/manifest /re-with/package"), "{calls:?}");
+    assert!(!calls.iter().any(|c| c.starts_with("relay /re-with/sounds") || c.starts_with("relay /re-with/library")), "{calls:?}");
 }
 
 #[test]

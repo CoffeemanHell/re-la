@@ -54,7 +54,20 @@ pub enum Job {
     Work { run: Box<dyn FnOnce() -> Then + Send> },
     /// A POST of `body` (JSON) to the relay with the login in headers; `then` gets a 2xx answer's body, None otherwise.
     Relay { url: url::Url, login: crate::subsonic::Login, body: Vec<u8>, then: RelayThen },
+    /// re-with's package: what changed in the songs a login sees, in the background (`waveform::sync`); `then` gets it on
+    /// the core, None when there is no such re-with. A new one replaces the one running.
+    Package {
+        manifest: url::Url,
+        package: url::Url,
+        login: crate::subsonic::Login,
+        etag: String,
+        have: HashMap<String, String>,
+        then: PackageThen,
+    },
 }
+
+/// What a `Job::Package` hands its answer to, on the player thread.
+pub type PackageThen = Box<dyn FnOnce(&mut PlayerCore, Option<crate::waveform::Package>) + Send>;
 
 /// What a `Job::Relay` hands its answer to, on the player thread.
 pub type RelayThen = Box<dyn FnOnce(&mut PlayerCore, Option<Vec<u8>>) + Send>;
@@ -340,7 +353,9 @@ pub struct PlayerCore {
     pub(super) gains: HashMap<String, (f32, Option<f32>)>, // re-with's loudness gains: (own, album) dB, this account's
     pub(super) gains_asked: HashMap<String, f64>, // when a song was last asked again for its album gain (clock ms)
     pub(super) gains_epoch: u64,                  // library answers applied: older /gains answers are dropped
-    pub(super) library_etag: String,              // of re-with's last /library answer, this account's
+    pub(super) gains_save_seq: u64,               // the debounced package.json write that is still the latest
+    pub(super) package_etag: String,              // the last complete package sync's manifest etag ("": none)
+    pub(super) package_have: HashMap<String, String>, // the hash of every song that sync holds whole
     pub(super) genres_seq: u64,                // the latest genre rebuild asked for
 }
 
@@ -457,7 +472,9 @@ impl PlayerCore {
             gains: HashMap::new(),
             gains_asked: HashMap::new(),
             gains_epoch: 0,
-            library_etag: String::new(),
+            gains_save_seq: 0,
+            package_etag: String::new(),
+            package_have: HashMap::new(),
             genres_seq: 0,
             settings,
             login,

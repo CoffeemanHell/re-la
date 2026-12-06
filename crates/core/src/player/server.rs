@@ -16,6 +16,7 @@ impl PlayerCore {
         if self.login.token.is_empty() {
             return;
         }
+        self.load_local_package(); // before the queue: its first song then opens at its own gain, not the typical one
         self.load_local_queue();
         self.connect_server();
     }
@@ -47,12 +48,13 @@ impl PlayerCore {
         self.generation += 1; // cancels in-flight connects and pending retries
         self.gains.clear();
         self.gains_asked.clear();
-        self.library_etag.clear();
+        self.gains_save_seq += 1; // a pending write must not bring them back
+        let _ = std::fs::remove_file(self.package_file());
+        self.package_etag.clear();
+        self.package_have.clear();
         self.swap = None; // the old queue belongs to this account
         self.persist_seq += 1; // a pending queue save must not go out with the next login's token
-        if self.downloading || self.caching {
-            self.jobs.push(Job::CancelDownload);
-        }
+        self.jobs.push(Job::CancelDownload); // also the waveform prefetch
         self.online = false;
         self.offline = false;
         self.playback_report = false;
@@ -84,8 +86,7 @@ impl PlayerCore {
         }
         self.generation += 1;
         self.gains_asked.clear();
-        self.library_etag.clear();
-        self.gains.clear(); // ids are another server's after a new login
+        // gains stay: another account's went with its logout, and a retry or the same login keeps what the disk gave
         let g = self.generation;
         self.connecting = true;
         self.login_failed = false;
