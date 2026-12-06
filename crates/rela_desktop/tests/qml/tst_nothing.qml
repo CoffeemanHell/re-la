@@ -207,6 +207,49 @@ Item {
             tryCompare(l, "word", 1)
             compare(l.lines[0].value, "beau-ti-ful day")
         }
+        function test_duet_sides() { // songLyrics v2 agents: the main voice left, another right; a shared line splits into parts
+            Player.replies = { getLyricsBySongId: { lyricsList: { structuredLyrics: [{ synced: true,
+                agents: [{ id: "a", role: "main" }, { id: "b", role: "voice" }, { id: "c", role: "group" }],
+                line: [{ start: 0, value: "Ben" }, { start: 1000, value: "Sen" }, { start: 2000, value: "Biz ve onlar" }],
+                cueLine: [{ index: 0, value: "Ben", agentId: "a", cue: [{ start: 0, value: "Ben" }] },
+                          { index: 1, value: "Sen", agentId: "b", cue: [{ start: 1000, value: "Sen" }] },
+                          { index: 2, start: 2000, value: "Biz", agentId: "a", cue: [{ start: 2000, value: "Biz" }] },
+                          { index: 2, start: 2500, value: "ve onlar", agentId: "c", cue: [{ start: 2500, value: "ve" }, { start: 2700, value: "onlar" }] }] }] } } }
+            Player.position = 2.6
+            const l = make(lyrics, { song: { id: "s1" } })
+            tryCompare(l, "line", 3)
+            verify(l.duet)
+            compare(l.lines.map(x => x.value), ["Ben", "Sen", "Biz", "ve onlar"])
+            compare([0, 1, 2, 3].map(i => l.align(i)), [Text.AlignLeft, Text.AlignRight, Text.AlignLeft, Text.AlignHCenter])
+            tryVerify(() => F.all(l, it => it.visible && it.text === "Sen" && it.horizontalAlignment === Text.AlignRight).length === 1) // drawn by the theme
+        }
+        function test_lrc_voice_prefix() { // "v1:" / "v2:" in a plain LRC; without a second voice every line stays in the middle
+            liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 0, value: "v1: <00:00.00>Ben" }, { start: 1000, value: "v2:Sen" }] })
+            const l = make(lyrics, { live: true })
+            tryCompare(l, "duet", true)
+            compare(l.lines.map(x => x.value), ["Ben", "Sen"])
+            compare([l.align(0), l.align(1)], [Text.AlignLeft, Text.AlignRight])
+            liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 0, value: "v1: Ben" }] })
+            tryCompare(l, "duet", false)
+            compare(l.align(0), Text.AlignHCenter)
+            liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 0, value: "v2: Sen" }] }) // one voice, even if not the first
+            tryVerify(() => l.lines.length === 1)
+            verify(!l.duet)
+            compare(l.align(0), Text.AlignHCenter)
+        }
+        function test_duet_parts_in_start_order() { // a part starting late must not hold back the next line
+            Player.replies = { getLyricsBySongId: { lyricsList: { structuredLyrics: [{ synced: true,
+                agents: [{ id: "a", role: "main" }, { id: "b", role: "bg" }],
+                line: [{ start: 0, value: "Bir iki" }, { start: 1000, value: "Üç" }],
+                cueLine: [{ index: 0, start: 0, value: "Bir", agentId: "a", cue: [{ start: 0, value: "Bir" }] },
+                          { index: 0, start: 2000, value: "iki", agentId: "b", cue: [{ start: 2000, value: "iki" }] },
+                          { index: 1, start: 1000, value: "Üç", agentId: "a", cue: [{ start: 1000, value: "Üç" }] }] }] } } }
+            Player.position = 1.5
+            const l = make(lyrics, { song: { id: "s1" } })
+            tryVerify(() => l.lines.length === 3)
+            compare(l.lines.map(x => x.value), ["Bir", "Üç", "iki"])
+            compare(l.line, 1)
+        }
         function test_word_timed_lyrics() {
             liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 1000, value: "<00:01.00>Bir <00:01.50>iki & <00:02.25>üç" }, { start: 5000, value: "düz" }] })
             Subwave.elapsedMs = 1600

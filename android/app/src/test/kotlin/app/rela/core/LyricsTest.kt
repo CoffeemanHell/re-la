@@ -90,6 +90,41 @@ class LyricsTest {
     }
 
     @Test
+    fun agentsPlaceTheVoices() {
+        val l = Lyrics.from(reply("""[{"synced":true,"agents":[{"id":"a","role":"main"},{"id":"b","role":"voice"},{"id":"c","role":"group"}],
+            "line":[{"start":0,"value":"Ben"},{"start":1000,"value":"Sen"},{"start":2000,"value":"Biz ve onlar"}],
+            "cueLine":[{"index":0,"value":"Ben","agentId":"a","cue":[{"start":0,"value":"Ben"}]},
+                       {"index":1,"value":"Sen","agentId":"b","cue":[{"start":1000,"value":"Sen"}]},
+                       {"index":2,"start":2000,"value":"Biz","agentId":"a","cue":[{"start":2000,"value":"Biz"}]},
+                       {"index":2,"start":2500,"value":"ve onlar","agentId":"c","cue":[{"start":2500,"value":"ve"},{"start":2700,"value":"onlar"}]}]}]"""))
+        assertEquals(listOf("Ben", "Sen", "Biz", "ve onlar"), l.lines.map { it.text })
+        assertEquals(listOf(-1, 1, -1, 0), l.lines.indices.map(l::side))
+        assertEquals(3, l.lineAt(2.6)) // a shared line: each part has its own start
+        assertEquals(listOf("ve ", "onlar"), l.lines[3].words!!.map { it.text })
+    }
+
+    @Test
+    fun lrcVoicePrefix() {
+        val l = Lyrics.from(reply("""[{"synced":true,"line":[{"start":0,"value":"v1: <00:00.00>Ben"},{"start":1000,"value":"v2:Sen"}]}]"""))
+        assertEquals(listOf("Ben", "Sen"), l.lines.map { it.text })
+        assertEquals(listOf(-1, 1), l.lines.indices.map(l::side))
+        val solo = Lyrics.from(reply("""[{"synced":true,"line":[{"start":0,"value":"v1: Ben"}]}]"""))
+        assertEquals(0, solo.side(0)) // one voice only: no sides
+        assertEquals(0, Lyrics.from(reply("""[{"synced":true,"line":[{"start":0,"value":"v2: Sen"}]}]""")).side(0)) // even if not the first
+    }
+
+    @Test
+    fun duetPartsInStartOrder() {
+        val l = Lyrics.from(reply("""[{"synced":true,"agents":[{"id":"a","role":"main"},{"id":"b","role":"bg"}],
+            "line":[{"start":0,"value":"Bir iki"},{"start":1000,"value":"Üç"}],
+            "cueLine":[{"index":0,"start":0,"value":"Bir","agentId":"a","cue":[{"start":0,"value":"Bir"}]},
+                       {"index":0,"start":2000,"value":"iki","agentId":"b","cue":[{"start":2000,"value":"iki"}]},
+                       {"index":1,"start":1000,"value":"Üç","agentId":"a","cue":[{"start":1000,"value":"Üç"}]}]}]"""))
+        assertEquals(listOf("Bir", "Üç", "iki"), l.lines.map { it.text })
+        assertEquals(1, l.lineAt(1.5)) // the line at 1000 ms is not held back by the part at 2000 ms
+    }
+
+    @Test
     fun sungWordFollowsThePosition() {
         val l = Lyrics.from(reply("""[{"synced":true,"offset":100,"line":[{"start":0,"value":"<00:00.00>a <00:01.00>b <00:02.00>c"}]}]"""))
         assertEquals(0, l.wordAt(0, 0.5))

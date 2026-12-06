@@ -31,7 +31,9 @@ LyricsData {
             textFormat: ly.karaoke(index) ? Text.StyledText : Text.PlainText
             renderType: Text.CurveRendering // glyphs as curves: stay sharp while `scale` shrinks the other lines
             wrapMode: Text.Wrap
-            horizontalAlignment: Text.AlignHCenter
+            horizontalAlignment: ly.align(index)
+            // shrink toward the side the line keeps to, so a duet's lines stay on their edge
+            transformOrigin: horizontalAlignment === Text.AlignLeft ? Item.Left : horizontalAlignment === Text.AlignRight ? Item.Right : Item.Center
             readonly property bool on: !ly.synced || index === ly.line
             // one font size for all lines (no reflow); the current line grows and brightens smoothly
             font.pointSize: Qt.application.font.pointSize * 1.3

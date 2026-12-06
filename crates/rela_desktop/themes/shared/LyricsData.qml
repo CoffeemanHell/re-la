@@ -36,7 +36,13 @@ Item {
     function split(list) {
         const tag = /<(\d+):(\d+(?:\.\d+)?)>/g
         return list.map(l => {
-            const v = l.value || ""
+            let v = l.value || ""
+            // "v1:" / "v2:" / "v1000:" before a line (enhanced LRC duets): who sings it, v1000 being everyone
+            const who = v.match(/^\s*v(\d+):\s*/)
+            if (who) {
+                v = v.slice(who[0].length)
+                l = Object.assign({}, l, { value: v, side: who[1] === "1" ? -1 : who[1] === "1000" ? 0 : 1 })
+            }
             if (!v.match(tag)) return l
             const words = []
             let start = l.start, at = 0, m
@@ -58,24 +64,47 @@ Item {
     }
     // cueLine[i].cue = timed words or syllables of line[index]; each keeps the text up to the next one (its spaces).
     // Cues belong to cueLine.value (it may differ from the line's), so that becomes the line's text.
-    function withCues(list, cueLines) {
-        const out = list.slice()
-        for (const c of cueLines) {
-            const l = out[c.index], cues = c.cue || []
-            if (!l || !cues.length) continue
-            const v = c.value || l.value || ""
-            let at = 0
-            const pos = cues.map(q => { const i = v.indexOf(q.value, at); if (i >= 0) at = i + q.value.length; return i })
-            if (pos.some(i => i < 0)) continue // cues do not match the line text: keep it a plain line
-            const words = cues.map((q, k) => ({ start: q.start, value: v.slice(k ? pos[k] : 0, k + 1 < cues.length ? pos[k + 1] : v.length) }))
-            out[c.index] = Object.assign({}, l, { value: v, words: words })
-        }
-        return out
+    // With agents (songLyrics v2) each cueLine is one singer's part: a line sung by several becomes one line per part,
+    // and `side` places it: -1 the main voice (left), 1 another voice (right), 0 a group or backing vocals (middle).
+    function withCues(list, cueLines, agents) {
+        const role = {}
+        for (const a of Array.isArray(agents) ? agents : []) if (a && typeof a === "object") role[a.id] = a.role // a malformed field must not lose the lyrics
+        const parts = {}
+        for (const c of cueLines) (parts[c.index] = parts[c.index] || []).push(c)
+        const out = []
+        let split = false
+        list.forEach((l, i) => {
+            const cs = parts[i] || []
+            if (!cs.length) return out.push(l)
+            split = split || cs.length > 1
+            for (const c of cs) {
+                const r = role[c.agentId]
+                const own = cs.length > 1 // one of several parts: its own text and start, even without word timing
+                const base = Object.assign({}, l, own ? { value: c.value || "", start: c.start !== undefined ? c.start : l.start } : {},
+                                           r ? { side: r === "main" ? -1 : r === "voice" ? 1 : 0 } : {})
+                const cues = c.cue || []
+                const v = c.value || l.value || ""
+                let at = 0
+                const pos = cues.map(q => { const i = v.indexOf(q.value, at); if (i >= 0) at = i + q.value.length; return i })
+                if (!cues.length || pos.some(i => i < 0)) { out.push(base); continue } // cues do not match the line text: keep it a plain line
+                const words = cues.map((q, k) => ({ start: q.start, value: v.slice(k ? pos[k] : 0, k + 1 < cues.length ? pos[k + 1] : v.length) }))
+                out.push(Object.assign(base, { value: v, words: words }))
+            }
+        })
+        // a later part must not come before the next line: lineAt reads the lines in start order (ties keep their order)
+        return split ? out.map((l, k) => [l, k]).sort((a, b) => (a[0].start - b[0].start) || (a[1] - b[1])).map(p => p[0]) : out
+    }
+    // the main voice and another one both sing: themes put the main voice on the left, the other on the right
+    readonly property bool duet: lines.some(l => l.side === 1) && lines.some(l => l.side === undefined || l.side === -1)
+    // the alignment of line i: the middle unless a duet (Text.AlignLeft/Right/HCenter)
+    function align(i) {
+        const s = duet && lines[i] ? (lines[i].side === undefined ? -1 : lines[i].side) : 0
+        return s < 0 ? Text.AlignLeft : s > 0 ? Text.AlignRight : Text.AlignHCenter
     }
     // line i lights up word by word: it is the current line and has word timing
     function karaoke(i) { return synced && i === line && !!lines[i] && !!lines[i].words }
     // what a theme shows for line i (StyledText when karaoke(i)); `on`/`off`: colors of sung/unsung words
-    function lineText(i, on, off) { return karaoke(i) ? sung(lines[i], word, on, off) : lines[i].value || " " }
+    function lineText(i, on, off) { return karaoke(i) ? sung(lines[i], word, on, off) : (lines[i] || {}).value || " " } // a delegate may outlive a shorter list
     // the line as StyledText: sung words in `on`, the rest in `off`
     function sung(l, upto, on, off) {
         const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -104,7 +133,7 @@ Item {
             if (!pick) return
             synced = !!pick.synced
             offset = pick.offset || 0
-            raw = withCues(pick.line || [], pick.cueLine || [])
+            raw = withCues(pick.line || [], pick.cueLine || [], pick.agents)
         })
     }
     // later, not inside the binding update that triggered it (an immediate reply would loop the bindings)
