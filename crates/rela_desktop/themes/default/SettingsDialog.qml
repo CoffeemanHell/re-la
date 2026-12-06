@@ -298,6 +298,15 @@ Dialog {
                         Plain { text: qsTr("Diskte: %1").arg(Util.dataSize(Player.cacheBytes)); Layout.fillWidth: true }
                         Button { text: qsTr("Temizle"); icon.name: Util.icon("edit-clear-all"); enabled: Player.cacheBytes > 0; onClicked: Player.clearSongCache() }
                     }
+                    Plain {
+                        objectName: "packageStatus"
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: Player.packageSongs === 0 ? qsTr("re-with verileri: henüz eşitlenmedi.")
+                            : Player.packageComplete ? qsTr("re-with verileri: eşitlendi, %n şarkı diskte.", "", Player.packageSongs)
+                            : qsTr("re-with verileri: yarım kaldı, %n şarkı diskte. Kalanı sonraki eşitlemede gelir.", "", Player.packageSongs)
+                    }
+                    Hint { text: qsTr("Dalga biçimleri, ses analizi ve ses seviyeleri re-with'ten iner ve bu önbellekte kalır. Şarkı önbelleğini temizlemek onları silmez.") }
                 }
 
                 Page {

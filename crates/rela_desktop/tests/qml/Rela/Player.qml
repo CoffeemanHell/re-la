@@ -17,6 +17,8 @@ QtObject {
     property bool online: true
     property bool offline: false
     property double cacheBytes: 0
+    property int packageSongs: 0
+    property bool packageComplete: false
     property var audioDevices: []
     property bool signedIn: true
     property bool loginFailed: false
@@ -38,7 +40,7 @@ QtObject {
     property var waveform: []
     property var waveformRms: []
 
-    function reset() { calls = []; replies = {}; queue = []; index = -1; current = {}; station = {}; playing = false; hold = false; held = []; shuffle = false; repeat = 0; position = 0; duration = 0; bitrate = 0; streamInfo = ""; dj = false; connecting = false; loginFailed = false; online = true; offline = false; cacheBytes = 0; audioDevices = []; signedIn = true; options = { autoContinue: true, scrobble: true, nowPlaying: true } }
+    function reset() { calls = []; replies = {}; queue = []; index = -1; current = {}; station = {}; playing = false; hold = false; held = []; shuffle = false; repeat = 0; position = 0; duration = 0; bitrate = 0; streamInfo = ""; dj = false; connecting = false; loginFailed = false; online = true; offline = false; cacheBytes = 0; packageSongs = 0; packageComplete = false; audioDevices = []; signedIn = true; options = { autoContinue: true, scrobble: true, nowPlaying: true } }
     function rec(c) { calls = calls.concat([c]) }
     signal raiseRequested()
     function setStatus(t) { status = t; rec(["setStatus", t]) }

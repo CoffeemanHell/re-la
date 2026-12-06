@@ -103,6 +103,9 @@ pub struct PlayerSnapshot {
     pub online: bool,
     pub offline: bool, // no server, but songs of the queue are on disk
     pub cache_bytes: u64, // what the song cache holds
+    /// re-with's package on disk: songs held, and whether the last sync got all the manifest gave ("" etag: not)
+    pub package_songs: u64,
+    pub package_complete: bool,
     pub audio_devices: Vec<(String, String)>, // (name, description), once asked for
     pub signed_in: bool,
     pub login_failed: bool, // status says why the last connect failed
@@ -520,6 +523,8 @@ impl PlayerCore {
             online: self.online,
             offline: self.offline,
             cache_bytes: self.cache_bytes,
+            package_songs: self.package_have.len() as u64,
+            package_complete: !self.package_etag.is_empty(),
             audio_devices: self.audio_devices.clone(),
             signed_in: !self.login.token.is_empty(),
             login_failed: self.login_failed,

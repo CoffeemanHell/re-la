@@ -51,6 +51,8 @@ pub mod ffi {
         #[qproperty(QList_QVariant, waveform_rms, cxx_name = "waveformRms", READ, NOTIFY = waveform_changed)]
         #[qproperty(QMap_QString_QVariant, options, READ, NOTIFY = options_changed)]
         #[qproperty(f64, cache_bytes, cxx_name = "cacheBytes", READ, NOTIFY = options_changed)] // what the song cache holds
+        #[qproperty(i32, package_songs, cxx_name = "packageSongs", READ, NOTIFY = options_changed)] // re-with metadata held on disk
+        #[qproperty(bool, package_complete, cxx_name = "packageComplete", READ, NOTIFY = options_changed)] // last sync got it all
         #[qproperty(QList_QVariant, audio_devices, cxx_name = "audioDevices", READ, NOTIFY = options_changed)] // [{name, description}], after refreshAudioDevices
         #[qproperty(QString, theme, READ, WRITE = set_theme, NOTIFY = theme_changed)]
         #[cxx_name = "PlayerCore"]
@@ -196,6 +198,8 @@ pub struct PlayerRust {
     online: bool,
     offline: bool,
     cache_bytes: f64,
+    package_songs: i32,
+    package_complete: bool,
     audio_devices: QList<QVariant>,
     signed_in: bool,
     login_failed: bool,
@@ -307,6 +311,8 @@ impl ffi::RustPlayer {
             r.stream_info = QString::from(s.stream_info.as_str());
             if ch.options {
                 r.cache_bytes = s.cache_bytes as f64;
+                r.package_songs = s.package_songs as i32;
+                r.package_complete = s.package_complete;
                 r.audio_devices = s.audio_devices.iter().map(|(n, d)| to_qvariant(&json!({"name": n, "description": d}))).collect();
                 r.options = to_qvariant_map(&Value::Object(s.options));
             }

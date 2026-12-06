@@ -634,6 +634,9 @@ Item {
             mouseClick(named("cache_5"))
             compare(Player.options.offlineGb, 5)
             verify(named("cache_5").on)
+            Player.packageSongs = 12
+            Player.packageComplete = true
+            compare(named("packageStatus").text, "RE-WITH VERİLERİ: EŞİTLENDİ, 12 ŞARKI DİSKTE.")
         }
         function test_shortcuts_are_set_by_pressing_the_keys() {
             const m = createTemporaryObject(mainWindow, null)

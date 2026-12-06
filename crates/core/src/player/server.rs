@@ -52,6 +52,7 @@ impl PlayerCore {
         let _ = std::fs::remove_file(self.package_file());
         self.package_etag.clear();
         self.package_have.clear();
+        self.changes.options = true;
         self.swap = None; // the old queue belongs to this account
         self.persist_seq += 1; // a pending queue save must not go out with the next login's token
         self.jobs.push(Job::CancelDownload); // also the waveform prefetch
