@@ -518,7 +518,7 @@ private fun LyricLines(ly: Lyrics, position: Double, seek: Boolean) {
                 // one weight for every synced line: a line turning bold would rewrap and jump
                 fontWeight = if (ly.synced) FontWeight.Bold else null,
                 color = color,
-                textAlign = TextAlign.Start,
+                textAlign = when (ly.side(i)) { 0 -> if (ly.duet) TextAlign.Center else TextAlign.Start; 1 -> TextAlign.End; else -> TextAlign.Start },
             )
         }
     } }
