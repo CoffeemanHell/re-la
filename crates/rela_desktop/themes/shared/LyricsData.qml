@@ -115,21 +115,24 @@ Item {
         const out = list[0].start - off >= min ? [{ start: off, value: "", gap: true, side: 0, until: list[0].start }] : []
         const blank = l => !l.words && !(l.value || "").trim()
         let latest = -Infinity
-        for (let i = 0; i < list.length; i++) {
+        for (let i = 0; i < list.length;) {
             const l = list[i]
             if (blank(l)) {
                 let j = i + 1
                 while (j < list.length && blank(list[j])) j++
-                if (j < list.length && list[j].start - l.start >= min) {
-                    out.push(Object.assign({}, l, { gap: true, side: 0, until: list[j].start }))
-                    i = j - 1 // the empty lines after it are part of the break
-                    continue
-                }
+                const start = Math.max(l.start, latest) // no break while an earlier line still sings
+                if (j < list.length && list[j].start - start >= min)
+                    out.push(Object.assign({}, l, { start: start, gap: true, side: 0, until: list[j].start })) // the empty lines after it are part of it
+                else
+                    for (let k = i; k < j; k++) out.push(list[k]) // too short: the run stays as it is, walked once
+                i = j
+                continue
             }
             out.push(l)
+            i++
             if (l.end === undefined) continue
             latest = Math.max(latest, l.end)
-            const next = list[i + 1]
+            const next = list[i]
             if (next && next.start - latest >= min) out.push({ start: latest, value: "", gap: true, side: 0, until: next.start })
         }
         return out

@@ -133,11 +133,11 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val offsetMs: Long
                 if (blank(l)) {
                     var j = i + 1
                     while (j < lines.size && blank(lines[j])) j++
-                    if (j < lines.size && lines[j].startMs - l.startMs >= min) {
-                        out += l.copy(side = 0, gapUntilMs = lines[j].startMs)
-                        i = j // the empty lines after it are part of the break
-                        continue
-                    }
+                    val start = maxOf(l.startMs, latest) // no break while an earlier line still sings
+                    if (j < lines.size && lines[j].startMs - start >= min) out += l.copy(startMs = start, side = 0, gapUntilMs = lines[j].startMs) // the empty lines after it are part of it
+                    else out += lines.subList(i, j) // too short: the run stays as it is, walked once
+                    i = j
+                    continue
                 }
                 out += l
                 i++

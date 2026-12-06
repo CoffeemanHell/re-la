@@ -303,6 +303,11 @@ Item {
             tryVerify(() => l.lines.length === 5)
             compare(l.lines.map(x => x.gap ? "-" : x.value).join(""), "ABC-D") // no break while A still sings
             compare(l.lines[3].start, 20000)
+            liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 0, value: "A", end: 20000 }, { start: 1000, value: "" },
+                                                                 { start: 10000, value: "C" }, { start: 12000, value: "" }, { start: 30000, value: "D" }] })
+            tryVerify(() => l.lines.length === 5)
+            compare(l.lines.map(x => x.gap ? "-" : x.value).join(""), "A" + "C-D") // the empty line under A is no break
+            compare(l.lines[1].gap, undefined); compare(l.lines[3].start, 20000)
         }
         function test_word_timed_lyrics() {
             liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 1000, value: "<00:01.00>Bir <00:01.50>iki & <00:02.25>üç" }, { start: 5000, value: "düz" }] })

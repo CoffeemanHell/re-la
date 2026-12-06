@@ -160,6 +160,10 @@ class LyricsTest {
             {"start":10000,"value":"C","end":11000},{"start":30000,"value":"D"}]}""")
         assertEquals("ABC-D", overlap.lines.joinToString("") { if (it.gapUntilMs != null) "-" else it.text }) // no break while A still sings
         assertEquals(20000L, overlap.lines[3].startMs)
+        val under = of("""{"synced":true,"lines":[{"start":0,"value":"A","end":20000},{"start":1000,"value":""},
+            {"start":10000,"value":"C"},{"start":12000,"value":""},{"start":30000,"value":"D"}]}""")
+        assertEquals(listOf(null, null, null, 30000L, null), under.lines.map { it.gapUntilMs }) // the empty line under A is no break
+        assertEquals(20000L, under.lines[3].startMs)
     }
 
     @Test
