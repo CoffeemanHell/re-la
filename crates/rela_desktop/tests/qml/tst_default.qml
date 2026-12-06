@@ -288,6 +288,22 @@ Item {
             compare(l.gapDone, 0.5)
             compare(l.lineText(0, "#fff", "#888"), "<font color='#fff'>●</font> <font color='#fff'>●</font> <font color='#888'>●</font>")
         }
+        function test_break_edges() { // the offset moves the intro; empty lines in a row are one break; overlapping lines hold it back
+            liveLyrics("ok", { synced: true, offset: 1000, lines: [{ start: 5000, value: "a" }] })
+            const l = make(lyrics, { live: true })
+            tryVerify(() => l.lines.length === 1) // shown at 4 s: no intro break
+            liveLyrics("ok", { synced: true, offset: -2000, lines: [{ start: 4000, value: "a" }] })
+            tryVerify(() => l.lines.length === 2)
+            compare(l.lines[0].start, -2000)
+            liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 0, value: "a" }, { start: 1000, value: "" }, { start: 3000, value: "" }, { start: 7000, value: "b" }] })
+            tryVerify(() => l.lines.length === 3)
+            compare(l.lines[1].until, 7000)
+            liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 0, value: "A", end: 20000 }, { start: 1000, value: "B", end: 2000 },
+                                                                 { start: 10000, value: "C", end: 11000 }, { start: 30000, value: "D" }] })
+            tryVerify(() => l.lines.length === 5)
+            compare(l.lines.map(x => x.gap ? "-" : x.value).join(""), "ABC-D") // no break while A still sings
+            compare(l.lines[3].start, 20000)
+        }
         function test_word_timed_lyrics() {
             liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 1000, value: "<00:01.00>Bir <00:01.50>iki & <00:02.25>üç" }, { start: 5000, value: "düz" }] })
             Subwave.elapsedMs = 1600

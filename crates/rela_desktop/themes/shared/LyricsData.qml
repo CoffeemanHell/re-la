@@ -10,7 +10,7 @@ Item {
     property bool live: false
     readonly property string songId: live ? Subwave.now.id || "" : song && song.id ? song.id : ""
     property var raw: []        // lines as they come; `lines` is them with word timing split out
-    readonly property var lines: withGaps(split(raw), synced)
+    readonly property var lines: withGaps(split(raw), synced, offset)
     property bool synced: false
     property int offset: 0      // ms; positive shows lines sooner (OpenSubsonic)
     property bool loading: false
@@ -73,7 +73,7 @@ Item {
     // and `side` places it: -1 the main voice (left), 1 another voice (right), 0 a group (middle); `who` is the singer's name.
     // Backing vocals (role bg) go under the part before them as `bg`, unless the line has no other part.
     function withCues(list, cueLines, agents) {
-        const role = {}, name = {}
+        const role = Object.create(null), name = Object.create(null) // no inherited keys: an agent may be called "constructor"
         for (const a of Array.isArray(agents) ? agents : []) if (a && typeof a === "object") { role[a.id] = a.role; if (a.name) name[a.id] = String(a.name) } // a malformed field must not lose the lyrics
         const parts = {}
         for (const c of cueLines) (parts[c.index] = parts[c.index] || []).push(c)
@@ -106,19 +106,32 @@ Item {
         // a later part must not come before the next line: lineAt reads the lines in start order (ties keep their order)
         return split ? out.map((l, k) => [l, k]).sort((a, b) => (a[0].start - b[0].start) || (a[1] - b[1])).map(p => p[0]) : out
     }
-    // Instrumental breaks of 5 s or more become lines of their own ({gap, until}): before the first line, an empty
-    // LRC line, and the time after a line's end (songLyrics v2 line.end) up to the next one.
-    function withGaps(list, timed) {
+    // Instrumental breaks of 5 s or more become lines of their own ({gap, until}): before the first line (on the
+    // playback clock, so after `off`), a run of empty LRC lines, and the time after the latest end so far
+    // (songLyrics v2 line.end; lines may overlap) up to the next line.
+    function withGaps(list, timed, off) {
         const min = 5000
         if (!timed || !list.length) return list
-        const out = list[0].start >= min ? [{ start: 0, value: "", gap: true, side: 0, until: list[0].start }] : []
-        list.forEach((l, i) => {
-            const next = list[i + 1]
-            if (next && !l.words && !(l.value || "").trim() && next.start - l.start >= min)
-                return out.push(Object.assign({}, l, { gap: true, side: 0, until: next.start }))
+        const out = list[0].start - off >= min ? [{ start: off, value: "", gap: true, side: 0, until: list[0].start }] : []
+        const blank = l => !l.words && !(l.value || "").trim()
+        let latest = -Infinity
+        for (let i = 0; i < list.length; i++) {
+            const l = list[i]
+            if (blank(l)) {
+                let j = i + 1
+                while (j < list.length && blank(list[j])) j++
+                if (j < list.length && list[j].start - l.start >= min) {
+                    out.push(Object.assign({}, l, { gap: true, side: 0, until: list[j].start }))
+                    i = j - 1 // the empty lines after it are part of the break
+                    continue
+                }
+            }
             out.push(l)
-            if (next && l.end !== undefined && next.start - l.end >= min) out.push({ start: l.end, value: "", gap: true, side: 0, until: next.start })
-        })
+            if (l.end === undefined) continue
+            latest = Math.max(latest, l.end)
+            const next = list[i + 1]
+            if (next && next.start - latest >= min) out.push({ start: latest, value: "", gap: true, side: 0, until: next.start })
+        }
         return out
     }
     // the main voice and another one both sing: themes put the main voice on the left, the other on the right

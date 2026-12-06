@@ -117,19 +117,34 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val offsetMs: Long
             return if (parts.values.any { it.size > 1 }) out.sortedBy { it.startMs } else out
         }
 
-        /** Instrumental breaks of 5 s or more become lines of their own: before the first line, an empty LRC line,
-         *  and the time after a line's end (songLyrics v2 line.end) up to the next one. They sit in the middle. */
-        private fun withGaps(lines: List<Line>): List<Line> {
+        /** Instrumental breaks of 5 s or more become lines of their own: before the first line (on the playback clock,
+         *  so after [offsetMs]), a run of empty LRC lines, and the time after the latest end so far (songLyrics v2
+         *  line.end; lines may overlap) up to the next line. They sit in the middle. */
+        private fun withGaps(lines: List<Line>, offsetMs: Long): List<Line> {
             val min = 5000
             if (lines.isEmpty()) return lines
             val out = mutableListOf<Line>()
-            if (lines[0].startMs >= min) out += Line(0, "", side = 0, gapUntilMs = lines[0].startMs)
-            for ((i, l) in lines.withIndex()) {
-                val next = lines.getOrNull(i + 1)
-                if (next != null && l.words == null && l.text.isBlank() && next.startMs - l.startMs >= min) { out += l.copy(side = 0, gapUntilMs = next.startMs); continue }
+            if (lines[0].startMs - offsetMs >= min) out += Line(offsetMs, "", side = 0, gapUntilMs = lines[0].startMs)
+            fun blank(l: Line) = l.words == null && l.text.isBlank()
+            var latest = Long.MIN_VALUE
+            var i = 0
+            while (i < lines.size) {
+                val l = lines[i]
+                if (blank(l)) {
+                    var j = i + 1
+                    while (j < lines.size && blank(lines[j])) j++
+                    if (j < lines.size && lines[j].startMs - l.startMs >= min) {
+                        out += l.copy(side = 0, gapUntilMs = lines[j].startMs)
+                        i = j // the empty lines after it are part of the break
+                        continue
+                    }
+                }
                 out += l
-                val end = l.endMs
-                if (next != null && end != null && next.startMs - end >= min) out += Line(end, "", side = 0, gapUntilMs = next.startMs)
+                i++
+                val end = l.endMs ?: continue
+                latest = maxOf(latest, end)
+                val next = lines.getOrNull(i)
+                if (next != null && next.startMs - latest >= min) out += Line(latest, "", side = 0, gapUntilMs = next.startMs)
             }
             return out
         }
@@ -148,7 +163,8 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val offsetMs: Long
             }
             val synced = (track["synced"] as? JsonPrimitive)?.booleanOrNull == true
             val cued = withCues(lines, track.listOf("cueLine"), track.listOf("agents"))
-            return Lyrics(if (synced) withGaps(cued) else cued, synced, Song(track).num("offset").toLong())
+            val offset = Song(track).num("offset").toLong()
+            return Lyrics(if (synced) withGaps(cued, offset) else cued, synced, offset)
         }
     }
 }

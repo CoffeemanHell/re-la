@@ -150,6 +150,19 @@ class LyricsTest {
     }
 
     @Test
+    fun breakEdges() {
+        fun of(j: String) = Lyrics.of(Json.parseToJsonElement(j) as JsonObject)
+        assertEquals(1, of("""{"synced":true,"offset":1000,"lines":[{"start":5000,"value":"a"}]}""").lines.size) // shown at 4 s: no intro break
+        assertEquals(-2000L, of("""{"synced":true,"offset":-2000,"lines":[{"start":4000,"value":"a"}]}""").lines[0].startMs)
+        val run = of("""{"synced":true,"lines":[{"start":0,"value":"a"},{"start":1000,"value":""},{"start":3000,"value":""},{"start":7000,"value":"b"}]}""")
+        assertEquals(listOf(null, 7000L, null), run.lines.map { it.gapUntilMs }) // empty lines in a row are one break
+        val overlap = of("""{"synced":true,"lines":[{"start":0,"value":"A","end":20000},{"start":1000,"value":"B","end":2000},
+            {"start":10000,"value":"C","end":11000},{"start":30000,"value":"D"}]}""")
+        assertEquals("ABC-D", overlap.lines.joinToString("") { if (it.gapUntilMs != null) "-" else it.text }) // no break while A still sings
+        assertEquals(20000L, overlap.lines[3].startMs)
+    }
+
+    @Test
     fun sungWordFollowsThePosition() {
         val l = Lyrics.from(reply("""[{"synced":true,"offset":100,"line":[{"start":0,"value":"<00:00.00>a <00:01.00>b <00:02.00>c"}]}]"""))
         assertEquals(0, l.wordAt(0, 0.5))
