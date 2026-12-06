@@ -112,7 +112,8 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val offsetMs: Long
                     got += if (cues.isEmpty() || pos.any { it < 0 }) base
                     else base.copy(text = v, words = cues.mapIndexed { k, q -> Word(Song(q).num("start").toLong(), v.substring(if (k == 0) 0 else pos[k], pos.getOrElse(k + 1) { v.length })) })
                 }
-                got.mapIndexed { k, g -> bgs[k]?.let { g.copy(bg = it.joinToString(" ")) } ?: g }
+                // shortcut: 300 characters of backing vocals per line keep one row's layout small; a real song has far fewer
+                got.mapIndexed { k, g -> bgs[k]?.let { g.copy(bg = it.joinToString(" ").take(300)) } ?: g }
             }
             // a later part must not come before the next line: lineAt reads the lines in start order (sortedBy keeps ties in order)
             return if (parts.values.any { it.size > 1 }) out.sortedBy { it.startMs } else out

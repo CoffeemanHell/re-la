@@ -102,9 +102,15 @@ Item {
                 out.push(Object.assign(base, { value: v, words: words }))
             }
         })
-        for (const k in bgs) out[k] = Object.assign({}, out[k], { bg: bgs[k].join(" ") })
+        // shortcut: 300 characters of backing vocals per line keep one row's layout small; a real song has far fewer
+        for (const k in bgs) out[k] = Object.assign({}, out[k], { bg: bgs[k].join(" ").slice(0, 300) })
         // a later part must not come before the next line: lineAt reads the lines in start order (ties keep their order)
         return split ? out.map((l, k) => [l, k]).sort((a, b) => (a[0].start - b[0].start) || (a[1] - b[1])).map(p => p[0]) : out
+    }
+    // the lines as the server sent them, with only the fields read from them: gap, side, who and bg are the client's own
+    function own(list) {
+        return (Array.isArray(list) ? list : []).map(l => Object.assign({ start: l && l.start, value: l && l.value },
+                                                                       l && Number.isFinite(l.end) ? { end: l.end } : {}))
     }
     // Instrumental breaks of 5 s or more become lines of their own ({gap, until}): before the first line (on the
     // playback clock, so after `off`), a run of empty LRC lines, and the time after the latest end so far
@@ -195,13 +201,13 @@ Item {
             if (!pick) return
             synced = !!pick.synced
             offset = pick.offset || 0
-            raw = withCues(pick.line || [], pick.cueLine || [], pick.agents)
+            raw = withCues(own(pick.line), pick.cueLine || [], pick.agents)
         })
     }
     // later, not inside the binding update that triggered it (an immediate reply would loop the bindings)
     onSongIdChanged: Qt.callLater(load)
     onActiveChanged: Qt.callLater(load)
-    Binding { target: ly; property: "raw"; value: Subwave.lyrics.lines || []; when: ly.live }
+    Binding { target: ly; property: "raw"; value: ly.own(Subwave.lyrics.lines); when: ly.live }
     Binding { target: ly; property: "synced"; value: !!Subwave.lyrics.synced; when: ly.live }
     Binding { target: ly; property: "offset"; value: Subwave.lyrics.offset || 0; when: ly.live }
     Binding { target: ly; property: "loading"; value: ly.lyState === "loading" || ly.lyState === "retry"; when: ly.live }

@@ -288,6 +288,14 @@ Item {
             compare(l.gapDone, 0.5)
             compare(l.lineText(0, "#fff", "#888"), "<font color='#fff'>●</font> <font color='#fff'>●</font> <font color='#888'>●</font>")
         }
+        function test_server_fields_are_not_the_clients() { // a row's own gap is no break; a bad end is no end
+            liveLyrics("ok", { synced: false, lines: [{ start: 0, value: "a", gap: true, bg: 5 }] })
+            const l = make(lyrics, { live: true })
+            tryVerify(() => l.lines.length === 1)
+            verify(!l.styled(0)); compare(l.lineText(0, "#fff", "#888"), "a")
+            liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 0, value: "a", end: {} }, { start: 9000, value: "b" }] })
+            tryVerify(() => l.lines.length === 2 && l.lines[1].value === "b")
+        }
         function test_break_edges() { // the offset moves the intro; empty lines in a row are one break; overlapping lines hold it back
             liveLyrics("ok", { synced: true, offset: 1000, lines: [{ start: 5000, value: "a" }] })
             const l = make(lyrics, { live: true })
