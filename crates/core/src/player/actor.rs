@@ -313,7 +313,11 @@ async fn run(
                         let relay = crate::queue::text(core.options.get("relayUrl").unwrap_or(&Value::Null));
                         let url = (core.is_online() && !id.is_empty() && !id.starts_with("sw:"))
                             .then(|| crate::relay::url(&core.login.server, &relay, &["waveform", &id]))
-                            .flatten();
+                            .flatten()
+                            .map(|mut u| {
+                                u.set_query(Some("v=2")); // with its colours and cutoff (an older relay gives the levels)
+                                u
+                            });
                         let (login, http, waves) = (core.login.clone(), http.clone(), waves.clone());
                         tokio::spawn(async move {
                             let held = crate::waveform::cached(&waves, &login.server, &id);

@@ -1,14 +1,18 @@
-//! `<dir>/<id>.wf`: a song's levels and the key (size, suffix) they were made from; `<dir>/<id>.snd`: its sound
+//! `<dir>/<id>.wf`: a song's levels, colours and cutoff (`mood`) and the key (size, suffix) they were made from (`RWF1`
+//! files, from before the colours, are served as they are until made again); `<dir>/<id>.snd`: its sound
 //! (tempo, key, energy), one line of text with the key and the analysis version; `<dir>/<id>.lu`: its loudness, the
 //! same way. Written to a temp file and renamed, so a crash never leaves half a file.
 use super::loudness::{self, Loudness};
 use super::sound::{self, Sound};
+use super::mood::Mood;
 use super::{BINS, Levels};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::PathBuf;
 
-const MAGIC: &[u8; 4] = b"RWF1";
+const MAGIC: &[u8; 4] = b"RWF2";
+/// Levels only: served as they are (the clients take both) and made again.
+const MAGIC_V1: &[u8; 4] = b"RWF1";
 
 /// What a song's file looked like when its levels were made: a new size or type means a new file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,45 +43,85 @@ pub fn encode(key: &Key, l: &Levels) -> Vec<u8> {
     b.extend_from_slice(&(l.peaks.len() as u16).to_le_bytes());
     b.extend_from_slice(&l.peaks);
     b.extend_from_slice(&l.rms);
+    let colours = l.mood.rgb.len().min(3 * u16::MAX as usize) / 3;
+    b.extend_from_slice(&(colours as u16).to_le_bytes());
+    b.extend_from_slice(&l.mood.rgb[..3 * colours]);
+    b.extend_from_slice(&l.mood.cutoff.to_le_bytes());
     b
 }
 
-/// The key and where the body (`bins` u16 LE, peaks, RMS) starts.
-fn header(b: &[u8]) -> Option<(Key, usize)> {
-    if b.get(..4)? != MAGIC {
-        return None;
-    }
+/// The key, where the body starts and whether it has colours (`RWF2`).
+fn header(b: &[u8]) -> Option<(Key, usize, bool)> {
+    let v2 = match b.get(..4)? {
+        m if m == MAGIC => true,
+        m if m == MAGIC_V1 => false,
+        _ => return None,
+    };
     let size = u64::from_le_bytes(b.get(4..12)?.try_into().ok()?);
     let len = *b.get(12)? as usize;
     let suffix = String::from_utf8(b.get(13..13 + len)?.to_vec()).ok()?;
-    Some((Key { size, suffix }, 13 + len))
+    Some((Key { size, suffix }, 13 + len, v2))
 }
 
-/// The part the clients get, checked to be whole.
+fn u16_at(b: &[u8], at: usize) -> Option<usize> {
+    Some(u16::from_le_bytes(b.get(at..at + 2)?.try_into().ok()?) as usize)
+}
+
+/// The length of the levels' part of a body: `bins` u16 LE, peaks, RMS.
+fn levels_len(body: &[u8]) -> Option<usize> {
+    let bins = u16_at(body, 0)?;
+    (bins > 0).then_some(2 + 2 * bins)
+}
+
+/// The part the clients get, checked to be whole: the levels, then (`RWF2`) the colours' count u16 LE, the colours
+/// (low, middle, high bytes each) and the cutoff (Hz, u32 LE).
 pub fn body(b: &[u8]) -> Option<&[u8]> {
-    let (_, at) = header(b)?;
+    let (_, at, v2) = header(b)?;
     let body = b.get(at..)?;
-    let bins = u16::from_le_bytes(body.get(..2)?.try_into().ok()?) as usize;
-    (bins > 0 && body.len() == 2 + 2 * bins).then_some(body)
+    let levels = levels_len(body)?;
+    let len = if v2 { levels + 2 + 3 * u16_at(body, levels)? + 4 } else { levels };
+    (body.len() == len).then_some(body)
+}
+
+/// A whole body as the clients from before the colours take it: the levels only.
+pub fn levels_body(body: &[u8]) -> &[u8] {
+    &body[..levels_len(body).unwrap_or(0).min(body.len())]
 }
 
 pub fn decode(b: &[u8]) -> Option<(Key, Levels)> {
-    let (key, _) = header(b)?;
+    let (key, _, v2) = header(b)?;
     let body = body(b)?;
-    let bins = (body.len() - 2) / 2;
-    Some((key, Levels { peaks: body[2..2 + bins].to_vec(), rms: body[2 + bins..].to_vec() }))
+    let bins = (levels_len(body)? - 2) / 2;
+    let mood = if v2 {
+        let at = 2 + 2 * bins;
+        let colours = u16_at(body, at)?;
+        let cutoff = u32::from_le_bytes(body.get(at + 2 + 3 * colours..)?.try_into().ok()?);
+        Mood { rgb: body[at + 2..at + 2 + 3 * colours].to_vec(), cutoff }
+    } else {
+        Mood::default()
+    };
+    Some((key, Levels { peaks: body[2..2 + bins].to_vec(), rms: body[2 + bins..2 + 2 * bins].to_vec(), mood }))
 }
 
-/// A file's key from its first bytes, if the file is as long as its header says (a cut file is made again).
-fn peek(path: &std::path::Path) -> Option<Key> {
-    use std::io::Read;
-    let f = std::fs::File::open(path).ok()?;
+/// A file's key and whether it has colours, if the file is as long as its header says (a cut file is made again).
+fn peek(path: &std::path::Path) -> Option<(Key, bool)> {
+    use std::io::{Read, Seek};
+    let mut f = std::fs::File::open(path).ok()?;
     let len = f.metadata().ok()?.len();
     let mut b = Vec::with_capacity(4 + 8 + 1 + 255 + 2);
-    f.take(4 + 8 + 1 + 255 + 2).read_to_end(&mut b).ok()?;
-    let (key, at) = header(&b)?;
-    let bins = u16::from_le_bytes(b.get(at..at + 2)?.try_into().ok()?) as u64;
-    (bins > 0 && len == at as u64 + 2 + 2 * bins).then_some(key)
+    (&mut f).take(4 + 8 + 1 + 255 + 2).read_to_end(&mut b).ok()?;
+    let (key, at, v2) = header(&b)?;
+    let bins = u16_at(&b, at)? as u64;
+    let levels = at as u64 + 2 + 2 * bins;
+    let whole = if v2 {
+        let mut c = [0u8; 2];
+        f.seek(std::io::SeekFrom::Start(levels)).ok()?;
+        f.read_exact(&mut c).ok()?;
+        levels + 2 + 3 * u64::from(u16::from_le_bytes(c)) + 4
+    } else {
+        levels
+    };
+    (bins > 0 && len == whole).then_some((key, v2))
 }
 
 /// A `.snd` line: `version size suffix bpm key energy intro outro lufs steady print…`; None when broken or of another
@@ -117,6 +161,8 @@ fn parse_loud(line: &str) -> Option<(Key, Loudness)> {
 pub struct Store {
     dir: PathBuf,
     keys: HashMap<String, Key>,
+    /// Waveforms without colours (`RWF1`): served, and made again.
+    old: HashSet<String>,
     sounds: HashMap<String, (Key, Sound)>,
     /// The key the loudness was made from and the song's own gain (None: nothing to measure).
     louds: HashMap<String, (Key, Option<f32>)>,
@@ -125,8 +171,9 @@ pub struct Store {
     members: HashMap<String, Vec<String>>,
     /// Albums whose gain was worked out (None: a song of it has no loudness yet, or nothing to measure).
     album_gains: HashMap<String, Option<f32>>,
-    /// Each waveform body's `hash`, worked out when first asked for and dropped when the song's levels change.
-    hashes: HashMap<String, String>,
+    /// Each waveform body's `hash` (levels only, whole), worked out when first asked for and dropped when the song's
+    /// levels change.
+    hashes: HashMap<String, (String, String)>,
 }
 
 impl Store {
@@ -135,7 +182,7 @@ impl Store {
         let work = dir.join(".work");
         let _ = std::fs::remove_dir_all(&work);
         std::fs::create_dir_all(&work)?;
-        let (mut keys, mut sounds, mut louds) = (HashMap::new(), HashMap::new(), HashMap::new());
+        let (mut keys, mut sounds, mut louds, mut old) = (HashMap::new(), HashMap::new(), HashMap::new(), HashSet::new());
         for e in std::fs::read_dir(&dir)? {
             let path = e?.path();
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
@@ -143,8 +190,11 @@ impl Store {
                 let _ = std::fs::remove_file(&path);
             } else if let Some(id) = name.strip_suffix(".wf")
                 && safe_id(id)
-                && let Some(key) = peek(&path)
+                && let Some((key, v2)) = peek(&path)
             {
+                if !v2 {
+                    old.insert(id.to_string());
+                }
                 keys.insert(id.to_string(), key);
             } else if let Some(id) = name.strip_suffix(".snd")
                 && safe_id(id)
@@ -171,7 +221,7 @@ impl Store {
             }
         }
         let (album_of, members, album_gains) = Default::default();
-        Ok(Store { dir, keys, sounds, louds, album_of, members, album_gains, hashes: HashMap::new() })
+        Ok(Store { dir, keys, old, sounds, louds, album_of, members, album_gains, hashes: HashMap::new() })
     }
 
     pub fn work_dir(&self) -> PathBuf {
@@ -180,6 +230,11 @@ impl Store {
 
     pub fn key(&self, id: &str) -> Option<&Key> {
         self.keys.get(id)
+    }
+
+    /// The song's waveform was made from a file with this key, colours and all.
+    pub fn wave_current(&self, id: &str, key: &Key) -> bool {
+        self.keys.get(id) == Some(key) && !self.old.contains(id)
     }
 
     /// Every song with a waveform, a sound or a loudness.
@@ -319,6 +374,7 @@ impl Store {
         std::fs::write(&tmp, encode(key, l))?;
         std::fs::rename(&tmp, &path)?;
         self.keys.insert(id.to_string(), key.clone());
+        self.old.remove(id);
         self.hashes.remove(id);
         Ok(())
     }
@@ -330,20 +386,22 @@ impl Store {
             let _ = std::fs::remove_file(p);
         }
         self.keys.remove(id);
+        self.old.remove(id);
         self.hashes.remove(id);
         self.sounds.remove(id);
         self.louds.remove(id);
         self.album_changed(id);
     }
 
-    /// The `hash` of the body `/waveform/{id}` gives; None without a whole waveform.
-    pub fn wave_hash(&mut self, id: &str) -> Option<String> {
-        if let Some(h) = self.hashes.get(id) {
-            return Some(h.clone());
+    /// The `hash` of the body `/waveform/{id}` gives (`colours`: as `?v=2` asks, else the levels only); None without a
+    /// whole waveform.
+    pub fn wave_hash(&mut self, id: &str, colours: bool) -> Option<String> {
+        if !self.hashes.contains_key(id) {
+            let file = self.read(id)?;
+            let b = body(&file)?;
+            self.hashes.insert(id.to_string(), (hash(levels_body(b)), hash(b)));
         }
-        let h = hash(body(&self.read(id)?)?);
-        self.hashes.insert(id.to_string(), h.clone());
-        Some(h)
+        self.hashes.get(id).map(|(levels, whole)| if colours { whole } else { levels }.clone())
     }
 
     pub fn read(&self, id: &str) -> Option<Vec<u8>> {
@@ -357,7 +415,7 @@ mod tests {
     use crate::waveform::{BINS, Levels};
 
     fn levels(v: u8) -> Levels {
-        Levels { peaks: vec![v; BINS], rms: vec![v / 2; BINS] }
+        Levels { peaks: vec![v; BINS], rms: vec![v / 2; BINS], mood: Mood { rgb: vec![v; 3 * 4], cutoff: 16_000 } }
     }
 
     fn key(size: u64) -> Key {
@@ -370,15 +428,18 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let mut st = Store::open(dir).unwrap();
         let key = Key { size: 1, suffix: "mp3".into() };
-        assert_eq!(st.wave_hash("a"), None);
+        assert_eq!(st.wave_hash("a", true), None);
         st.save("a", &key, &levels(10)).unwrap();
-        let first = st.wave_hash("a").unwrap();
+        let first = st.wave_hash("a", true).unwrap();
         assert_eq!(first.len(), 16);
-        assert_eq!(st.wave_hash("a").as_deref(), Some(first.as_str()));
+        assert_eq!(st.wave_hash("a", true).as_deref(), Some(first.as_str()));
+        let b = st.read("a").unwrap();
+        assert_eq!(st.wave_hash("a", false).unwrap(), hash(levels_body(body(&b).unwrap())), "the levels' own hash");
+        assert_ne!(st.wave_hash("a", false).unwrap(), first);
         st.save("a", &key, &levels(20)).unwrap();
-        assert_ne!(st.wave_hash("a").unwrap(), first, "new levels, new hash");
+        assert_ne!(st.wave_hash("a", true).unwrap(), first, "new levels, new hash");
         st.remove("a");
-        assert_eq!(st.wave_hash("a"), None);
+        assert_eq!(st.wave_hash("a", true), None);
     }
 
     #[test]
@@ -388,9 +449,37 @@ mod tests {
         assert_eq!(k, key(42));
         assert_eq!(l.peaks, levels(200).peaks);
         assert_eq!(l.rms, levels(200).rms);
+        assert_eq!(l.mood, levels(200).mood);
         let body = body(&b).unwrap();
-        assert_eq!(body.len(), 2 + 2 * BINS);
+        assert_eq!(body.len(), 2 + 2 * BINS + 2 + 3 * 4 + 4);
         assert_eq!(u16::from_le_bytes([body[0], body[1]]) as usize, BINS);
+        assert_eq!(levels_body(body).len(), 2 + 2 * BINS);
+    }
+
+    #[test]
+    fn levels_only_files_are_served_and_made_again() {
+        let dir = std::env::temp_dir().join(format!("rwf-v1-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let l = levels(9);
+        let mut v1 = b"RWF1".to_vec();
+        v1.extend_from_slice(&1u64.to_le_bytes());
+        v1.push(4);
+        v1.extend_from_slice(b"flac");
+        v1.extend_from_slice(&(BINS as u16).to_le_bytes());
+        v1.extend_from_slice(&l.peaks);
+        v1.extend_from_slice(&l.rms);
+        std::fs::write(dir.join("a.wf"), &v1).unwrap();
+        let mut s = Store::open(dir.clone()).unwrap();
+        assert_eq!(s.key("a"), Some(&key(1)));
+        assert!(!s.wave_current("a", &key(1)), "no colours: made again");
+        let (_, got) = decode(&s.read("a").unwrap()).unwrap();
+        assert_eq!((got.peaks, got.mood), (l.peaks.clone(), Mood::default()));
+        assert_eq!(s.wave_hash("a", true), s.wave_hash("a", false));
+        s.save("a", &key(1), &l).unwrap();
+        assert!(s.wave_current("a", &key(1)));
+        assert!(Store::open(dir.clone()).unwrap().wave_current("a", &key(1)));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

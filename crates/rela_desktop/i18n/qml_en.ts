@@ -1319,32 +1319,32 @@
 <context>
     <name>Lyrics</name>
     <message>
-        <location filename="../themes/nothing/Lyrics.qml" line="52"/>
+        <location filename="../themes/nothing/Lyrics.qml" line="63"/>
         <source>PAROLA GEREKLİ</source>
         <translation>PASSWORD REQUIRED</translation>
     </message>
     <message>
-        <location filename="../themes/default/Lyrics.qml" line="53"/>
+        <location filename="../themes/default/Lyrics.qml" line="64"/>
         <source>Parola gerekli</source>
         <translation>Password required</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Lyrics.qml" line="52"/>
+        <location filename="../themes/nothing/Lyrics.qml" line="63"/>
         <source>SÖZ BULUNAMADI</source>
         <translation>NO LYRICS FOUND</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Lyrics.qml" line="52"/>
+        <location filename="../themes/nothing/Lyrics.qml" line="63"/>
         <source>SÖZLER KAPALI</source>
         <translation>LYRICS OFF</translation>
     </message>
     <message>
-        <location filename="../themes/default/Lyrics.qml" line="53"/>
+        <location filename="../themes/default/Lyrics.qml" line="64"/>
         <source>Söz bulunamadı</source>
         <translation>No lyrics found</translation>
     </message>
     <message>
-        <location filename="../themes/default/Lyrics.qml" line="53"/>
+        <location filename="../themes/default/Lyrics.qml" line="64"/>
         <source>Sözler kapalı</source>
         <translation>Lyrics off</translation>
     </message>
@@ -1721,17 +1721,27 @@
 <context>
     <name>NowPlayingData</name>
     <message>
-        <location filename="../themes/shared/NowPlayingData.qml" line="27"/>
+        <location filename="../themes/shared/NowPlayingData.qml" line="24"/>
+        <source>%1 kHz üstü boş: yükseltilmiş</source>
+        <translation>Nothing over %1 kHz: upsampled</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/NowPlayingData.qml" line="25"/>
+        <source>%1 kHz üstü boş: kayıplı kaynak</source>
+        <translation>Nothing over %1 kHz: lossy source</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/NowPlayingData.qml" line="34"/>
         <source>Duraklatıldı</source>
         <translation>Paused</translation>
     </message>
     <message>
-        <location filename="../themes/shared/NowPlayingData.qml" line="29"/>
+        <location filename="../themes/shared/NowPlayingData.qml" line="36"/>
         <source>Toplam süre: %1</source>
         <translation>Total: %1</translation>
     </message>
     <message>
-        <location filename="../themes/shared/NowPlayingData.qml" line="27"/>
+        <location filename="../themes/shared/NowPlayingData.qml" line="34"/>
         <source>Çalıyor</source>
         <translation>Playing</translation>
     </message>
@@ -2259,17 +2269,17 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
 <context>
     <name>SettingsDialog</name>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="202"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="208"/>
         <source>%1 SN</source>
         <translation>%1 S</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="228"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="240"/>
         <source>%1 sn</source>
         <translation>%1 s</translation>
     </message>
     <message numerus="yes">
-        <location filename="../themes/nothing/SettingsDialog.qml" line="275"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="281"/>
         <source>%n ŞARKI</source>
         <translation>
             <numerusform>%n SONG</numerusform>
@@ -2277,7 +2287,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../themes/default/SettingsDialog.qml" line="292"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="304"/>
         <source>%n şarkı</source>
         <translation>
             <numerusform>%n song</numerusform>
@@ -2285,12 +2295,12 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         </translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="203"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="209"/>
         <source>0 = BOŞLUKSUZ (GAPLESS) VE BIT-PERFECT GEÇİŞ.</source>
         <translation>0 = GAPLESS AND BIT-PERFECT TRANSITION.</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="229"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="241"/>
         <source>0 = boşluksuz (gapless) ve bit-perfect geçiş.</source>
         <translation>0 = gapless and bit-perfect transition.</translation>
     </message>
@@ -2310,57 +2320,77 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>Width of the album and artist cards.</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="257"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="263"/>
         <source>BOYUT SINIRI</source>
         <translation>SIZE LIMIT</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="223"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="235"/>
         <source>Bağlı değil</source>
         <translation>Not connected</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="282"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="294"/>
         <source>Boyut sınırı</source>
         <translation>Size limit</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="297"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="303"/>
         <source>DEĞİŞTİRMEK İÇİN KISAYOLA BAS, SONRA YENİ TUŞLARA. VAZGEÇMEK: ESC.</source>
         <translation>TO CHANGE ONE, CLICK THE SHORTCUT, THEN PRESS THE NEW KEYS. TO CANCEL: ESC.</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="232"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="238"/>
         <source>DJ MODU</source>
         <translation>DJ MODE</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="258"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="270"/>
         <source>DJ modu</source>
         <translation>DJ mode</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="271"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="277"/>
         <source>DOLUNCA EN UZUN SÜREDİR DİNLENMEYEN SİLİNİR.</source>
         <translation>WHEN FULL, THE SONG NOT PLAYED FOR THE LONGEST IS DELETED.</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="314"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="326"/>
         <source>Değiştirmek için kısayola bas, sonra yeni tuşlara. Vazgeçmek: Esc.</source>
         <translation>To change one, click the shortcut, then press the new keys. To cancel: Esc.</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="347"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="359"/>
         <source>Dinlediklerin Navidrome&apos;a (ve sunucuda bağlıysa Last.fm / ListenBrainz&apos;e) gider.</source>
         <translation>What you listen to goes to Navidrome (and to Last.fm / ListenBrainz if the server is linked to them).</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="280"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="292"/>
         <source>Dinlediğin ve sıradaki şarkılar diske iner. Sunucuya ulaşılamayınca uygulama son kuyrukla açılır, inen şarkılar çalar. Kendin atladığın bir şarkı bir kez çalarken, bir kez de önbellek için iner.</source>
         <translation>The songs you play and the upcoming ones are saved to disk. When the server can&apos;t be reached, the app opens with the last queue and plays the saved songs. A song you skip to yourself downloads twice: once to play, once for the cache.</translation>
     </message>
+    <message>
+        <location filename="../themes/default/SettingsDialog.qml" line="212"/>
+        <source>Renkli dalga formu</source>
+        <translation>Coloured waveform</translation>
+    </message>
+    <message>
+        <location filename="../themes/default/SettingsDialog.qml" line="213"/>
+        <source>Dalga formu, şarkının o anki sesine göre renklenir: bas kırmızı, orta yeşil, tiz mavi (moodbar). Renkleri re-with hesaplar.</source>
+        <translation>The waveform takes the song&apos;s colours as it sounds: bass red, mids green, highs blue (a moodbar). re-with works them out.</translation>
+    </message>
+    <message>
+        <location filename="../themes/default/SettingsDialog.qml" line="218"/>
+        <source>Kayıplı kaynak uyarısı</source>
+        <translation>Lossy source warning</translation>
+    </message>
+    <message>
+        <location filename="../themes/default/SettingsDialog.qml" line="219"/>
+        <source>Kayıpsız bir dosyanın spektrumu kesikse (MP3&apos;ten dönüştürülmüş ya da yükseltilmiş), çalan şarkının bilgisinde yazar.</source>
+        <translation>When a lossless file&apos;s spectrum is cut (converted from MP3, or upsampled), the playing song&apos;s details say so.</translation>
+    </message>
     <message numerus="yes">
-        <location filename="../themes/default/SettingsDialog.qml" line="305"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="317"/>
         <source>re-with verileri: eşitlendi, %n şarkı.</source>
         <translation>
             <numerusform>re-with data: synced, %n song.</numerusform>
@@ -2368,7 +2398,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../themes/default/SettingsDialog.qml" line="307"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="319"/>
         <source>re-with verileri: yarım kaldı, %n şarkı. Kalanı sonraki eşitlemede gelir.</source>
         <translation>
             <numerusform>re-with data: partly synced, %n song. The rest comes with the next sync.</numerusform>
@@ -2376,37 +2406,37 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         </translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="309"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="321"/>
         <source>Ses analizi ve ses seviyeleri re-with&apos;ten iner ve diskte kalır. Dalga biçimlerinin en eskileri sınır dolunca silinir, şarkı çalınca yeniden iner. Şarkı önbelleğini temizlemek bunları silmez.</source>
         <translation>Sound analysis and loudness come from re-with and stay on disk. The oldest waveforms are deleted when the limit is reached and come back as a song plays. Clearing the song cache does not delete them.</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="349"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="361"/>
         <source>Dinlenenleri gönder</source>
         <translation>Scrobble plays</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="298"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="310"/>
         <source>Diskte: %1</source>
         <translation>On disk: %1</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="283"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="295"/>
         <source>Dolunca en uzun süredir dinlenmeyen silinir.</source>
         <translation>When full, the song not played for the longest is deleted.</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="329"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="335"/>
         <source>DİNLEDİKLERİN NAVIDROME&apos;A (VE SUNUCUDA BAĞLIYSA LAST.FM / LISTENBRAINZ&apos;E) GİDER.</source>
         <translation>WHAT YOU LISTEN TO GOES TO NAVIDROME (AND TO LAST.FM / LISTENBRAINZ IF THE SERVER IS LINKED TO THEM).</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="256"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="262"/>
         <source>DİNLEDİĞİN VE SIRADAKİ ŞARKILAR DİSKE İNER. SUNUCUYA ULAŞILAMAYINCA UYGULAMA SON KUYRUKLA AÇILIR, İNEN ŞARKILAR ÇALAR. KENDİN ATLADIĞIN BİR ŞARKI BİR KEZ ÇALARKEN, BİR KEZ DE ÖNBELLEK İÇİN İNER.</source>
         <translation>THE SONGS YOU PLAY AND THE UPCOMING ONES ARE SAVED TO DISK. WHEN THE SERVER CAN&apos;T BE REACHED, THE APP OPENS WITH THE LAST QUEUE AND PLAYS THE SAVED SONGS. A SONG YOU SKIP TO YOURSELF DOWNLOADS TWICE: ONCE TO PLAY, ONCE FOR THE CACHE.</translation>
     </message>
     <message numerus="yes">
-        <location filename="../themes/nothing/SettingsDialog.qml" line="290"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="296"/>
         <source>RE-WITH VERİLERİ: YARIM KALDI, %n ŞARKI. KALANI SONRAKİ EŞİTLEMEDE GELİR.</source>
         <translation>
             <numerusform>RE-WITH DATA: PARTLY SYNCED, %n SONG. THE REST COMES WITH THE NEXT SYNC.</numerusform>
@@ -2414,27 +2444,27 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         </translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="292"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="298"/>
         <source>SES ANALİZİ VE SES SEVİYELERİ RE-WITH&apos;TEN İNER VE DİSKTE KALIR. DALGA BİÇİMLERİNİN EN ESKİLERİ SINIR DOLUNCA SİLİNİR, ŞARKI ÇALINCA YENİDEN İNER. ŞARKI ÖNBELLEĞİNİ TEMİZLEMEK BUNLARI SİLMEZ.</source>
         <translation>SOUND ANALYSIS AND LOUDNESS COME FROM RE-WITH AND STAY ON DISK. THE OLDEST WAVEFORMS ARE DELETED WHEN THE LIMIT IS REACHED AND COME BACK AS A SONG PLAYS. CLEARING THE SONG CACHE DOES NOT DELETE THEM.</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="331"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="337"/>
         <source>DİNLENENLERİ GÖNDER</source>
         <translation>SCROBBLE PLAYS</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="281"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="287"/>
         <source>DİSKTE: %1</source>
         <translation>ON DISK: %1</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="203"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="209"/>
         <source>EXCLUSIVE MODDA KAPALI: SES KARTINI TEK DECK TUTABİLİR.</source>
         <translation>OFF IN EXCLUSIVE MODE: ONLY ONE DECK CAN HOLD THE SOUND CARD.</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="229"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="241"/>
         <source>Exclusive modda kapalı: ses kartını tek deck tutabilir.</source>
         <translation>Off in exclusive mode: only one deck can hold the sound card.</translation>
     </message>
@@ -2480,12 +2510,12 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
     </message>
     <message>
         <location filename="../themes/nothing/SettingsDialog.qml" line="69"/>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="265"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="271"/>
         <source>KAPALI</source>
         <translation>OFF</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="202"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="208"/>
         <source>KAPALI · GAPLESS</source>
         <translation>OFF · GAPLESS</translation>
     </message>
@@ -2495,27 +2525,27 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>KEYBOARD</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="223"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="229"/>
         <source>KUYRUK BİTMEDEN BENZER ŞARKILAR EKLENİR. NASIL SEÇİLECEĞİNİ DJ MODU BELİRLER.</source>
         <translation>SIMILAR SONGS ARE ADDED BEFORE THE QUEUE ENDS. DJ MODE DECIDES HOW THEY ARE PICKED.</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="233"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="239"/>
         <source>KAPALIYKEN NAVIDROME&apos;UN BENZER ŞARKILARI OLDUĞU GİBİ EKLENİR. AÇIKKEN NAVIDROME&apos;UN BENZERLERİ DİL, TÜR VE GEÇİŞE GÖRE YUMUŞAKÇA YENİDEN SIRALANIR.</source>
         <translation>OFF: NAVIDROME&apos;S SIMILAR SONGS ARE ADDED AS THEY COME. ON: NAVIDROME&apos;S SIMILAR SONGS ARE GENTLY REORDERED BY LANGUAGE, GENRE AND TRANSITION.</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="276"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="282"/>
         <source>KUYRUKTA SIRADAKİ KAÇ ŞARKI DİSKTE HAZIR OLSUN.</source>
         <translation>HOW MANY UPCOMING SONGS IN THE QUEUE TO KEEP READY ON DISK.</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="285"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="297"/>
         <source>Kapalı</source>
         <translation>Off</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="228"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="240"/>
         <source>Kapalı · gapless</source>
         <translation>Off · gapless</translation>
     </message>
@@ -2525,62 +2555,72 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>Keyboard</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="249"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="261"/>
         <source>Kuyruk bitmeden benzer şarkılar eklenir. Nasıl seçileceğini DJ modu belirler.</source>
         <translation>Similar songs are added before the queue ends. DJ mode decides how they are picked.</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="259"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="271"/>
         <source>Kapalıyken Navidrome&apos;un benzer şarkıları olduğu gibi eklenir. Açıkken Navidrome&apos;un benzerleri dil, tür ve geçişe göre yumuşakça yeniden sıralanır.</source>
         <translation>Off: Navidrome&apos;s similar songs are added as they come. On: Navidrome&apos;s similar songs are gently reordered by language, genre and transition.</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="293"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="305"/>
         <source>Kuyrukta sıradaki kaç şarkı diskte hazır olsun.</source>
         <translation>How many upcoming songs in the queue to keep ready on disk.</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="222"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="228"/>
         <source>OTOMATİK DEVAM</source>
         <translation>AUTO CONTINUE</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="248"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="260"/>
         <source>Otomatik devam</source>
         <translation>Auto continue</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="242"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="254"/>
         <source>Ses seviyesi eşitleme</source>
         <translation>Loudness normalization</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="243"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="255"/>
         <source>re-with&apos;in ölçtüğü loudness ile şarkılar -18 LUFS hedefine çekilir; tepe payı yetmezse daha az yükseltilir. Albüm sırayla çalarken tek bir albüm kazancı kullanılır, şarkılar arasındaki fark korunur. Limiter yok, tepe noktası kırpılmaz.</source>
         <translation>Songs are moved toward -18 LUFS by the loudness re-with measured, raised less when peak headroom runs out. An album played in order gets one gain for all its songs, so their differences stay. No limiter, peaks are never clipped.</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="216"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="222"/>
         <source>SES SEVİYESİ EŞİTLEME</source>
         <translation>LOUDNESS NORMALIZATION</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="217"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="223"/>
         <source>RE-WITH&apos;İN ÖLÇTÜĞÜ LOUDNESS İLE ŞARKILAR -18 LUFS HEDEFİNE ÇEKİLİR; TEPE PAYI YETMEZSE DAHA AZ YÜKSELTİLİR. ALBÜM SIRAYLA ÇALARKEN TEK BİR ALBÜM KAZANCI KULLANILIR, ŞARKILAR ARASINDAKİ FARK KORUNUR. LIMITER YOK, TEPE NOKTASI KIRPILMAZ.</source>
         <translation>SONGS ARE MOVED TOWARD -18 LUFS BY THE LOUDNESS RE-WITH MEASURED, RAISED LESS WHEN PEAK HEADROOM RUNS OUT. AN ALBUM PLAYED IN ORDER GETS ONE GAIN FOR ALL ITS SONGS, SO THEIR DIFFERENCES STAY. NO LIMITER, PEAKS ARE NEVER CLIPPED.</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="211"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="217"/>
         <source>SES KARTINI UYGULAMAYA AYIRIR, WINDOWS MİKSERİ ATLANIR: BIT-PERFECT.</source>
         <translation>GIVES THE SOUND CARD TO THE APP ALONE, SKIPPING THE WINDOWS MIXER: BIT-PERFECT.</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="184"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="181"/>
+        <source>KAYIPLI KAYNAK UYARISI</source>
+        <translation>LOSSY SOURCE WARNING</translation>
+    </message>
+    <message>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="182"/>
+        <source>KAYIPSIZ BİR DOSYANIN SPEKTRUMU KESİKSE (MP3&apos;TEN DÖNÜŞTÜRÜLMÜŞ YA DA YÜKSELTİLMİŞ), ÇALAN ŞARKININ BİLGİSİNDE YAZAR.</source>
+        <translation>WHEN A LOSSLESS FILE&apos;S SPECTRUM IS CUT (CONVERTED FROM MP3, OR UPSAMPLED), THE PLAYING SONG&apos;S DETAILS SAY SO.</translation>
+    </message>
+    <message>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="190"/>
         <source>SES ÇIKIŞI</source>
         <translation>AUDIO OUTPUT</translation>
     </message>
     <message numerus="yes">
-        <location filename="../themes/nothing/SettingsDialog.qml" line="288"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="294"/>
         <source>RE-WITH VERİLERİ: EŞİTLENDİ, %n ŞARKI.</source>
         <translation>
             <numerusform>RE-WITH DATA: SYNCED, %n SONG.</numerusform>
@@ -2588,27 +2628,27 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         </translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="289"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="295"/>
         <source>RE-WITH VERİLERİ: HENÜZ EŞİTLENMEDİ.</source>
         <translation>RE-WITH DATA: NOT SYNCED YET.</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="319"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="325"/>
         <source>STANDART</source>
         <translation>DEFAULT</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="237"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="249"/>
         <source>Ses kartını uygulamaya ayırır, Windows mikseri atlanır: bit-perfect.</source>
         <translation>Gives the sound card to the app alone, skipping the Windows mixer: bit-perfect.</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="217"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="229"/>
         <source>Ses çıkışı</source>
         <translation>Audio output</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="218"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="230"/>
         <source>Sesin çalacağı aygıt.</source>
         <translation>The device that plays the sound.</translation>
     </message>
@@ -2618,7 +2658,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>System tray</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="339"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="351"/>
         <source>Standart</source>
         <translation>Default</translation>
     </message>
@@ -2628,7 +2668,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>SYSTEM TRAY</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="194"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="200"/>
         <source>SİSTEM VARSAYILANI</source>
         <translation>SYSTEM DEFAULT</translation>
     </message>
@@ -2638,7 +2678,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>THEME</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="282"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="288"/>
         <source>TEMİZLE</source>
         <translation>CLEAR</translation>
     </message>
@@ -2648,7 +2688,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>AN ICON STAYS IN THE TRAY; CLOSING THE WINDOW DOESN&apos;T STOP THE MUSIC. TO QUIT: RIGHT-CLICK THE ICON. WHEN OFF, CLOSING THE WINDOW QUITS THE APP.</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="313"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="319"/>
         <source>TUŞLARA BAS…</source>
         <translation>PRESS KEYS…</translation>
     </message>
@@ -2658,7 +2698,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>Theme</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="299"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="311"/>
         <source>Temizle</source>
         <translation>Clear</translation>
     </message>
@@ -2668,7 +2708,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>An icon stays in the tray; closing the window doesn&apos;t stop the music. To quit: right-click the icon. When off, closing the window quits the app.</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="330"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="342"/>
         <source>Tuşlara bas…</source>
         <translation>Press keys…</translation>
     </message>
@@ -2678,12 +2718,12 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>How the app looks.</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="353"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="359"/>
         <source>YAPI TARİHİ: %1</source>
         <translation>BUILT: %1</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="371"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="383"/>
         <source>Yapı tarihi: %1</source>
         <translation>Built: %1</translation>
     </message>
@@ -2693,7 +2733,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>PLAYBACK</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="347"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="353"/>
         <source>ÇIKIŞ YAP</source>
         <translation>LOG OUT</translation>
     </message>
@@ -2703,7 +2743,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>Playback</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="365"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="377"/>
         <source>Çıkış yap</source>
         <translation>Log out</translation>
     </message>
@@ -2713,7 +2753,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>CACHE</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="274"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="280"/>
         <source>ÖNDEN İNEN</source>
         <translation>DOWNLOAD AHEAD</translation>
     </message>
@@ -2723,72 +2763,72 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>Cache</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="290"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="302"/>
         <source>Önden inen</source>
         <translation>Download ahead</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="338"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="344"/>
         <source>ŞARKI BAŞLAYINCA SUNUCUYA NE ÇALDIĞINI BİLDİRİR.</source>
         <translation>TELLS THE SERVER WHAT IS PLAYING WHEN A SONG STARTS.</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="201"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="207"/>
         <source>ŞARKI GEÇİŞİ (CROSSFADE)</source>
         <translation>CROSSFADE</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="332"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="338"/>
         <source>ŞARKININ YARISI (EN FAZLA 4 DAKİKASI) ÇALINCA BİR DİNLEME SAYILIR.</source>
         <translation>A PLAY COUNTS ONCE HALF OF THE SONG (AT MOST 4 MINUTES) HAS PLAYED.</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="356"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="368"/>
         <source>Şarkı başlayınca sunucuya ne çaldığını bildirir.</source>
         <translation>Tells the server what is playing when a song starts.</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="227"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="239"/>
         <source>Şarkı geçişi (crossfade)</source>
         <translation>Crossfade</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="306"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="318"/>
         <source>re-with verileri: henüz eşitlenmedi.</source>
         <translation>re-with data: not synced yet.</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="350"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="362"/>
         <source>Şarkının yarısı (en fazla 4 dakikası) çalınca bir dinleme sayılır.</source>
         <translation>A play counts once half of the song (at most 4 minutes) has played.</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="355"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="367"/>
         <source>Şimdi çalıyor bilgisini gönder</source>
         <translation>Send now playing</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="337"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="343"/>
         <source>ŞİMDİ ÇALIYOR BİLGİSİNİ GÖNDER</source>
         <translation>SEND NOW PLAYING</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="264"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="276"/>
         <source>DJ ayarlarını ilk hâline getirir.</source>
         <translation>Puts the DJ settings back as they came.</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="265"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="277"/>
         <source>Varsayılanlara dön</source>
         <translation>Back to defaults</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="268"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="280"/>
         <source>DJ&apos;nin son seçimde tarttığı şarkılar ve puanları.</source>
         <translation>The songs the DJ weighed for its last pick, with their scores.</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="269"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="281"/>
         <source>DJ durumu</source>
         <translation>DJ state</translation>
     </message>
@@ -2798,22 +2838,22 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>ON</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="237"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="243"/>
         <source>DJ AYARLARINI İLK HÂLİNE GETİRİR.</source>
         <translation>PUTS THE DJ SETTINGS BACK AS THEY CAME.</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="240"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="246"/>
         <source>VARSAYILANLARA DÖN</source>
         <translation>BACK TO DEFAULTS</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="242"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="248"/>
         <source>DJ&apos;NİN SON SEÇİMDE TARTTIĞI ŞARKILAR VE PUANLARI.</source>
         <translation>THE SONGS THE DJ WEIGHED FOR ITS LAST PICK, WITH THEIR SCORES.</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="245"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="251"/>
         <source>DJ DURUMU</source>
         <translation>DJ STATE</translation>
     </message>

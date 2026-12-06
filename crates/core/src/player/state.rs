@@ -261,6 +261,8 @@ pub(crate) fn default_options() -> Map<String, Value> {
         "transcodeMobile": "",
         "coverQuality": "high",   // low | medium | high: cover pixels ×0.5 / ×0.75 / ×1
         "loudness": true,         // loudness normalization by re-with's gains: an album's own when it plays in a row
+        "moodbar": true,          // the waveform in the song's colours (re-with's), not the theme's
+        "sourceCheck": true,      // a lossless file whose spectrum is cut (re-with's cutoff) says so by its format
     })
     .as_object()
     .cloned()

@@ -177,6 +177,12 @@ Dialog {
                         dots: 15; value: ((Player.options.gridSize || 172) - 120) / 140
                         onPicked: v => Player.setOption("gridSize", 120 + Math.round(v * 14) * 10)
                     }
+                    SwitchRow {
+                        label: qsTr("KAYIPLI KAYNAK UYARISI")
+                        hint: qsTr("KAYIPSIZ BİR DOSYANIN SPEKTRUMU KESİKSE (MP3'TEN DÖNÜŞTÜRÜLMÜŞ YA DA YÜKSELTİLMİŞ), ÇALAN ŞARKININ BİLGİSİNDE YAZAR.")
+                        checked: Player.options.sourceCheck !== false
+                        onToggled: on => Player.setOption("sourceCheck", on)
+                    }
                 }
 
                 Page {

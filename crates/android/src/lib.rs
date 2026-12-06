@@ -132,11 +132,14 @@ pub struct SyncState {
     pub hidden: bool,
 }
 
-/// A song's waveform from the relay: peaks and RMS, 0..1, the same length.
+/// A song's waveform from the relay: peaks and RMS, 0..1, the same length; its colours along the song (a moodbar's,
+/// ARGB, 0 silence; empty from a relay before them) and the Hz where its spectrum falls off a cliff (0 none).
 #[derive(uniffi::Record, Debug, Clone, PartialEq)]
 pub struct Wave {
     pub peaks: Vec<f32>,
     pub rms: Vec<f32>,
+    pub mood: Vec<i32>,
+    pub cutoff: i32,
 }
 
 /// What the station screen shows; `elapsed_ms` taken when the event left.
@@ -506,7 +509,8 @@ impl Core {
     pub async fn waveform(&self, id: String) -> Option<Wave> {
         let (tx, rx) = tokio::sync::oneshot::channel();
         self.player.waveform(id, move |w| {
-            let _ = tx.send(w.map(|w| Wave { peaks: w.peaks, rms: w.rms }));
+            let argb = |c| rela_core::waveform::bright(c).map_or(0, |[r, g, b]| i32::from_be_bytes([255, r, g, b]));
+            let _ = tx.send(w.map(|w| Wave { mood: w.mood.into_iter().map(argb).collect(), cutoff: w.cutoff.min(i32::MAX as u32) as i32, peaks: w.peaks, rms: w.rms }));
         });
         rx.await.ok().flatten()
     }

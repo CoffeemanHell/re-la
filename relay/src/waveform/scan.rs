@@ -115,7 +115,7 @@ async fn pass(
         }
         songs
             .iter()
-            .filter(|s| safe_id(&s.id) && (st.key(&s.id) != Some(&s.key) || !st.sound_current(&s.id, &s.key) || !st.loud_current(&s.id, &s.key)))
+            .filter(|s| safe_id(&s.id) && (!st.wave_current(&s.id, &s.key) || !st.sound_current(&s.id, &s.key) || !st.loud_current(&s.id, &s.key)))
             .cloned()
             .collect()
     };
@@ -124,7 +124,7 @@ async fn pass(
     }
     let needs = {
         let st = store.lock().unwrap();
-        let wave = todo.iter().filter(|s| st.key(&s.id) != Some(&s.key)).count();
+        let wave = todo.iter().filter(|s| !st.wave_current(&s.id, &s.key)).count();
         let loud = todo.iter().filter(|s| !st.loud_current(&s.id, &s.key)).count();
         (wave, todo.iter().filter(|s| !st.sound_current(&s.id, &s.key)).count(), loud)
     };
@@ -215,7 +215,7 @@ impl Ctx<'_> {
         let file = self.work.join(&song.id);
         let (need_wave, need_sound, need_loud) = {
             let st = store.lock().unwrap();
-            (st.key(&song.id) != Some(&song.key), !st.sound_current(&song.id, &song.key), !st.loud_current(&song.id, &song.key))
+            (!st.wave_current(&song.id, &song.key), !st.sound_current(&song.id, &song.key), !st.loud_current(&song.id, &song.key))
         };
         let fetched = self.nd.download(&song.id, &file).await;
         if fetched.is_ok() && need_sound {

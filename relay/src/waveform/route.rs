@@ -12,9 +12,10 @@
 //! asked for; only {"etag"} when nothing changed since that answer.
 //! The bulk answers hold only songs the caller's own login lists in Navidrome (a user may see only some libraries).
 use super::sound::Sound;
+use super::store::levels_body;
 use super::{Store, body as body_of, safe_id};
 use axum::Router;
-use axum::extract::{Path, State};
+use axum::extract::{Path, RawQuery, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -137,7 +138,7 @@ async fn seen_by(c: &Ctx, h: &HeaderMap) -> Result<Seen, StatusCode> {
     }
 }
 
-async fn waveform(State(c): State<Ctx>, Path(id): Path<String>, h: HeaderMap) -> Response {
+async fn waveform(State(c): State<Ctx>, Path(id): Path<String>, RawQuery(q): RawQuery, h: HeaderMap) -> Response {
     let Some(store) = &c.store else { return StatusCode::NOT_FOUND.into_response() };
     if !safe_id(&id) {
         return StatusCode::NOT_FOUND.into_response();
@@ -149,7 +150,9 @@ async fn waveform(State(c): State<Ctx>, Path(id): Path<String>, h: HeaderMap) ->
         Can::Unavailable => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
     }
     let file = store.lock().unwrap().read(&id);
-    match file.as_deref().and_then(body_of) {
+    // `?v=2`: with the colours and cutoff; else the levels only, as the clients from before them read it
+    let colours = q.as_deref() == Some("v=2");
+    match file.as_deref().and_then(body_of).map(|b| if colours { b } else { levels_body(b) }) {
         Some(b) => (
             [(header::CONTENT_TYPE, "application/octet-stream"), (header::CACHE_CONTROL, "private, max-age=86400")],
             b.to_vec(),
@@ -161,10 +164,10 @@ async fn waveform(State(c): State<Ctx>, Path(id): Path<String>, h: HeaderMap) ->
 
 /// What a song has to give, as the texts the answers carry: its sound's and its gain's JSON ("": none), and the hash of
 /// its waveform body (None: no waveform).
-fn texts(st: &mut Store, id: &str) -> (Option<String>, String, String) {
+fn texts(st: &mut Store, id: &str, colours: bool) -> (Option<String>, String, String) {
     let sound = heard(st, id).map(|s| sound_json(&s).to_string()).unwrap_or_default();
     let gain = st.gains(id).map(|g| gain_json(g).to_string()).unwrap_or_default();
-    (st.wave_hash(id), sound, gain)
+    (st.wave_hash(id, colours), sound, gain)
 }
 
 async fn manifest(State(c): State<Ctx>, h: HeaderMap, body: axum::body::Bytes) -> Response {
@@ -176,19 +179,22 @@ async fn manifest(State(c): State<Ctx>, h: HeaderMap, body: axum::body::Bytes) -
     };
     let mut ids: Vec<&String> = seen.iter().collect();
     ids.sort(); // the same songs, the same answer, the same etag
+    let colours = ask["v"].as_u64() == Some(2); // the waveforms with their colours, as `/waveform/{id}?v=2`
     let mut songs = serde_json::Map::new();
     for id in ids {
-        let (wave, sound, gain) = texts(&mut store.lock().unwrap(), id); // one song at a time, as /library does
+        let (wave, sound, gain) = texts(&mut store.lock().unwrap(), id, colours); // one song at a time, as /library does
         if wave.is_some() || !sound.is_empty() || !gain.is_empty() {
             songs.insert(id.clone(), Value::String(entry_hash(wave.as_deref().unwrap_or_default(), &sound, &gain)));
         }
     }
     let data = Value::Object(songs).to_string();
     let etag = super::store::hash(data.as_bytes());
+    // `v` says the colours were taken: the package may then be asked for with them (an older relay says nothing)
+    let v = if colours { ",\"v\":2" } else { "" };
     if ask["etag"].as_str() == Some(etag.as_str()) {
-        return json_answer(serde_json::json!({"etag": etag}).to_string());
+        return json_answer(format!("{{\"etag\":\"{etag}\"{v}}}"));
     }
-    json_answer(format!("{{\"etag\":\"{etag}\",\"songs\":{data}}}"))
+    json_answer(format!("{{\"etag\":\"{etag}\"{v},\"songs\":{data}}}"))
 }
 
 /// A song's name in the manifest: the hash of its waveform's hash ("" without one), its sound's and its gain's text.
@@ -202,7 +208,18 @@ const MAX_PACKAGE: usize = 1000;
 
 async fn package(State(c): State<Ctx>, h: HeaderMap, body: axum::body::Bytes) -> Response {
     let Some(store) = &c.store else { return StatusCode::NOT_FOUND.into_response() };
-    let Ok(ids) = serde_json::from_slice::<Vec<String>>(&body) else { return StatusCode::BAD_REQUEST.into_response() };
+    // the ids, or `{"v":2,"ids":[…]}` for the waveforms with their colours (as the manifest's `v`)
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum Ask {
+        Ids(Vec<String>),
+        V { v: u8, ids: Vec<String> },
+    }
+    let (ids, colours) = match serde_json::from_slice::<Ask>(&body) {
+        Ok(Ask::Ids(ids)) => (ids, false),
+        Ok(Ask::V { v, ids }) => (ids, v == 2),
+        Err(_) => return StatusCode::BAD_REQUEST.into_response(),
+    };
     if ids.len() > MAX_PACKAGE {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     }
@@ -215,10 +232,10 @@ async fn package(State(c): State<Ctx>, h: HeaderMap, body: axum::body::Bytes) ->
         // one at a time: the scanner and other users get in between
         let (wave, sound, gain) = {
             let mut st = store.lock().unwrap();
-            let (_, sound, gain) = texts(&mut st, id);
+            let (_, sound, gain) = texts(&mut st, id, colours);
             (st.read(id), sound, gain)
         };
-        let wave = wave.as_deref().and_then(body_of).unwrap_or_default();
+        let wave = wave.as_deref().and_then(body_of).map(|b| if colours { b } else { levels_body(b) }).unwrap_or_default();
         if !wave.is_empty() || !sound.is_empty() || !gain.is_empty() {
             pack(&mut out, id, wave, &sound, &gain);
         }

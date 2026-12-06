@@ -81,6 +81,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -135,6 +136,15 @@ fun format(song: Song, bitrate: Long): String {
         if (sr > 0) "${(sr / 1000).toString().removeSuffix(".0")} kHz" else null,
         if (kbps > 0) "$kbps kbps" else null,
     ).joinToString(" · ")
+}
+
+/** What the spectrum says of a lossless file's source (re-with's cutoff): " · 16.1 kHz üstü boş: kayıplı kaynak". */
+@Composable
+fun source(song: Song, cutoff: Int): String {
+    if (cutoff <= 0 || !LocalLook.current.sourceCheck || !Regex("flac|wav|aiff?|ape|wv|dsf|dff|tta", RegexOption.IGNORE_CASE).matches(song.suffix)) return ""
+    val khz = "%.1f".format(java.util.Locale.ROOT, cutoff / 1000.0)
+    val up = song.num("samplingRate") > 50000 && cutoff >= 20000
+    return " · " + stringResource(if (up) R.string.source_upsampled else R.string.source_lossy, khz)
 }
 
 /** The player page, in the cover's colors when that setting is on. */
@@ -299,7 +309,7 @@ private fun Player() {
                         val progress = { (sl.value / s.duration.toFloat()).coerceIn(0f, 1f) }
                         val w = wave
                         // the song's waveform; until it comes (or without the relay): waves while playing, flat while paused
-                        if (w != null) WaveTrack(w, progress)
+                        if (w != null) WaveTrack(w, progress, colours = LocalLook.current.moodbar)
                         else LinearWavyProgressIndicator(
                             progress = progress,
                             modifier = Modifier.fillMaxWidth(),
@@ -313,7 +323,7 @@ private fun Player() {
                 }
             }
         }
-        val info = if (station.isNotEmpty()) s.streamInfo else song?.let { format(it, s.bitrate) } ?: ""
+        val info = if (station.isNotEmpty()) s.streamInfo else song?.let { format(it, s.bitrate) + source(it, wave?.cutoff ?: 0) } ?: ""
         if (info.isNotEmpty() || s.signalPath.isNotEmpty()) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (info.isNotEmpty()) Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {

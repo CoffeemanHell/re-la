@@ -21,6 +21,8 @@ data class Look(
     val coverTap: String = "lyrics",
     val tabs: List<String> = tabIds,
     val coverQuality: String = "high",
+    val moodbar: Boolean = true,
+    val sourceCheck: Boolean = true,
 )
 
 /** The bottom bar tabs in bar order; Kitaplık is the start screen, so it is always shown. */
@@ -57,6 +59,8 @@ fun look(optionsJson: String): Look {
         coverTap = pick("coverTap", setOf("lyrics", "queue", "none"), d.coverTap),
         tabs = o["tabs"].text().takeIf { o.containsKey("tabs") }?.let(::tabs) ?: d.tabs,
         coverQuality = pick("coverQuality", setOf("low", "medium", "high"), d.coverQuality),
+        moodbar = on("moodbar", d.moodbar),
+        sourceCheck = on("sourceCheck", d.sourceCheck),
     )
 }
 
