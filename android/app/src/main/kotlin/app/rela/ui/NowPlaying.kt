@@ -517,14 +517,8 @@ private fun LyricLines(ly: Lyrics, position: Double, seek: Boolean) {
                     }
                     // the singer's name where the voice changes, backing vocals under the line
                     if (who != null) { withStyle(SpanStyle(color = off, fontSize = 0.55.em)) { append(who) }; append("\n") }
-                    if (i == cur && words != null) words.forEachIndexed { k, w ->
-                        if (k != word) withStyle(SpanStyle(color = if (k < word) on else off)) { append(w.text) }
-                        else { // the sung word lights up letter by letter
-                            val cut = w.text.offsetByCodePoints(0, Math.round(ly.wordDone(i, k, position) * w.text.codePointCount(0, w.text.length)))
-                            withStyle(SpanStyle(color = on)) { append(w.text.substring(0, cut)) }
-                            withStyle(SpanStyle(color = off)) { append(w.text.substring(cut)) }
-                        }
-                    }
+                    // each cue (a word or a syllable, as the server times them) lights up whole when it starts
+                    if (i == cur && words != null) words.forEachIndexed { k, w -> withStyle(SpanStyle(color = if (k <= word) on else off)) { append(w.text) } }
                     else append(line.text.ifEmpty { "♪" })
                     line.bg?.let { append("\n"); withStyle(SpanStyle(color = off, fontSize = 0.7.em, fontStyle = FontStyle.Italic)) { append(it) } }
                 },
