@@ -2359,6 +2359,27 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <source>Dinlediğin ve sıradaki şarkılar diske iner. Sunucuya ulaşılamayınca uygulama son kuyrukla açılır, inen şarkılar çalar. Kendin atladığın bir şarkı bir kez çalarken, bir kez de önbellek için iner.</source>
         <translation>The songs you play and the upcoming ones are saved to disk. When the server can&apos;t be reached, the app opens with the last queue and plays the saved songs. A song you skip to yourself downloads twice: once to play, once for the cache.</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../themes/default/SettingsDialog.qml" line="305"/>
+        <source>re-with verileri: eşitlendi, %n şarkı.</source>
+        <translation>
+            <numerusform>re-with data: synced, %n song.</numerusform>
+            <numerusform>re-with data: synced, %n songs.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../themes/default/SettingsDialog.qml" line="307"/>
+        <source>re-with verileri: yarım kaldı, %n şarkı. Kalanı sonraki eşitlemede gelir.</source>
+        <translation>
+            <numerusform>re-with data: partly synced, %n song. The rest comes with the next sync.</numerusform>
+            <numerusform>re-with data: partly synced, %n songs. The rest comes with the next sync.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../themes/default/SettingsDialog.qml" line="309"/>
+        <source>Ses analizi ve ses seviyeleri re-with&apos;ten iner ve diskte kalır. Dalga biçimlerinin en eskileri sınır dolunca silinir, şarkı çalınca yeniden iner. Şarkı önbelleğini temizlemek bunları silmez.</source>
+        <translation>Sound analysis and loudness come from re-with and stay on disk. The oldest waveforms are deleted when the limit is reached and come back as a song plays. Clearing the song cache does not delete them.</translation>
+    </message>
     <message>
         <location filename="../themes/default/SettingsDialog.qml" line="349"/>
         <source>Dinlenenleri gönder</source>
@@ -2383,6 +2404,19 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <location filename="../themes/nothing/SettingsDialog.qml" line="256"/>
         <source>DİNLEDİĞİN VE SIRADAKİ ŞARKILAR DİSKE İNER. SUNUCUYA ULAŞILAMAYINCA UYGULAMA SON KUYRUKLA AÇILIR, İNEN ŞARKILAR ÇALAR. KENDİN ATLADIĞIN BİR ŞARKI BİR KEZ ÇALARKEN, BİR KEZ DE ÖNBELLEK İÇİN İNER.</source>
         <translation>THE SONGS YOU PLAY AND THE UPCOMING ONES ARE SAVED TO DISK. WHEN THE SERVER CAN&apos;T BE REACHED, THE APP OPENS WITH THE LAST QUEUE AND PLAYS THE SAVED SONGS. A SONG YOU SKIP TO YOURSELF DOWNLOADS TWICE: ONCE TO PLAY, ONCE FOR THE CACHE.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../themes/nothing/SettingsDialog.qml" line="290"/>
+        <source>RE-WITH VERİLERİ: YARIM KALDI, %n ŞARKI. KALANI SONRAKİ EŞİTLEMEDE GELİR.</source>
+        <translation>
+            <numerusform>RE-WITH DATA: PARTLY SYNCED, %n SONG. THE REST COMES WITH THE NEXT SYNC.</numerusform>
+            <numerusform>RE-WITH DATA: PARTLY SYNCED, %n SONGS. THE REST COMES WITH THE NEXT SYNC.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="292"/>
+        <source>SES ANALİZİ VE SES SEVİYELERİ RE-WITH&apos;TEN İNER VE DİSKTE KALIR. DALGA BİÇİMLERİNİN EN ESKİLERİ SINIR DOLUNCA SİLİNİR, ŞARKI ÇALINCA YENİDEN İNER. ŞARKI ÖNBELLEĞİNİ TEMİZLEMEK BUNLARI SİLMEZ.</source>
+        <translation>SOUND ANALYSIS AND LOUDNESS COME FROM RE-WITH AND STAY ON DISK. THE OLDEST WAVEFORMS ARE DELETED WHEN THE LIMIT IS REACHED AND COME BACK AS A SONG PLAYS. CLEARING THE SONG CACHE DOES NOT DELETE THEM.</translation>
     </message>
     <message>
         <location filename="../themes/nothing/SettingsDialog.qml" line="331"/>
@@ -2545,31 +2579,18 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <source>SES ÇIKIŞI</source>
         <translation>AUDIO OUTPUT</translation>
     </message>
-    <message>
+    <message numerus="yes">
         <location filename="../themes/nothing/SettingsDialog.qml" line="288"/>
+        <source>RE-WITH VERİLERİ: EŞİTLENDİ, %n ŞARKI.</source>
+        <translation>
+            <numerusform>RE-WITH DATA: SYNCED, %n SONG.</numerusform>
+            <numerusform>RE-WITH DATA: SYNCED, %n SONGS.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="289"/>
         <source>RE-WITH VERİLERİ: HENÜZ EŞİTLENMEDİ.</source>
         <translation>RE-WITH DATA: NOT SYNCED YET.</translation>
-    </message>
-    <message numerus="yes">
-        <location filename="../themes/nothing/SettingsDialog.qml" line="289"/>
-        <source>RE-WITH VERİLERİ: EŞİTLENDİ, %n ŞARKI DİSKTE.</source>
-        <translation>
-            <numerusform>RE-WITH DATA: SYNCED, %n SONG ON DISK.</numerusform>
-            <numerusform>RE-WITH DATA: SYNCED, %n SONGS ON DISK.</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <location filename="../themes/nothing/SettingsDialog.qml" line="290"/>
-        <source>RE-WITH VERİLERİ: YARIM KALDI, %n ŞARKI DİSKTE. KALANI SONRAKİ EŞİTLEMEDE GELİR.</source>
-        <translation>
-            <numerusform>RE-WITH DATA: PARTLY SYNCED, %n SONG ON DISK. THE REST COMES WITH THE NEXT SYNC.</numerusform>
-            <numerusform>RE-WITH DATA: PARTLY SYNCED, %n SONGS ON DISK. THE REST COMES WITH THE NEXT SYNC.</numerusform>
-        </translation>
-    </message>
-    <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="292"/>
-        <source>DALGA BİÇİMLERİ, SES ANALİZİ VE SES SEVİYELERİ RE-WITH&apos;TEN İNER VE BU ÖNBELLEKTE KALIR. ŞARKI ÖNBELLEĞİNİ TEMİZLEMEK ONLARI SİLMEZ.</source>
-        <translation>WAVEFORMS, SOUND ANALYSIS AND LOUDNESS COME FROM RE-WITH AND STAY IN THIS CACHE. CLEARING THE SONG CACHE DOES NOT DELETE THEM.</translation>
     </message>
     <message>
         <location filename="../themes/nothing/SettingsDialog.qml" line="319"/>
@@ -2732,30 +2753,9 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>Crossfade</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="305"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="306"/>
         <source>re-with verileri: henüz eşitlenmedi.</source>
         <translation>re-with data: not synced yet.</translation>
-    </message>
-    <message numerus="yes">
-        <location filename="../themes/default/SettingsDialog.qml" line="306"/>
-        <source>re-with verileri: eşitlendi, %n şarkı diskte.</source>
-        <translation>
-            <numerusform>re-with data: synced, %n song on disk.</numerusform>
-            <numerusform>re-with data: synced, %n songs on disk.</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <location filename="../themes/default/SettingsDialog.qml" line="307"/>
-        <source>re-with verileri: yarım kaldı, %n şarkı diskte. Kalanı sonraki eşitlemede gelir.</source>
-        <translation>
-            <numerusform>re-with data: partly synced, %n song on disk. The rest comes with the next sync.</numerusform>
-            <numerusform>re-with data: partly synced, %n songs on disk. The rest comes with the next sync.</numerusform>
-        </translation>
-    </message>
-    <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="309"/>
-        <source>Dalga biçimleri, ses analizi ve ses seviyeleri re-with&apos;ten iner ve bu önbellekte kalır. Şarkı önbelleğini temizlemek onları silmez.</source>
-        <translation>Waveforms, sound analysis and loudness come from re-with and stay in this cache. Clearing the song cache does not delete them.</translation>
     </message>
     <message>
         <location filename="../themes/default/SettingsDialog.qml" line="350"/>

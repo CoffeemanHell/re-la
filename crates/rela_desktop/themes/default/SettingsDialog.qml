@@ -302,11 +302,11 @@ Dialog {
                         objectName: "packageStatus"
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
-                        text: Player.packageSongs === 0 ? qsTr("re-with verileri: henüz eşitlenmedi.")
-                            : Player.packageComplete ? qsTr("re-with verileri: eşitlendi, %n şarkı diskte.", "", Player.packageSongs)
-                            : qsTr("re-with verileri: yarım kaldı, %n şarkı diskte. Kalanı sonraki eşitlemede gelir.", "", Player.packageSongs)
+                        text: Player.packageComplete ? qsTr("re-with verileri: eşitlendi, %n şarkı.", "", Player.packageSongs)
+                            : Player.packageSongs === 0 ? qsTr("re-with verileri: henüz eşitlenmedi.")
+                            : qsTr("re-with verileri: yarım kaldı, %n şarkı. Kalanı sonraki eşitlemede gelir.", "", Player.packageSongs)
                     }
-                    Hint { text: qsTr("Dalga biçimleri, ses analizi ve ses seviyeleri re-with'ten iner ve bu önbellekte kalır. Şarkı önbelleğini temizlemek onları silmez.") }
+                    Hint { text: qsTr("Ses analizi ve ses seviyeleri re-with'ten iner ve diskte kalır. Dalga biçimlerinin en eskileri sınır dolunca silinir, şarkı çalınca yeniden iner. Şarkı önbelleğini temizlemek bunları silmez.") }
                 }
 
                 Page {

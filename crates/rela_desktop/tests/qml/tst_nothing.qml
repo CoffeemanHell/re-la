@@ -636,7 +636,7 @@ Item {
             verify(named("cache_5").on)
             Player.packageSongs = 12
             Player.packageComplete = true
-            compare(named("packageStatus").text, "RE-WITH VERİLERİ: EŞİTLENDİ, 12 ŞARKI DİSKTE.")
+            compare(named("packageStatus").text, "RE-WITH VERİLERİ: EŞİTLENDİ, 12 ŞARKI.")
         }
         function test_shortcuts_are_set_by_pressing_the_keys() {
             const m = createTemporaryObject(mainWindow, null)

@@ -285,11 +285,11 @@ Dialog {
                         objectName: "packageStatus"
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
-                        text: Player.packageSongs === 0 ? qsTr("RE-WITH VERİLERİ: HENÜZ EŞİTLENMEDİ.")
-                            : Player.packageComplete ? qsTr("RE-WITH VERİLERİ: EŞİTLENDİ, %n ŞARKI DİSKTE.", "", Player.packageSongs)
-                            : qsTr("RE-WITH VERİLERİ: YARIM KALDI, %n ŞARKI DİSKTE. KALANI SONRAKİ EŞİTLEMEDE GELİR.", "", Player.packageSongs)
+                        text: Player.packageComplete ? qsTr("RE-WITH VERİLERİ: EŞİTLENDİ, %n ŞARKI.", "", Player.packageSongs)
+                            : Player.packageSongs === 0 ? qsTr("RE-WITH VERİLERİ: HENÜZ EŞİTLENMEDİ.")
+                            : qsTr("RE-WITH VERİLERİ: YARIM KALDI, %n ŞARKI. KALANI SONRAKİ EŞİTLEMEDE GELİR.", "", Player.packageSongs)
                     }
-                    Hint { text: qsTr("DALGA BİÇİMLERİ, SES ANALİZİ VE SES SEVİYELERİ RE-WITH'TEN İNER VE BU ÖNBELLEKTE KALIR. ŞARKI ÖNBELLEĞİNİ TEMİZLEMEK ONLARI SİLMEZ.") }
+                    Hint { text: qsTr("SES ANALİZİ VE SES SEVİYELERİ RE-WITH'TEN İNER VE DİSKTE KALIR. DALGA BİÇİMLERİNİN EN ESKİLERİ SINIR DOLUNCA SİLİNİR, ŞARKI ÇALINCA YENİDEN İNER. ŞARKI ÖNBELLEĞİNİ TEMİZLEMEK BUNLARI SİLMEZ.") }
                 }
 
                 Page {
