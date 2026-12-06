@@ -10,7 +10,7 @@ Item {
     property bool live: false
     readonly property string songId: live ? Subwave.now.id || "" : song && song.id ? song.id : ""
     property var raw: []        // lines as they come; `lines` is them with word timing split out
-    readonly property var lines: split(raw)
+    readonly property var lines: withGaps(split(raw), synced, offset)
     property bool synced: false
     property int offset: 0      // ms; positive shows lines sooner (OpenSubsonic)
     property bool loading: false
@@ -25,6 +25,11 @@ Item {
         let k = -1
         for (let i = 0; i < w.length && w[i].start - offset <= ms; i++) k = i
         return k
+    }
+    // how far the current instrumental break has run, 0..1 (0 when the current line is not a break)
+    readonly property real gapDone: {
+        const l = line >= 0 && lines[line]
+        return l && l.gap ? Math.max(0, Math.min(1, (ms - (l.start - offset)) / Math.max(1, l.until - l.start))) : 0
     }
     readonly property string lyState: live ? Subwave.lyricsState : ""
     function lineAt(ms) {
@@ -65,23 +70,32 @@ Item {
     // cueLine[i].cue = timed words or syllables of line[index]; each keeps the text up to the next one (its spaces).
     // Cues belong to cueLine.value (it may differ from the line's), so that becomes the line's text.
     // With agents (songLyrics v2) each cueLine is one singer's part: a line sung by several becomes one line per part,
-    // and `side` places it: -1 the main voice (left), 1 another voice (right), 0 a group or backing vocals (middle).
+    // and `side` places it: -1 the main voice (left), 1 another voice (right), 0 a group (middle); `who` is the singer's name.
+    // Backing vocals (role bg) go under the part before them as `bg`, unless the line has no other part.
     function withCues(list, cueLines, agents) {
-        const role = {}
-        for (const a of Array.isArray(agents) ? agents : []) if (a && typeof a === "object") role[a.id] = a.role // a malformed field must not lose the lyrics
+        const role = Object.create(null), name = Object.create(null) // no inherited keys: an agent may be called "constructor"
+        for (const a of arr(agents)) if (a && typeof a === "object") { role[a.id] = a.role; if (a.name) name[a.id] = String(a.name) } // a malformed field must not lose the lyrics
         const parts = {}
-        for (const c of cueLines) (parts[c.index] = parts[c.index] || []).push(c)
-        const out = []
+        for (const c of arr(cueLines)) if (c) (parts[c.index] = parts[c.index] || []).push(c)
+        // backing vocals by the index in `out` of the part they go under, joined once at the end
+        // shortcut: 300 characters of them per line keep one row's layout small; a real song has far fewer
+        const out = [], bgs = {}, bgMax = 300
         let split = false
         list.forEach((l, i) => {
             const cs = parts[i] || []
             if (!cs.length) return out.push(l)
             split = split || cs.length > 1
+            const first = out.length
             for (const c of cs) {
                 const r = role[c.agentId]
+                if (r === "bg" && out.length > first) { // shortcut: backing vocals are shown plain, without word timing
+                    const b = bgs[out.length - 1] = bgs[out.length - 1] || { parts: [], size: 0 }
+                    if (typeof c.value === "string" && b.size < bgMax) { b.parts.push(c.value); b.size += c.value.length + 1 }
+                    continue
+                }
                 const own = cs.length > 1 // one of several parts: its own text and start, even without word timing
                 const base = Object.assign({}, l, own ? { value: c.value || "", start: c.start !== undefined ? c.start : l.start } : {},
-                                           r ? { side: r === "main" ? -1 : r === "voice" ? 1 : 0 } : {})
+                                           r ? { side: r === "main" ? -1 : r === "voice" ? 1 : 0 } : {}, name[c.agentId] ? { who: name[c.agentId] } : {})
                 const cues = c.cue || []
                 const v = c.value || l.value || ""
                 let at = 0
@@ -91,8 +105,49 @@ Item {
                 out.push(Object.assign(base, { value: v, words: words }))
             }
         })
+        for (const k in bgs) if (bgs[k].parts.length) out[k] = Object.assign({}, out[k], { bg: bgs[k].parts.join(" ").slice(0, bgMax) })
         // a later part must not come before the next line: lineAt reads the lines in start order (ties keep their order)
         return split ? out.map((l, k) => [l, k]).sort((a, b) => (a[0].start - b[0].start) || (a[1] - b[1])).map(p => p[0]) : out
+    }
+    // the lines as the server sent them, with only the fields read from them: gap, side, who and bg are the client's own
+    // (an end before the start is none: a break must not come before its line)
+    function own(list) {
+        return arr(list).map(l => Object.assign({ start: l && l.start, value: l && l.value },
+                                                l && Number.isFinite(l.end) && l.end > l.start ? { end: l.end } : {}))
+    }
+    // a list from the server as a JS array: a JS array, or a Qt sequence (a QVariantList from Rust: instanceof Array,
+    // not Array.isArray); anything else is empty, an object with a `length` of its own included
+    function arr(x) { return Array.isArray(x) || x instanceof Array ? Array.from(x) : [] }
+    // Instrumental breaks of 5 s or more become lines of their own ({gap, until}): before the first line (on the
+    // playback clock, so after `off`), a run of empty LRC lines, and the time after the latest end so far
+    // (songLyrics v2 line.end; lines may overlap) up to the next line.
+    function withGaps(list, timed, off) {
+        const min = 5000
+        if (!timed || !list.length) return list
+        const out = list[0].start - off >= min ? [{ start: off, value: "", gap: true, side: 0, until: list[0].start }] : []
+        const blank = l => !l.words && !l.bg && !(l.value || "").trim() // backing vocals alone are still singing
+        let latest = -Infinity
+        for (let i = 0; i < list.length;) {
+            const l = list[i]
+            if (blank(l)) {
+                let j = i + 1
+                while (j < list.length && blank(list[j])) j++
+                const start = Math.max(l.start, latest) // no break while an earlier line still sings
+                if (j < list.length && list[j].start - start >= min)
+                    out.push(Object.assign({}, l, { start: start, gap: true, side: 0, until: list[j].start })) // the empty lines after it are part of it
+                else
+                    for (let k = i; k < j; k++) out.push(list[k]) // too short: the run stays as it is, walked once
+                i = j
+                continue
+            }
+            out.push(l)
+            i++
+            if (l.end === undefined) continue
+            latest = Math.max(latest, l.end)
+            const next = list[i]
+            if (next && next.start - latest >= min) out.push({ start: latest, value: "", gap: true, side: 0, until: next.start })
+        }
+        return out
     }
     // the main voice and another one both sing: themes put the main voice on the left, the other on the right
     readonly property bool duet: lines.some(l => l.side === 1) && lines.some(l => l.side === undefined || l.side === -1)
@@ -103,11 +158,30 @@ Item {
     }
     // line i lights up word by word: it is the current line and has word timing
     function karaoke(i) { return synced && i === line && !!lines[i] && !!lines[i].words }
-    // what a theme shows for line i (StyledText when karaoke(i)); `on`/`off`: colors of sung/unsung words
-    function lineText(i, on, off) { return karaoke(i) ? sung(lines[i], word, on, off) : (lines[i] || {}).value || " " } // a delegate may outlive a shorter list
+    // the singer's name goes above line i when the voice changes there (breaks do not count)
+    function nameAt(i) {
+        const l = lines[i]
+        if (!l || !l.who || l.gap) return ""
+        let k = i - 1
+        while (k >= 0 && lines[k].gap) k--
+        return k >= 0 && lines[k].who === l.who ? "" : l.who
+    }
+    // line i needs StyledText: word timing, a break's dots, a singer's name or backing vocals
+    function styled(i) { const l = lines[i]; return !!l && (karaoke(i) || !!l.gap || nameAt(i) !== "" || !!l.bg) }
+    function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") }
+    // what a theme shows for line i (StyledText when styled(i)); `on`/`off`: colors of sung/unsung words
+    function lineText(i, on, off) {
+        const l = lines[i]
+        if (!l) return " " // a delegate may outlive a shorter list
+        if (!styled(i)) return l.value || " "
+        // a break: three dots that light up one by one as it runs
+        if (l.gap) return [0, 1, 2].map(k => "<font color='" + (i === line && gapDone > k / 3 ? on : off) + "'>●</font>").join(" ")
+        const who = nameAt(i), body = karaoke(i) ? sung(l, word, on, off) : esc(l.value || " ")
+        return (who ? "<font size='1' color='" + off + "'>" + esc(who) + "</font><br>" : "") + body
+             + (l.bg ? "<br><font size='2' color='" + off + "'><i>" + esc(l.bg) + "</i></font>" : "")
+    }
     // the line as StyledText: sung words in `on`, the rest in `off`
     function sung(l, upto, on, off) {
-        const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
         const a = l.words.slice(0, upto + 1).map(w => w.value).join("").replace(/^\s+/, "")
         let b = l.words.slice(upto + 1).map(w => w.value).join("")
         if (!a) b = b.replace(/^\s+/, "")
@@ -133,13 +207,13 @@ Item {
             if (!pick) return
             synced = !!pick.synced
             offset = pick.offset || 0
-            raw = withCues(pick.line || [], pick.cueLine || [], pick.agents)
+            raw = withCues(own(pick.line), pick.cueLine || [], pick.agents)
         })
     }
     // later, not inside the binding update that triggered it (an immediate reply would loop the bindings)
     onSongIdChanged: Qt.callLater(load)
     onActiveChanged: Qt.callLater(load)
-    Binding { target: ly; property: "raw"; value: Subwave.lyrics.lines || []; when: ly.live }
+    Binding { target: ly; property: "raw"; value: ly.own(Subwave.lyrics.lines); when: ly.live }
     Binding { target: ly; property: "synced"; value: !!Subwave.lyrics.synced; when: ly.live }
     Binding { target: ly; property: "offset"; value: Subwave.lyrics.offset || 0; when: ly.live }
     Binding { target: ly; property: "loading"; value: ly.lyState === "loading" || ly.lyState === "retry"; when: ly.live }
