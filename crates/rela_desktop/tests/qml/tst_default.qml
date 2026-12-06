@@ -345,6 +345,21 @@ Item {
             tryCompare(l, "wordDone", 0.75)
             compare(l.lineText(0, "#fff", "#888"), "<font color='#fff'>Abcd efg</font><font color='#888'>h</font>")
         }
+        function test_backing_vocals_hold_the_break() { // the line's end and its backing vocals' end both hold a break back
+            Player.replies = { getLyricsBySongId: { lyricsList: { structuredLyrics: [{ synced: true,
+                agents: [{ id: "a", role: "main" }, { id: "b", role: "bg" }],
+                line: [{ start: 0, value: "Bir (iki)" }, { start: 20000, value: "Üç" }],
+                cueLine: [{ index: 0, start: 0, end: 1000, value: "Bir", agentId: "a", cue: [{ start: 0, end: 1000, value: "Bir" }] },
+                          { index: 0, start: 0, end: 10000, value: "(iki)", agentId: "b", cue: [{ start: 0, end: 10000, value: "(iki)" }] },
+                          { index: 1, start: 20000, end: 21000, value: "Üç", agentId: "a", cue: [{ start: 20000, end: 21000, value: "Üç" }] }] }] } } }
+            Player.position = 0.5
+            const l = make(lyrics, { song: { id: "s1" } })
+            tryVerify(() => l.lines.length === 3)
+            compare(l.lines[0].end, 1000); compare(l.lines[0].bgEnd, 10000)
+            compare(l.lines[1].start, 10000) // the break waits for "(iki)"
+            compare(l.wordDone, 0.5) // the words still follow their own end
+            compare(l.withCues(l.own([{ start: 0, value: "a", end: 12000 }]), [{ index: 0, start: 0, end: 1000, value: "a", cue: [{ start: 0, value: "a" }] }], [])[0].end, 12000) // line.end outlasts its cue
+        }
         function test_word_timed_lyrics() {
             liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 1000, value: "<00:01.00>Bir <00:01.50>iki & <00:02.25>üç" }, { start: 5000, value: "düz" }] })
             Subwave.elapsedMs = 1600

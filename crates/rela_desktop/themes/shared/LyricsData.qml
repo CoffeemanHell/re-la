@@ -29,8 +29,8 @@ Item {
     // how far the sung word has run, 0..1: it ends at its cue's end, else where the next word starts, else at the
     // line's end; without any of those it is sung whole (1)
     readonly property real wordDone: {
-        if (word < 0) return 0
-        const w = lines[line].words, cur = w[word]
+        const w = word >= 0 && lines[line] && lines[line].words, cur = w && w[word] // `word` may lag a line change
+        if (!cur) return 0
         const end = cur.end !== undefined ? cur.end : word + 1 < w.length ? w[word + 1].start : lines[line].end
         return end === undefined ? 1 : Math.max(0, Math.min(1, (ms - (cur.start - offset)) / Math.max(1, end - cur.start)))
     }
@@ -97,15 +97,17 @@ Item {
             for (const c of cs) {
                 const r = role[c.agentId]
                 if (r === "bg" && out.length > first) { // shortcut: backing vocals are shown plain, without word timing
-                    const b = bgs[out.length - 1] = bgs[out.length - 1] || { parts: [], size: 0 }
+                    const b = bgs[out.length - 1] = bgs[out.length - 1] || { parts: [], size: 0, end: -Infinity }
                     if (typeof c.value === "string" && b.size < bgMax) { b.parts.push(c.value); b.size += c.value.length + 1 }
+                    if (Number.isFinite(c.end)) b.end = Math.max(b.end, c.end) // no break while they still sing
                     continue
                 }
                 const own = cs.length > 1 // one of several parts: its own text and start, even without word timing
                 const base = Object.assign({}, l, own ? { value: c.value || "", start: c.start !== undefined ? c.start : l.start } : {},
                                            r ? { side: r === "main" ? -1 : r === "voice" ? 1 : 0 } : {}, name[c.agentId] ? { who: name[c.agentId] } : {})
                 // the part's end (Navidrome sends it on cueLine only): breaks after the line are found from it
-                if (Number.isFinite(c.end) && c.end > base.start) base.end = c.end
+                // (the later of it and line.end: the line may run on past this part)
+                if (Number.isFinite(c.end) && c.end > base.start) base.end = Math.max(c.end, base.end !== undefined ? base.end : -Infinity)
                 const cues = c.cue || []
                 const v = c.value || l.value || ""
                 let at = 0
@@ -116,7 +118,9 @@ Item {
                 out.push(Object.assign(base, { value: v, words: words }))
             }
         })
-        for (const k in bgs) if (bgs[k].parts.length) out[k] = Object.assign({}, out[k], { bg: bgs[k].parts.join(" ").slice(0, bgMax) })
+        // bgEnd: when the backing vocals end, apart from `end`, which the words' progress reads
+        for (const k in bgs) if (bgs[k].parts.length) out[k] = Object.assign({}, out[k], { bg: bgs[k].parts.join(" ").slice(0, bgMax) },
+                                                                            bgs[k].end > out[k].start ? { bgEnd: bgs[k].end } : {})
         // a later part must not come before the next line: lineAt reads the lines in start order (ties keep their order)
         return split ? out.map((l, k) => [l, k]).sort((a, b) => (a[0].start - b[0].start) || (a[1] - b[1])).map(p => p[0]) : out
     }
@@ -153,8 +157,8 @@ Item {
             }
             out.push(l)
             i++
-            if (l.end === undefined) continue
-            latest = Math.max(latest, l.end)
+            if (l.end === undefined && l.bgEnd === undefined) continue
+            latest = Math.max(latest, l.end !== undefined ? l.end : -Infinity, l.bgEnd !== undefined ? l.bgEnd : -Infinity)
             const next = list[i]
             if (next && next.start - latest >= min) out.push({ start: latest, value: "", gap: true, side: 0, until: next.start })
         }

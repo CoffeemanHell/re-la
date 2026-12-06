@@ -190,6 +190,19 @@ class LyricsTest {
     }
 
     @Test
+    fun backingVocalsHoldTheBreak() {
+        val l = Lyrics.from(reply("""[{"synced":true,"agents":[{"id":"a","role":"main"},{"id":"b","role":"bg"}],
+            "line":[{"start":0,"value":"Bir (iki)","end":12000},{"start":20000,"value":"Üç"}],
+            "cueLine":[{"index":0,"start":0,"end":1000,"value":"Bir","agentId":"a","cue":[{"start":0,"end":1000,"value":"Bir"}]},
+                       {"index":0,"start":0,"end":10000,"value":"(iki)","agentId":"b","cue":[{"start":0,"end":10000,"value":"(iki)"}]},
+                       {"index":1,"start":20000,"end":21000,"value":"Üç","agentId":"a","cue":[{"start":20000,"end":21000,"value":"Üç"}]}]}]"""))
+        assertEquals(12000L, l.lines[0].endMs) // line.end outlasts its cue
+        assertEquals(10000L, l.lines[0].bgEndMs)
+        assertEquals(12000L, l.lines[1].startMs) // the break waits for both
+        assertEquals(0.5f, l.wordDone(0, 0, 0.5)) // the words still follow their own end
+    }
+
+    @Test
     fun sungWordFollowsThePosition() {
         val l = Lyrics.from(reply("""[{"synced":true,"offset":100,"line":[{"start":0,"value":"<00:00.00>a <00:01.00>b <00:02.00>c"}]}]"""))
         assertEquals(0, l.wordAt(0, 0.5))

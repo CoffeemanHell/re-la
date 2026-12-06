@@ -22,7 +22,7 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val offsetMs: Long
      *  [bg]: backing vocals sung with it; [gapUntilMs]: set on an instrumental break, which lasts until then; [endMs]: line.end. */
     data class Line(
         val startMs: Long, val text: String, val words: List<Word>? = null, val side: Int = -1,
-        val who: String? = null, val bg: String? = null, val gapUntilMs: Long? = null, val endMs: Long? = null,
+        val who: String? = null, val bg: String? = null, val gapUntilMs: Long? = null, val endMs: Long? = null, val bgEndMs: Long? = null,
     )
 
     /** The singer's name to show above line [i]: where the voice changes (breaks do not count), else null. */
@@ -108,6 +108,7 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val offsetMs: Long
                 val cs = parts[i] ?: return@flatMapIndexed listOf(l)
                 val got = mutableListOf<Line>()
                 val bgs = mutableMapOf<Int, StringBuilder>() // backing vocals by the part they go under
+                val bgEnds = mutableMapOf<Int, Long>() // and when they end: no break while they still sing
                 for (c in cs) {
                     val r = role[c["agentId"].text()]
                     val v = c["value"].text()
@@ -117,6 +118,7 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val offsetMs: Long
                         // shortcut: 300 characters of them per line keep one row's layout small; a real song has far fewer
                         val b = bgs.getOrPut(got.lastIndex) { StringBuilder() }
                         if (b.length < 300) { if (b.isNotEmpty()) b.append(' '); b.append(v) }
+                        (c["end"] as? JsonPrimitive)?.longOrNull?.let { e -> bgEnds[got.lastIndex] = maxOf(e, bgEnds[got.lastIndex] ?: e) }
                         continue
                     }
                     val side = when (r) { null -> l.side; "main" -> -1; "voice" -> 1; else -> 0 }
@@ -125,7 +127,8 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val offsetMs: Long
                     val base = if (cs.size > 1) Line(if (c.containsKey("start")) Song(c).num("start").toLong() else l.startMs, v, side = side, who = who, endMs = l.endMs)
                                else l.copy(side = side, who = who)
                     // the part's end (Navidrome sends it on cueLine only): breaks after the line are found from it
-                    val ended = (c["end"] as? JsonPrimitive)?.longOrNull?.takeIf { it > base.startMs }?.let { base.copy(endMs = it) } ?: base
+                    // (the later of it and line.end: the line may run on past this part)
+                    val ended = (c["end"] as? JsonPrimitive)?.longOrNull?.takeIf { it > base.startMs }?.let { base.copy(endMs = maxOf(it, base.endMs ?: it)) } ?: base
                     val cues = c.listOf("cue")
                     var at = 0
                     val pos = cues.map { q -> v.indexOf(q["value"].text(), at).also { if (it >= 0) at = it + q["value"].text().length } }
@@ -135,7 +138,8 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val offsetMs: Long
                         Word(start, v.substring(if (k == 0) 0 else pos[k], pos.getOrElse(k + 1) { v.length }), (q["end"] as? JsonPrimitive)?.longOrNull?.takeIf { it > start })
                     })
                 }
-                got.mapIndexed { k, g -> bgs[k]?.let { g.copy(bg = it.take(300).toString()) } ?: g }
+                // bgEndMs: when the backing vocals end, apart from endMs, which the words' progress reads
+                got.mapIndexed { k, g -> bgs[k]?.let { g.copy(bg = it.take(300).toString(), bgEndMs = bgEnds[k]?.takeIf { e -> e > g.startMs }) } ?: g }
             }
             // a later part must not come before the next line: lineAt reads the lines in start order (sortedBy keeps ties in order)
             return if (parts.values.any { it.size > 1 }) out.sortedBy { it.startMs } else out
@@ -165,7 +169,7 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val offsetMs: Long
                 }
                 out += l
                 i++
-                val end = l.endMs ?: continue
+                val end = listOfNotNull(l.endMs, l.bgEndMs).maxOrNull() ?: continue
                 latest = maxOf(latest, end)
                 val next = lines.getOrNull(i)
                 if (next != null && next.startMs - latest >= min) out += Line(latest, "", side = 0, gapUntilMs = next.startMs)
