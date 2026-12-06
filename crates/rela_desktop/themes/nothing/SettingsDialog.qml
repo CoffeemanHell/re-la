@@ -281,6 +281,15 @@ Dialog {
                         Mono { text: qsTr("DİSKTE: %1").arg(d.w.up(Util.dataSize(Player.cacheBytes))); Layout.fillWidth: true }
                         Pill { text: qsTr("TEMİZLE"); enabled: Player.cacheBytes > 0; onClicked: Player.clearSongCache() }
                     }
+                    Mono {
+                        objectName: "packageStatus"
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: Player.packageComplete ? qsTr("RE-WITH VERİLERİ: EŞİTLENDİ, %n ŞARKI.", "", Player.packageSongs)
+                            : Player.packageSongs === 0 ? qsTr("RE-WITH VERİLERİ: HENÜZ EŞİTLENMEDİ.")
+                            : qsTr("RE-WITH VERİLERİ: YARIM KALDI, %n ŞARKI. KALANI SONRAKİ EŞİTLEMEDE GELİR.", "", Player.packageSongs)
+                    }
+                    Hint { text: qsTr("SES ANALİZİ VE SES SEVİYELERİ RE-WITH'TEN İNER VE DİSKTE KALIR. DALGA BİÇİMLERİNİN EN ESKİLERİ SINIR DOLUNCA SİLİNİR, ŞARKI ÇALINCA YENİDEN İNER. ŞARKI ÖNBELLEĞİNİ TEMİZLEMEK BUNLARI SİLMEZ.") }
                 }
 
                 Page {

@@ -876,6 +876,13 @@ Item {
             named("cacheBox").activated(3)
             compare(Player.options.offlineGb, 5)
             compare(named("cacheBox").currentText, "5 GB")
+            compare(named("packageStatus").text, "re-with verileri: henüz eşitlenmedi.")
+            Player.packageSongs = 7476
+            compare(named("packageStatus").text, "re-with verileri: yarım kaldı, 7476 şarkı. Kalanı sonraki eşitlemede gelir.")
+            Player.packageComplete = true
+            compare(named("packageStatus").text, "re-with verileri: eşitlendi, 7476 şarkı.")
+            Player.packageSongs = 0 // an empty manifest, synced
+            compare(named("packageStatus").text, "re-with verileri: eşitlendi, 0 şarkı.")
         }
         function test_shortcuts_are_set_by_pressing_the_keys() {
             const m = createTemporaryObject(mainWindow, null)

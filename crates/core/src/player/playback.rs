@@ -720,6 +720,7 @@ impl PlayerCore {
         self.package_have = o["have"].as_object().map_or_else(Default::default, |m| {
             m.iter().filter_map(|(id, h)| Some((id.clone(), h.as_str()?.to_string()))).collect()
         });
+        self.changes.options = true;
     }
 
     /// package.json, debounced 5 s: an answer or two per song change would else write the whole library each time.
@@ -824,6 +825,7 @@ impl PlayerCore {
         }
         self.package_etag = if whole { p.etag } else { String::new() };
         self.package_have = have;
+        self.changes.options = true; // the settings show what is held
         self.gains_epoch += 1; // a /gains answer asked for before this is older than it
         self.apply_gains(true);
         self.gains_asked.clear(); // the asks it made stale count for nothing: one more each (snapshots come 6 h apart)
