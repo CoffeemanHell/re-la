@@ -26,6 +26,14 @@ Item {
         for (let i = 0; i < w.length && w[i].start - offset <= ms; i++) k = i
         return k
     }
+    // how far the sung word has run, 0..1: it ends at its cue's end, else where the next word starts, else at the
+    // line's end; without any of those it is sung whole (1)
+    readonly property real wordDone: {
+        if (word < 0) return 0
+        const w = lines[line].words, cur = w[word]
+        const end = cur.end !== undefined ? cur.end : word + 1 < w.length ? w[word + 1].start : lines[line].end
+        return end === undefined ? 1 : Math.max(0, Math.min(1, (ms - (cur.start - offset)) / Math.max(1, end - cur.start)))
+    }
     // how far the current instrumental break has run, 0..1 (0 when the current line is not a break)
     readonly property real gapDone: {
         const l = line >= 0 && lines[line]
@@ -96,12 +104,15 @@ Item {
                 const own = cs.length > 1 // one of several parts: its own text and start, even without word timing
                 const base = Object.assign({}, l, own ? { value: c.value || "", start: c.start !== undefined ? c.start : l.start } : {},
                                            r ? { side: r === "main" ? -1 : r === "voice" ? 1 : 0 } : {}, name[c.agentId] ? { who: name[c.agentId] } : {})
+                // the part's end (Navidrome sends it on cueLine only): breaks after the line are found from it
+                if (Number.isFinite(c.end) && c.end > base.start) base.end = c.end
                 const cues = c.cue || []
                 const v = c.value || l.value || ""
                 let at = 0
                 const pos = cues.map(q => { const i = v.indexOf(q.value, at); if (i >= 0) at = i + q.value.length; return i })
                 if (!cues.length || pos.some(i => i < 0)) { out.push(base); continue } // cues do not match the line text: keep it a plain line
-                const words = cues.map((q, k) => ({ start: q.start, value: v.slice(k ? pos[k] : 0, k + 1 < cues.length ? pos[k + 1] : v.length) }))
+                const words = cues.map((q, k) => Object.assign({ start: q.start, value: v.slice(k ? pos[k] : 0, k + 1 < cues.length ? pos[k + 1] : v.length) },
+                                                               Number.isFinite(q.end) && q.end > q.start ? { end: q.end } : {}))
                 out.push(Object.assign(base, { value: v, words: words }))
             }
         })
@@ -158,10 +169,12 @@ Item {
     }
     // line i lights up word by word: it is the current line and has word timing
     function karaoke(i) { return synced && i === line && !!lines[i] && !!lines[i].words }
+    // two or more singers have names: one name alone (often the band's) tells nothing
+    readonly property bool named: new Set(lines.filter(l => l.who && !l.gap).map(l => l.who)).size > 1
     // the singer's name goes above line i when the voice changes there (breaks do not count)
     function nameAt(i) {
         const l = lines[i]
-        if (!l || !l.who || l.gap) return ""
+        if (!named || !l || !l.who || l.gap) return ""
         let k = i - 1
         while (k >= 0 && lines[k].gap) k--
         return k >= 0 && lines[k].who === l.who ? "" : l.who
@@ -176,14 +189,17 @@ Item {
         if (!styled(i)) return l.value || " "
         // a break: three dots that light up one by one as it runs
         if (l.gap) return [0, 1, 2].map(k => "<font color='" + (i === line && gapDone > k / 3 ? on : off) + "'>●</font>").join(" ")
-        const who = nameAt(i), body = karaoke(i) ? sung(l, word, on, off) : esc(l.value || " ")
+        const who = nameAt(i), body = karaoke(i) ? sung(l, word, on, off, wordDone) : esc(l.value || " ")
         return (who ? "<font size='1' color='" + off + "'>" + esc(who) + "</font><br>" : "") + body
              + (l.bg ? "<br><font size='2' color='" + off + "'><i>" + esc(l.bg) + "</i></font>" : "")
     }
-    // the line as StyledText: sung words in `on`, the rest in `off`
-    function sung(l, upto, on, off) {
-        const a = l.words.slice(0, upto + 1).map(w => w.value).join("").replace(/^\s+/, "")
-        let b = l.words.slice(upto + 1).map(w => w.value).join("")
+    // the line as StyledText: sung words in `on`, the rest in `off`; the word being sung (upto) lights up letter by
+    // letter as far as `done` (0..1, whole when left out)
+    function sung(l, upto, on, off, done) {
+        const vals = l.words.map(w => w.value), cur = upto >= 0 && upto < vals.length ? Array.from(vals[upto]) : [] // `word` may lag a line change
+        const lit = Math.round((done === undefined ? 1 : done) * cur.length)
+        const a = (vals.slice(0, Math.max(0, upto)).join("") + cur.slice(0, lit).join("")).replace(/^\s+/, "")
+        let b = cur.slice(lit).join("") + vals.slice(upto + 1).join("")
         if (!a) b = b.replace(/^\s+/, "")
         return "<font color='" + on + "'>" + esc(a) + "</font><font color='" + off + "'>" + esc(b) + "</font>"
     }

@@ -174,6 +174,22 @@ class LyricsTest {
     }
 
     @Test
+    fun navidromeTiming() {
+        val l = Lyrics.from(reply("""[{"synced":true,"agents":[{"id":"v1","role":"main","name":"Limp Bizkit"}],
+            "line":[{"start":1000,"value":"Abcd efgh"},{"start":20000,"value":"Son"}],
+            "cueLine":[{"index":0,"start":1000,"end":3000,"value":"Abcd efgh","agentId":"v1","cue":[{"start":1000,"end":2000,"value":"Abcd "},{"start":2000,"end":3000,"value":"efgh"}]},
+                       {"index":1,"start":20000,"end":21000,"value":"Son","agentId":"v1","cue":[{"start":20000,"end":21000,"value":"Son"}]}]}]"""))
+        assertEquals(3000L, l.lines[0].endMs) // cueLine.end ends the line
+        assertEquals(3000L, l.lines[1].startMs); assertEquals(20000L, l.lines[1].gapUntilMs) // so a break follows it
+        assertEquals(null, l.nameAt(0)) // one name alone is not shown
+        assertEquals(0.5f, l.wordDone(0, 0, 1.5))
+        assertEquals(0.75f, l.wordDone(0, 1, 2.75))
+        val lrc = Lyrics.from(reply("""[{"synced":true,"line":[{"start":0,"value":"<00:00.00>a <00:01.00>b"}]}]"""))
+        assertEquals(0.5f, lrc.wordDone(0, 0, 0.5)) // no cue end: the next word's start
+        assertEquals(1f, lrc.wordDone(0, 1, 1.2)) // the last word with no end is sung whole
+    }
+
+    @Test
     fun sungWordFollowsThePosition() {
         val l = Lyrics.from(reply("""[{"synced":true,"offset":100,"line":[{"start":0,"value":"<00:00.00>a <00:01.00>b <00:02.00>c"}]}]"""))
         assertEquals(0, l.wordAt(0, 0.5))
