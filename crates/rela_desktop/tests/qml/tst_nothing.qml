@@ -298,7 +298,8 @@ Item {
             const s = make(lyrics, { song: { id: "s1" } })
             tryVerify(() => s.lines.length === 2)
             compare(s.lines[0].bg, "ooh"); verify(!s.lines[0].gap) // backing vocals alone are no break
-            compare(l.arr({ length: 1, 0: "a" }), ["a"]); compare(l.arr("ab"), []); compare(l.arr(null), [])
+            compare(l.arr({ length: 1e9 }), []); compare(l.arr("ab"), []); compare(l.arr(null), []); compare(l.arr(["a"]), ["a"])
+            compare(l.arr(Qt.application.arguments).length, Qt.application.arguments.length) // a Qt sequence (QStringList)
         }
         function test_break_edges() { // the offset moves the intro; empty lines in a row are one break; overlapping lines hold it back
             liveLyrics("ok", { synced: true, offset: 1000, lines: [{ start: 5000, value: "a" }] })

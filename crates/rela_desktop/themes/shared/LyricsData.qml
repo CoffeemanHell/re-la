@@ -115,8 +115,9 @@ Item {
         return arr(list).map(l => Object.assign({ start: l && l.start, value: l && l.value },
                                                 l && Number.isFinite(l.end) && l.end > l.start ? { end: l.end } : {}))
     }
-    // a list from the server as a JS array: a JS array, or a Qt sequence (a QVariantList from Rust); anything else is empty
-    function arr(x) { return x && typeof x === "object" && typeof x.length === "number" ? Array.from(x) : [] }
+    // a list from the server as a JS array: a JS array, or a Qt sequence (a QVariantList from Rust: instanceof Array,
+    // not Array.isArray); anything else is empty, an object with a `length` of its own included
+    function arr(x) { return Array.isArray(x) || x instanceof Array ? Array.from(x) : [] }
     // Instrumental breaks of 5 s or more become lines of their own ({gap, until}): before the first line (on the
     // playback clock, so after `off`), a run of empty LRC lines, and the time after the latest end so far
     // (songLyrics v2 line.end; lines may overlap) up to the next line.
