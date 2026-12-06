@@ -295,6 +295,8 @@ Item {
             verify(!l.styled(0)); compare(l.lineText(0, "#fff", "#888"), "a")
             liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 0, value: "a", end: {} }, { start: 9000, value: "b" }] })
             tryVerify(() => l.lines.length === 2 && l.lines[1].value === "b")
+            compare(l.own([{ start: 5000, value: "x", end: 4000 }])[0].end, undefined) // an end before its start is none
+            compare(l.arr({ length: 1, 0: "a" }), ["a"]); compare(l.arr("ab"), []); compare(l.arr(null), [])
         }
         function test_break_edges() { // the offset moves the intro; empty lines in a row are one break; overlapping lines hold it back
             liveLyrics("ok", { synced: true, offset: 1000, lines: [{ start: 5000, value: "a" }] })

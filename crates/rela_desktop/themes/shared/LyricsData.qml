@@ -74,10 +74,12 @@ Item {
     // Backing vocals (role bg) go under the part before them as `bg`, unless the line has no other part.
     function withCues(list, cueLines, agents) {
         const role = Object.create(null), name = Object.create(null) // no inherited keys: an agent may be called "constructor"
-        for (const a of Array.isArray(agents) ? agents : []) if (a && typeof a === "object") { role[a.id] = a.role; if (a.name) name[a.id] = String(a.name) } // a malformed field must not lose the lyrics
+        for (const a of arr(agents)) if (a && typeof a === "object") { role[a.id] = a.role; if (a.name) name[a.id] = String(a.name) } // a malformed field must not lose the lyrics
         const parts = {}
-        for (const c of cueLines) (parts[c.index] = parts[c.index] || []).push(c)
-        const out = [], bgs = {} // backing vocals by the index in `out` of the part they go under, joined once at the end
+        for (const c of arr(cueLines)) if (c) (parts[c.index] = parts[c.index] || []).push(c)
+        // backing vocals by the index in `out` of the part they go under, joined once at the end
+        // shortcut: 300 characters of them per line keep one row's layout small; a real song has far fewer
+        const out = [], bgs = {}, bgMax = 300
         let split = false
         list.forEach((l, i) => {
             const cs = parts[i] || []
@@ -87,7 +89,8 @@ Item {
             for (const c of cs) {
                 const r = role[c.agentId]
                 if (r === "bg" && out.length > first) { // shortcut: backing vocals are shown plain, without word timing
-                    (bgs[out.length - 1] = bgs[out.length - 1] || []).push(c.value || "")
+                    const b = bgs[out.length - 1] = bgs[out.length - 1] || { parts: [], size: 0 }
+                    if (typeof c.value === "string" && b.size < bgMax) { b.parts.push(c.value); b.size += c.value.length + 1 }
                     continue
                 }
                 const own = cs.length > 1 // one of several parts: its own text and start, even without word timing
@@ -102,16 +105,18 @@ Item {
                 out.push(Object.assign(base, { value: v, words: words }))
             }
         })
-        // shortcut: 300 characters of backing vocals per line keep one row's layout small; a real song has far fewer
-        for (const k in bgs) out[k] = Object.assign({}, out[k], { bg: bgs[k].join(" ").slice(0, 300) })
+        for (const k in bgs) if (bgs[k].parts.length) out[k] = Object.assign({}, out[k], { bg: bgs[k].parts.join(" ").slice(0, bgMax) })
         // a later part must not come before the next line: lineAt reads the lines in start order (ties keep their order)
         return split ? out.map((l, k) => [l, k]).sort((a, b) => (a[0].start - b[0].start) || (a[1] - b[1])).map(p => p[0]) : out
     }
     // the lines as the server sent them, with only the fields read from them: gap, side, who and bg are the client's own
+    // (an end before the start is none: a break must not come before its line)
     function own(list) {
-        return (Array.isArray(list) ? list : []).map(l => Object.assign({ start: l && l.start, value: l && l.value },
-                                                                       l && Number.isFinite(l.end) ? { end: l.end } : {}))
+        return arr(list).map(l => Object.assign({ start: l && l.start, value: l && l.value },
+                                                l && Number.isFinite(l.end) && l.end > l.start ? { end: l.end } : {}))
     }
+    // a list from the server as a JS array: a JS array, or a Qt sequence (a QVariantList from Rust); anything else is empty
+    function arr(x) { return x && typeof x === "object" && typeof x.length === "number" ? Array.from(x) : [] }
     // Instrumental breaks of 5 s or more become lines of their own ({gap, until}): before the first line (on the
     // playback clock, so after `off`), a run of empty LRC lines, and the time after the latest end so far
     // (songLyrics v2 line.end; lines may overlap) up to the next line.

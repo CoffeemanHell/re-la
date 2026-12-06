@@ -164,6 +164,8 @@ class LyricsTest {
             {"start":10000,"value":"C"},{"start":12000,"value":""},{"start":30000,"value":"D"}]}""")
         assertEquals(listOf(null, null, null, 30000L, null), under.lines.map { it.gapUntilMs }) // the empty line under A is no break
         assertEquals(20000L, under.lines[3].startMs)
+        assertEquals(null, of("""{"synced":true,"lines":[{"start":5000,"value":"a","end":4000}]}""").lines[0].endMs) // an end before its start is none
+        assertEquals(null, of("""{"synced":true,"lines":[{"start":5000,"value":"a","end":"x"}]}""").lines[0].endMs)
     }
 
     @Test

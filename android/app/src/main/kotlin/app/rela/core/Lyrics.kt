@@ -3,6 +3,7 @@ package app.rela.core
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.longOrNull
 
 /**
  * A song's lyrics from getLyricsBySongId (OpenSubsonic structuredLyrics): the main track, synced if there is one.
@@ -94,13 +95,18 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val offsetMs: Long
             val out = lines.flatMapIndexed { i, l ->
                 val cs = parts[i] ?: return@flatMapIndexed listOf(l)
                 val got = mutableListOf<Line>()
-                val bgs = mutableMapOf<Int, MutableList<String>>() // backing vocals by the part they go under, joined once
+                val bgs = mutableMapOf<Int, StringBuilder>() // backing vocals by the part they go under
                 for (c in cs) {
                     val r = role[c["agentId"].text()]
                     val v = c["value"].text()
                     // backing vocals go under the part before them, unless the line has no other part
                     // shortcut: they are shown plain, without word timing
-                    if (r == "bg" && got.isNotEmpty()) { bgs.getOrPut(got.lastIndex) { mutableListOf() } += v; continue }
+                    if (r == "bg" && got.isNotEmpty()) {
+                        // shortcut: 300 characters of them per line keep one row's layout small; a real song has far fewer
+                        val b = bgs.getOrPut(got.lastIndex) { StringBuilder() }
+                        if (b.length < 300) { if (b.isNotEmpty()) b.append(' '); b.append(v) }
+                        continue
+                    }
                     val side = when (r) { null -> l.side; "main" -> -1; "voice" -> 1; else -> 0 }
                     val who = name[c["agentId"].text()]
                     // one of several parts: its own text and start, even without word timing
@@ -112,8 +118,7 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val offsetMs: Long
                     got += if (cues.isEmpty() || pos.any { it < 0 }) base
                     else base.copy(text = v, words = cues.mapIndexed { k, q -> Word(Song(q).num("start").toLong(), v.substring(if (k == 0) 0 else pos[k], pos.getOrElse(k + 1) { v.length })) })
                 }
-                // shortcut: 300 characters of backing vocals per line keep one row's layout small; a real song has far fewer
-                got.mapIndexed { k, g -> bgs[k]?.let { g.copy(bg = it.joinToString(" ").take(300)) } ?: g }
+                got.mapIndexed { k, g -> bgs[k]?.let { g.copy(bg = it.take(300).toString()) } ?: g }
             }
             // a later part must not come before the next line: lineAt reads the lines in start order (sortedBy keeps ties in order)
             return if (parts.values.any { it.size > 1 }) out.sortedBy { it.startMs } else out
@@ -161,7 +166,9 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val offsetMs: Long
         /** One track: a structuredLyrics entry (`line`) or SUB/WAVE's lyrics (`lines`, same line shape). */
         fun of(track: JsonObject): Lyrics {
             val lines = (track.listOf("line") + track.listOf("lines")).map {
-                split(Song(it).num("start").toLong(), it["value"].text()).copy(endMs = if (it.containsKey("end")) Song(it).num("end").toLong() else null)
+                val l = split(Song(it).num("start").toLong(), it["value"].text())
+                // an end not after the start is none: a break must not come before its line
+                l.copy(endMs = (it["end"] as? JsonPrimitive)?.longOrNull?.takeIf { e -> e > l.startMs })
             }
             val synced = (track["synced"] as? JsonPrimitive)?.booleanOrNull == true
             val cued = withCues(lines, track.listOf("cueLine"), track.listOf("agents"))
