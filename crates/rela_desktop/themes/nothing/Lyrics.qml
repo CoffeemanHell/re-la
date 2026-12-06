@@ -25,22 +25,31 @@ LyricsData {
             required property var modelData
             required property int index
             id: lyricLine
-            width: ListView.view.width - 24; x: 12
+            // ListView sets its delegates' x, so the margins are padding: 12 px, and in a duet a middle column
+            // (on a wide window its two sides stay close enough to read as one exchange)
+            width: ListView.view.width
+            readonly property real full: width - 24
+            leftPadding: 12 + (ly.duet ? full - Math.min(full, Math.max(480, full * 0.6)) : 0) / 2; rightPadding: leftPadding
             text: ly.lineText(index, App.theme.fg, Qt.rgba(color.r, color.g, color.b, 0.4))
             textFormat: ly.karaoke(index) ? Text.StyledText : Text.PlainText
-            renderType: Text.CurveRendering // glyphs as curves: stay sharp while `scale` shrinks the other lines
+            renderType: Text.CurveRendering // glyphs as curves: stay sharp while `shrink` scales the other lines
             wrapMode: Text.Wrap
             horizontalAlignment: ly.align(index)
-            // shrink toward the side the line keeps to, so a duet's lines stay on their edge
-            transformOrigin: horizontalAlignment === Text.AlignLeft ? Item.Left : horizontalAlignment === Text.AlignRight ? Item.Right : Item.Center
             font.family: App.theme.font
             readonly property bool on: !ly.synced || index === ly.line
             // one size for all lines (no reflow); the current line grows and brightens smoothly
             font.pixelSize: 16
             color: App.theme.fg
-            scale: on ? 1 : 0.86
+            property real shrink: on ? 1 : 0.86
+            // shrink toward the side the text keeps to, so a duet's lines stay on their edge of the column
+            transform: Scale {
+                origin.x: lyricLine.horizontalAlignment === Text.AlignLeft ? lyricLine.leftPadding
+                        : lyricLine.horizontalAlignment === Text.AlignRight ? lyricLine.width - lyricLine.rightPadding : lyricLine.width / 2
+                origin.y: lyricLine.height / 2
+                xScale: lyricLine.shrink; yScale: lyricLine.shrink
+            }
             opacity: on ? 1 : 0.4
-            Behavior on scale { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+            Behavior on shrink { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
             Behavior on opacity { NumberAnimation { duration: 300 } }
 
             TapHandler {
