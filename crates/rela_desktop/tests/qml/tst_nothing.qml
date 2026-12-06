@@ -322,6 +322,40 @@ Item {
             compare(l.lines.map(x => x.gap ? "-" : x.value).join(""), "A" + "C-D") // the empty line under A is no break
             compare(l.lines[1].gap, undefined); compare(l.lines[3].start, 20000)
         }
+        function test_navidrome_timing() { // cueLine.end ends the line (a break after it); a word fills letter by letter
+            Player.replies = { getLyricsBySongId: { lyricsList: { structuredLyrics: [{ synced: true,
+                agents: [{ id: "v1", role: "main", name: "Limp Bizkit" }],
+                line: [{ start: 1000, value: "Abcd efgh" }, { start: 20000, value: "Son" }],
+                cueLine: [{ index: 0, start: 1000, end: 3000, value: "Abcd efgh", agentId: "v1", cue: [
+                    { start: 1000, end: 2000, value: "Abcd " }, { start: 2000, end: 3000, value: "efgh" }] },
+                          { index: 1, start: 20000, end: 21000, value: "Son", agentId: "v1", cue: [{ start: 20000, end: 21000, value: "Son" }] }] }] } } }
+            Player.position = 1.5
+            const l = make(lyrics, { song: { id: "s1" } })
+            tryVerify(() => l.lines.length === 3)
+            compare(l.lines[0].end, 3000)
+            compare(l.lines[1].gap, true); compare(l.lines[1].start, 3000); compare(l.lines[1].until, 20000)
+            compare(l.nameAt(0), "") // one name alone is not shown
+            compare(l.word, 0); compare(l.wordDone, 0.5)
+            compare(l.lineText(0, "#fff", "#888"), "<font color='#fff'>Abc</font><font color='#888'>d efgh</font>") // 5 letters × 0.5, rounded
+            Player.position = 2.75
+            tryCompare(l, "wordDone", 0.75)
+            compare(l.lineText(0, "#fff", "#888"), "<font color='#fff'>Abcd efg</font><font color='#888'>h</font>")
+        }
+        function test_backing_vocals_hold_the_break() { // the line's end and its backing vocals' end both hold a break back
+            Player.replies = { getLyricsBySongId: { lyricsList: { structuredLyrics: [{ synced: true,
+                agents: [{ id: "a", role: "main" }, { id: "b", role: "bg" }],
+                line: [{ start: 0, value: "Bir (iki)" }, { start: 20000, value: "Üç" }],
+                cueLine: [{ index: 0, start: 0, end: 1000, value: "Bir", agentId: "a", cue: [{ start: 0, end: 1000, value: "Bir" }] },
+                          { index: 0, start: 0, end: 10000, value: "(iki)", agentId: "b", cue: [{ start: 0, end: 10000, value: "(iki)" }] },
+                          { index: 1, start: 20000, end: 21000, value: "Üç", agentId: "a", cue: [{ start: 20000, end: 21000, value: "Üç" }] }] }] } } }
+            Player.position = 0.5
+            const l = make(lyrics, { song: { id: "s1" } })
+            tryVerify(() => l.lines.length === 3)
+            compare(l.lines[0].end, 1000); compare(l.lines[0].bgEnd, 10000)
+            compare(l.lines[1].start, 10000) // the break waits for "(iki)"
+            compare(l.wordDone, 0.5) // the words still follow their own end
+            compare(l.withCues(l.own([{ start: 0, value: "a", end: 12000 }]), [{ index: 0, start: 0, end: 1000, value: "a", cue: [{ start: 0, value: "a" }] }], [])[0].end, 12000) // line.end outlasts its cue
+        }
         function test_word_timed_lyrics() {
             liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 1000, value: "<00:01.00>Bir <00:01.50>iki & <00:02.25>üç" }, { start: 5000, value: "düz" }] })
             Subwave.elapsedMs = 1600
@@ -331,7 +365,7 @@ Item {
             compare(l.lines[0].words.map(w => w.start), [1000, 1500, 2250])
             compare(l.word, 1)
             verify(l.sung(l.lines[0], 1, "#fff", "#000").indexOf(">Bir iki &amp; </font><font color='#000'>üç<") > 0)
-            tryVerify(() => F.all(l, it => it.visible && it.textFormat === Text.StyledText && /iki &amp; <\/font>.*üç/.test(it.text)).length === 1) // drawn by the theme
+            tryVerify(() => F.all(l, it => it.visible && it.textFormat === Text.StyledText && /Bir i<\/font>.*ki &amp; üç/.test(it.text)).length === 1) // drawn by the theme
             Subwave.elapsedMs = 5200
             tryCompare(l, "word", -1) // a plain line has no words
             verify(!l.lines[1].words)
