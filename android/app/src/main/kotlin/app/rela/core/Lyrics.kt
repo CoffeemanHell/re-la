@@ -132,7 +132,7 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val offsetMs: Long
             if (lines.isEmpty()) return lines
             val out = mutableListOf<Line>()
             if (lines[0].startMs - offsetMs >= min) out += Line(offsetMs, "", side = 0, gapUntilMs = lines[0].startMs)
-            fun blank(l: Line) = l.words == null && l.text.isBlank()
+            fun blank(l: Line) = l.words == null && l.bg == null && l.text.isBlank() // backing vocals alone are still singing
             var latest = Long.MIN_VALUE
             var i = 0
             while (i < lines.size) {

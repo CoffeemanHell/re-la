@@ -164,8 +164,13 @@ class LyricsTest {
             {"start":10000,"value":"C"},{"start":12000,"value":""},{"start":30000,"value":"D"}]}""")
         assertEquals(listOf(null, null, null, 30000L, null), under.lines.map { it.gapUntilMs }) // the empty line under A is no break
         assertEquals(20000L, under.lines[3].startMs)
-        assertEquals(null, of("""{"synced":true,"lines":[{"start":5000,"value":"a","end":4000}]}""").lines[0].endMs) // an end before its start is none
-        assertEquals(null, of("""{"synced":true,"lines":[{"start":5000,"value":"a","end":"x"}]}""").lines[0].endMs)
+        // the lyric itself, not the intro break before it
+        assertEquals(null, of("""{"synced":true,"lines":[{"start":5000,"value":"a","end":4000}]}""").lines.last().endMs) // an end before its start is none
+        assertEquals(null, of("""{"synced":true,"lines":[{"start":5000,"value":"a","end":"x"}]}""").lines.last().endMs)
+        assertEquals(9000L, of("""{"synced":true,"lines":[{"start":5000,"value":"a","end":9000}]}""").lines.last().endMs)
+        val bgOnly = of("""{"synced":true,"agents":[{"id":"a","role":"main"},{"id":"b","role":"bg"}],"line":[{"start":0,"value":""},{"start":9000,"value":"b"}],
+            "cueLine":[{"index":0,"value":"","agentId":"a","cue":[]},{"index":0,"value":"ooh","agentId":"b","cue":[]}]}""")
+        assertEquals(listOf("ooh", null), bgOnly.lines.map { it.bg }) // backing vocals alone are no break
     }
 
     @Test

@@ -124,7 +124,7 @@ Item {
         const min = 5000
         if (!timed || !list.length) return list
         const out = list[0].start - off >= min ? [{ start: off, value: "", gap: true, side: 0, until: list[0].start }] : []
-        const blank = l => !l.words && !(l.value || "").trim()
+        const blank = l => !l.words && !l.bg && !(l.value || "").trim() // backing vocals alone are still singing
         let latest = -Infinity
         for (let i = 0; i < list.length;) {
             const l = list[i]

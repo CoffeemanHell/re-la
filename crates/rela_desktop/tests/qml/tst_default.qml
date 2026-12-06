@@ -296,6 +296,12 @@ Item {
             liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 0, value: "a", end: {} }, { start: 9000, value: "b" }] })
             tryVerify(() => l.lines.length === 2 && l.lines[1].value === "b")
             compare(l.own([{ start: 5000, value: "x", end: 4000 }])[0].end, undefined) // an end before its start is none
+            Player.replies = { getLyricsBySongId: { lyricsList: { structuredLyrics: [{ synced: true,
+                agents: [{ id: "a", role: "main" }, { id: "b", role: "bg" }], line: [{ start: 0, value: "" }, { start: 9000, value: "b" }],
+                cueLine: [{ index: 0, value: "", agentId: "a", cue: [] }, { index: 0, value: "ooh", agentId: "b", cue: [] }] }] } } }
+            const s = make(lyrics, { song: { id: "s1" } })
+            tryVerify(() => s.lines.length === 2)
+            compare(s.lines[0].bg, "ooh"); verify(!s.lines[0].gap) // backing vocals alone are no break
             compare(l.arr({ length: 1, 0: "a" }), ["a"]); compare(l.arr("ab"), []); compare(l.arr(null), [])
         }
         function test_break_edges() { // the offset moves the intro; empty lines in a row are one break; overlapping lines hold it back
