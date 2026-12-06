@@ -160,7 +160,7 @@ pub async fn sync(
     let ask = serde_json::json!({"etag": etag, "v": 2}).to_string().into_bytes(); // v: the waveforms with their colours
     let v = serde_json::from_slice::<serde_json::Value>(&crate::relay::post(http, manifest, login, ask).await?).ok()?;
     let new_etag = v["etag"].as_str().unwrap_or_default().to_string();
-    let colours = v["v"].as_u64() == Some(2); // an older relay takes the ids alone
+    let colours = v["v"].as_u64() == Some(2); // the relay gives the colours: ask the package for them too
     let wanted: HashMap<String, String> = match v["songs"].as_object() {
         Some(m) => m.iter().filter_map(|(id, h)| Some((id.clone(), h.as_str()?.to_string()))).collect(),
         None if !new_etag.is_empty() && new_etag == etag => have.clone(), // unchanged: what we hold is the manifest
@@ -181,8 +181,12 @@ pub async fn sync(
     }
     let mut records = vec![];
     for chunk in need.chunks(500) {
-        let body = if colours { serde_json::json!({"v": 2, "ids": chunk}).to_string().into_bytes() } else { serde_json::to_vec(chunk).unwrap_or_default() };
-        let Some(answer) = crate::relay::post(http, package.clone(), login, body).await else { break };
+        let body = serde_json::to_vec(chunk).unwrap_or_default();
+        let mut url = package.clone();
+        if colours {
+            url.set_query(Some("v=2"));
+        }
+        let Some(answer) = crate::relay::post(http, url, login, body).await else { break };
         let Some(parts) = open_package(&answer) else { break };
         for p in parts {
             let wave_hash = if p.wave.is_empty() { String::new() } else { hash(p.wave) };

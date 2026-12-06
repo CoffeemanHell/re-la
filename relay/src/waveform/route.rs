@@ -206,20 +206,10 @@ pub fn entry_hash(wave_hash: &str, sound: &str, gain: &str) -> String {
 /// The most songs one `/package` answer holds (about 8 MB before compression).
 const MAX_PACKAGE: usize = 1000;
 
-async fn package(State(c): State<Ctx>, h: HeaderMap, body: axum::body::Bytes) -> Response {
+async fn package(State(c): State<Ctx>, RawQuery(q): RawQuery, h: HeaderMap, body: axum::body::Bytes) -> Response {
     let Some(store) = &c.store else { return StatusCode::NOT_FOUND.into_response() };
-    // the ids, or `{"v":2,"ids":[…]}` for the waveforms with their colours (as the manifest's `v`)
-    #[derive(serde::Deserialize)]
-    #[serde(untagged)]
-    enum Ask {
-        Ids(Vec<String>),
-        V { v: u8, ids: Vec<String> },
-    }
-    let (ids, colours) = match serde_json::from_slice::<Ask>(&body) {
-        Ok(Ask::Ids(ids)) => (ids, false),
-        Ok(Ask::V { v, ids }) => (ids, v == 2),
-        Err(_) => return StatusCode::BAD_REQUEST.into_response(),
-    };
+    let Ok(ids) = serde_json::from_slice::<Vec<String>>(&body) else { return StatusCode::BAD_REQUEST.into_response() };
+    let colours = q.as_deref() == Some("v=2"); // the waveforms with their colours, as `/waveform/{id}?v=2`
     if ids.len() > MAX_PACKAGE {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     }
