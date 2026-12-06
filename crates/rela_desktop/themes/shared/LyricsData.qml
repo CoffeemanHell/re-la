@@ -68,7 +68,7 @@ Item {
     // and `side` places it: -1 the main voice (left), 1 another voice (right), 0 a group or backing vocals (middle).
     function withCues(list, cueLines, agents) {
         const role = {}
-        for (const a of agents || []) role[a.id] = a.role
+        for (const a of Array.isArray(agents) ? agents : []) role[a.id] = a.role // a malformed field must not lose the lyrics
         const parts = {}
         for (const c of cueLines) (parts[c.index] = parts[c.index] || []).push(c)
         const out = []
