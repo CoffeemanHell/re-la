@@ -239,7 +239,7 @@ Item {
         }
         function test_duet_parts_in_start_order() { // a part starting late must not hold back the next line
             Player.replies = { getLyricsBySongId: { lyricsList: { structuredLyrics: [{ synced: true,
-                agents: [{ id: "a", role: "main" }, { id: "b", role: "bg" }],
+                agents: [{ id: "a", role: "main" }, { id: "b", role: "voice" }],
                 line: [{ start: 0, value: "Bir iki" }, { start: 1000, value: "Üç" }],
                 cueLine: [{ index: 0, start: 0, value: "Bir", agentId: "a", cue: [{ start: 0, value: "Bir" }] },
                           { index: 0, start: 2000, value: "iki", agentId: "b", cue: [{ start: 2000, value: "iki" }] },
@@ -249,6 +249,40 @@ Item {
             tryVerify(() => l.lines.length === 3)
             compare(l.lines.map(x => x.value), ["Bir", "Üç", "iki"])
             compare(l.line, 1)
+        }
+        function test_singer_names_and_backing_vocals() { // a name above the line where the voice changes; bg under its line
+            Player.replies = { getLyricsBySongId: { lyricsList: { structuredLyrics: [{ synced: true,
+                agents: [{ id: "a", role: "main", name: "Chester" }, { id: "b", role: "voice", name: "Mike" }, { id: "c", role: "bg" }],
+                line: [{ start: 0, value: "Bir" }, { start: 1000, value: "İki" }, { start: 2000, value: "Üç" }],
+                cueLine: [{ index: 0, value: "Bir", agentId: "a", cue: [{ start: 0, value: "Bir" }] },
+                          { index: 1, value: "İki", agentId: "a", cue: [{ start: 1000, value: "İki" }] },
+                          { index: 2, start: 2000, value: "Üç", agentId: "b", cue: [{ start: 2000, value: "Üç" }] },
+                          { index: 2, start: 2200, value: "(üç <b>)", agentId: "c", cue: [{ start: 2200, value: "(üç" }] }] }] } } }
+            Player.position = 0.5
+            const l = make(lyrics, { song: { id: "s1" } })
+            tryVerify(() => l.lines.length === 3)
+            compare([0, 1, 2].map(i => l.nameAt(i)), ["Chester", "", "Mike"])
+            compare(l.lines[2].bg, "(üç <b>)")
+            verify(l.lineText(2, "#fff", "#888").indexOf("<i>(üç &lt;b&gt;)</i>") > 0)
+            verify(l.lineText(0, "#fff", "#888").indexOf(">Chester</font><br>") > 0)
+            verify(!l.styled(1))
+            verify(l.duet)
+            liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 6000, value: "v1: a" }, { start: 7000, value: "v2: b" }] })
+            const g = make(lyrics, { live: true })
+            tryVerify(() => g.lines.length === 3)
+            compare(g.align(0), Text.AlignHCenter) // a break sits in the middle of a duet
+        }
+        function test_instrumental_breaks() { // an intro, an empty LRC line, and the time after a line's end become dots
+            liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 6000, value: "a", end: 7000 }, { start: 20000, value: "" },
+                                                                 { start: 30000, value: "b" }, { start: 31000, value: "" }, { start: 32000, value: "c" }] })
+            Subwave.elapsedMs = 3000
+            const l = make(lyrics, { live: true })
+            tryVerify(() => l.lines.length === 7)
+            compare(l.lines.map(x => !!x.gap), [true, false, true, true, false, false, false]) // a 1 s empty line is no break
+            compare(l.lines[2].start, 7000); compare(l.lines[2].until, 20000)
+            compare(l.line, 0)
+            compare(l.gapDone, 0.5)
+            compare(l.lineText(0, "#fff", "#888"), "<font color='#fff'>●</font> <font color='#fff'>●</font> <font color='#888'>●</font>")
         }
         function test_word_timed_lyrics() {
             liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 1000, value: "<00:01.00>Bir <00:01.50>iki & <00:02.25>üç" }, { start: 5000, value: "düz" }] })

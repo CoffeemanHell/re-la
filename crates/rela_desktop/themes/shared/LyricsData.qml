@@ -10,7 +10,7 @@ Item {
     property bool live: false
     readonly property string songId: live ? Subwave.now.id || "" : song && song.id ? song.id : ""
     property var raw: []        // lines as they come; `lines` is them with word timing split out
-    readonly property var lines: split(raw)
+    readonly property var lines: withGaps(split(raw), synced)
     property bool synced: false
     property int offset: 0      // ms; positive shows lines sooner (OpenSubsonic)
     property bool loading: false
@@ -25,6 +25,11 @@ Item {
         let k = -1
         for (let i = 0; i < w.length && w[i].start - offset <= ms; i++) k = i
         return k
+    }
+    // how far the current instrumental break has run, 0..1 (0 when the current line is not a break)
+    readonly property real gapDone: {
+        const l = line >= 0 && lines[line]
+        return l && l.gap ? Math.max(0, Math.min(1, (ms - (l.start - offset)) / Math.max(1, l.until - l.start))) : 0
     }
     readonly property string lyState: live ? Subwave.lyricsState : ""
     function lineAt(ms) {
@@ -65,10 +70,11 @@ Item {
     // cueLine[i].cue = timed words or syllables of line[index]; each keeps the text up to the next one (its spaces).
     // Cues belong to cueLine.value (it may differ from the line's), so that becomes the line's text.
     // With agents (songLyrics v2) each cueLine is one singer's part: a line sung by several becomes one line per part,
-    // and `side` places it: -1 the main voice (left), 1 another voice (right), 0 a group or backing vocals (middle).
+    // and `side` places it: -1 the main voice (left), 1 another voice (right), 0 a group (middle); `who` is the singer's name.
+    // Backing vocals (role bg) go under the part before them as `bg`, unless the line has no other part.
     function withCues(list, cueLines, agents) {
-        const role = {}
-        for (const a of Array.isArray(agents) ? agents : []) if (a && typeof a === "object") role[a.id] = a.role // a malformed field must not lose the lyrics
+        const role = {}, name = {}
+        for (const a of Array.isArray(agents) ? agents : []) if (a && typeof a === "object") { role[a.id] = a.role; if (a.name) name[a.id] = String(a.name) } // a malformed field must not lose the lyrics
         const parts = {}
         for (const c of cueLines) (parts[c.index] = parts[c.index] || []).push(c)
         const out = []
@@ -77,11 +83,17 @@ Item {
             const cs = parts[i] || []
             if (!cs.length) return out.push(l)
             split = split || cs.length > 1
+            const first = out.length
             for (const c of cs) {
                 const r = role[c.agentId]
+                if (r === "bg" && out.length > first) { // shortcut: backing vocals are shown plain, without word timing
+                    const host = out[out.length - 1]
+                    out[out.length - 1] = Object.assign({}, host, { bg: (host.bg ? host.bg + " " : "") + (c.value || "") })
+                    continue
+                }
                 const own = cs.length > 1 // one of several parts: its own text and start, even without word timing
                 const base = Object.assign({}, l, own ? { value: c.value || "", start: c.start !== undefined ? c.start : l.start } : {},
-                                           r ? { side: r === "main" ? -1 : r === "voice" ? 1 : 0 } : {})
+                                           r ? { side: r === "main" ? -1 : r === "voice" ? 1 : 0 } : {}, name[c.agentId] ? { who: name[c.agentId] } : {})
                 const cues = c.cue || []
                 const v = c.value || l.value || ""
                 let at = 0
@@ -94,6 +106,21 @@ Item {
         // a later part must not come before the next line: lineAt reads the lines in start order (ties keep their order)
         return split ? out.map((l, k) => [l, k]).sort((a, b) => (a[0].start - b[0].start) || (a[1] - b[1])).map(p => p[0]) : out
     }
+    // Instrumental breaks of 5 s or more become lines of their own ({gap, until}): before the first line, an empty
+    // LRC line, and the time after a line's end (songLyrics v2 line.end) up to the next one.
+    function withGaps(list, timed) {
+        const min = 5000
+        if (!timed || !list.length) return list
+        const out = list[0].start >= min ? [{ start: 0, value: "", gap: true, side: 0, until: list[0].start }] : []
+        list.forEach((l, i) => {
+            const next = list[i + 1]
+            if (next && !l.words && !(l.value || "").trim() && next.start - l.start >= min)
+                return out.push(Object.assign({}, l, { gap: true, side: 0, until: next.start }))
+            out.push(l)
+            if (next && l.end !== undefined && next.start - l.end >= min) out.push({ start: l.end, value: "", gap: true, side: 0, until: next.start })
+        })
+        return out
+    }
     // the main voice and another one both sing: themes put the main voice on the left, the other on the right
     readonly property bool duet: lines.some(l => l.side === 1) && lines.some(l => l.side === undefined || l.side === -1)
     // the alignment of line i: the middle unless a duet (Text.AlignLeft/Right/HCenter)
@@ -103,11 +130,30 @@ Item {
     }
     // line i lights up word by word: it is the current line and has word timing
     function karaoke(i) { return synced && i === line && !!lines[i] && !!lines[i].words }
-    // what a theme shows for line i (StyledText when karaoke(i)); `on`/`off`: colors of sung/unsung words
-    function lineText(i, on, off) { return karaoke(i) ? sung(lines[i], word, on, off) : (lines[i] || {}).value || " " } // a delegate may outlive a shorter list
+    // the singer's name goes above line i when the voice changes there (breaks do not count)
+    function nameAt(i) {
+        const l = lines[i]
+        if (!l || !l.who || l.gap) return ""
+        let k = i - 1
+        while (k >= 0 && lines[k].gap) k--
+        return k >= 0 && lines[k].who === l.who ? "" : l.who
+    }
+    // line i needs StyledText: word timing, a break's dots, a singer's name or backing vocals
+    function styled(i) { const l = lines[i]; return !!l && (karaoke(i) || !!l.gap || nameAt(i) !== "" || !!l.bg) }
+    function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") }
+    // what a theme shows for line i (StyledText when styled(i)); `on`/`off`: colors of sung/unsung words
+    function lineText(i, on, off) {
+        const l = lines[i]
+        if (!l) return " " // a delegate may outlive a shorter list
+        if (!styled(i)) return l.value || " "
+        // a break: three dots that light up one by one as it runs
+        if (l.gap) return [0, 1, 2].map(k => "<font color='" + (i === line && gapDone > k / 3 ? on : off) + "'>●</font>").join(" ")
+        const who = nameAt(i), body = karaoke(i) ? sung(l, word, on, off) : esc(l.value || " ")
+        return (who ? "<font size='1' color='" + off + "'>" + esc(who) + "</font><br>" : "") + body
+             + (l.bg ? "<br><font size='2' color='" + off + "'><i>" + esc(l.bg) + "</i></font>" : "")
+    }
     // the line as StyledText: sung words in `on`, the rest in `off`
     function sung(l, upto, on, off) {
-        const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
         const a = l.words.slice(0, upto + 1).map(w => w.value).join("").replace(/^\s+/, "")
         let b = l.words.slice(upto + 1).map(w => w.value).join("")
         if (!a) b = b.replace(/^\s+/, "")

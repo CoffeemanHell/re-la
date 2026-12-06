@@ -17,8 +17,27 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val offsetMs: Long
 
     /** A timed word or syllable; [text] keeps the spaces after it, so the words joined give the line back. */
     data class Word(val startMs: Long, val text: String)
-    /** [side]: -1 the main voice, 1 another voice, 0 a group or backing vocals (songLyrics v2 agents, or LRC `v1:`/`v2:`). */
-    data class Line(val startMs: Long, val text: String, val words: List<Word>? = null, val side: Int = -1)
+    /** [side]: -1 the main voice, 1 another voice, 0 a group (songLyrics v2 agents, or LRC `v1:`/`v2:`); [who]: the singer's name;
+     *  [bg]: backing vocals sung with it; [gapUntilMs]: set on an instrumental break, which lasts until then; [endMs]: line.end. */
+    data class Line(
+        val startMs: Long, val text: String, val words: List<Word>? = null, val side: Int = -1,
+        val who: String? = null, val bg: String? = null, val gapUntilMs: Long? = null, val endMs: Long? = null,
+    )
+
+    /** The singer's name to show above line [i]: where the voice changes (breaks do not count), else null. */
+    fun nameAt(i: Int): String? {
+        val l = lines.getOrNull(i) ?: return null
+        if (l.who == null || l.gapUntilMs != null) return null
+        val before = lines.subList(0, i).lastOrNull { it.gapUntilMs == null }
+        return if (before?.who == l.who) null else l.who
+    }
+
+    /** How far the break at [line] has run at [seconds], 0..1; 0 when [line] is not a break. */
+    fun gapDone(line: Int, seconds: Double): Float {
+        val l = lines.getOrNull(line) ?: return 0f
+        val until = l.gapUntilMs ?: return 0f
+        return ((seconds * 1000 - (l.startMs - offsetMs)) / maxOf(1L, until - l.startMs)).toFloat().coerceIn(0f, 1f)
+    }
 
     /** The sung line at [seconds]; -1 before the first line or when not synced. */
     fun lineAt(seconds: Double): Int {
@@ -70,23 +89,49 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val offsetMs: Long
          *  With agents (songLyrics v2) each cueLine is one singer's part: a line sung by several becomes one line per part. */
         private fun withCues(lines: List<Line>, cueLines: List<JsonObject>, agents: List<JsonObject>): List<Line> {
             val role = agents.associate { it["id"].text() to it["role"].text() }
+            val name = agents.associate { it["id"].text() to it["name"].text().ifEmpty { null } }
             val parts = cueLines.groupBy { Song(it).num("index").toInt() }
             val out = lines.flatMapIndexed { i, l ->
                 val cs = parts[i] ?: return@flatMapIndexed listOf(l)
-                cs.map { c ->
-                    val side = when (role[c["agentId"].text()]) { null -> l.side; "main" -> -1; "voice" -> 1; else -> 0 }
+                val got = mutableListOf<Line>()
+                for (c in cs) {
+                    val r = role[c["agentId"].text()]
                     val v = c["value"].text()
+                    // backing vocals go under the part before them, unless the line has no other part
+                    // shortcut: they are shown plain, without word timing
+                    if (r == "bg" && got.isNotEmpty()) { got[got.lastIndex] = got.last().let { it.copy(bg = listOfNotNull(it.bg, v).joinToString(" ")) }; continue }
+                    val side = when (r) { null -> l.side; "main" -> -1; "voice" -> 1; else -> 0 }
+                    val who = name[c["agentId"].text()]
                     // one of several parts: its own text and start, even without word timing
-                    val base = if (cs.size > 1) Line(if (c.containsKey("start")) Song(c).num("start").toLong() else l.startMs, v, side = side) else l.copy(side = side)
+                    val base = if (cs.size > 1) Line(if (c.containsKey("start")) Song(c).num("start").toLong() else l.startMs, v, side = side, who = who, endMs = l.endMs)
+                               else l.copy(side = side, who = who)
                     val cues = c.listOf("cue")
                     var at = 0
                     val pos = cues.map { q -> v.indexOf(q["value"].text(), at).also { if (it >= 0) at = it + q["value"].text().length } }
-                    if (cues.isEmpty() || pos.any { it < 0 }) base
+                    got += if (cues.isEmpty() || pos.any { it < 0 }) base
                     else base.copy(text = v, words = cues.mapIndexed { k, q -> Word(Song(q).num("start").toLong(), v.substring(if (k == 0) 0 else pos[k], pos.getOrElse(k + 1) { v.length })) })
                 }
+                got
             }
             // a later part must not come before the next line: lineAt reads the lines in start order (sortedBy keeps ties in order)
             return if (parts.values.any { it.size > 1 }) out.sortedBy { it.startMs } else out
+        }
+
+        /** Instrumental breaks of 5 s or more become lines of their own: before the first line, an empty LRC line,
+         *  and the time after a line's end (songLyrics v2 line.end) up to the next one. They sit in the middle. */
+        private fun withGaps(lines: List<Line>): List<Line> {
+            val min = 5000
+            if (lines.isEmpty()) return lines
+            val out = mutableListOf<Line>()
+            if (lines[0].startMs >= min) out += Line(0, "", side = 0, gapUntilMs = lines[0].startMs)
+            for ((i, l) in lines.withIndex()) {
+                val next = lines.getOrNull(i + 1)
+                if (next != null && l.words == null && l.text.isBlank() && next.startMs - l.startMs >= min) { out += l.copy(side = 0, gapUntilMs = next.startMs); continue }
+                out += l
+                val end = l.endMs
+                if (next != null && end != null && next.startMs - end >= min) out += Line(end, "", side = 0, gapUntilMs = next.startMs)
+            }
+            return out
         }
 
         fun from(reply: JsonObject): Lyrics {
@@ -98,8 +143,12 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val offsetMs: Long
 
         /** One track: a structuredLyrics entry (`line`) or SUB/WAVE's lyrics (`lines`, same line shape). */
         fun of(track: JsonObject): Lyrics {
-            val lines = (track.listOf("line") + track.listOf("lines")).map { split(Song(it).num("start").toLong(), it["value"].text()) }
-            return Lyrics(withCues(lines, track.listOf("cueLine"), track.listOf("agents")), (track["synced"] as? JsonPrimitive)?.booleanOrNull == true, Song(track).num("offset").toLong())
+            val lines = (track.listOf("line") + track.listOf("lines")).map {
+                split(Song(it).num("start").toLong(), it["value"].text()).copy(endMs = if (it.containsKey("end")) Song(it).num("end").toLong() else null)
+            }
+            val synced = (track["synced"] as? JsonPrimitive)?.booleanOrNull == true
+            val cued = withCues(lines, track.listOf("cueLine"), track.listOf("agents"))
+            return Lyrics(if (synced) withGaps(cued) else cued, synced, Song(track).num("offset").toLong())
         }
     }
 }

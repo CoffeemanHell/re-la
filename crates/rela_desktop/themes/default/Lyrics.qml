@@ -32,7 +32,7 @@ LyricsData {
             readonly property real full: width - 24
             leftPadding: 12 + (ly.duet ? full - Math.min(full, Math.max(480, full * 0.6)) : 0) / 2; rightPadding: leftPadding
             text: ly.lineText(index, palette.windowText, Qt.rgba(color.r, color.g, color.b, 0.4))
-            textFormat: ly.karaoke(index) ? Text.StyledText : Text.PlainText
+            textFormat: ly.styled(index) ? Text.StyledText : Text.PlainText
             renderType: Text.CurveRendering // glyphs as curves: stay sharp while `shrink` scales the other lines
             wrapMode: Text.Wrap
             horizontalAlignment: ly.align(index)

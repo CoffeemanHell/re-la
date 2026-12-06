@@ -115,13 +115,38 @@ class LyricsTest {
 
     @Test
     fun duetPartsInStartOrder() {
-        val l = Lyrics.from(reply("""[{"synced":true,"agents":[{"id":"a","role":"main"},{"id":"b","role":"bg"}],
+        val l = Lyrics.from(reply("""[{"synced":true,"agents":[{"id":"a","role":"main"},{"id":"b","role":"voice"}],
             "line":[{"start":0,"value":"Bir iki"},{"start":1000,"value":"Üç"}],
             "cueLine":[{"index":0,"start":0,"value":"Bir","agentId":"a","cue":[{"start":0,"value":"Bir"}]},
                        {"index":0,"start":2000,"value":"iki","agentId":"b","cue":[{"start":2000,"value":"iki"}]},
                        {"index":1,"start":1000,"value":"Üç","agentId":"a","cue":[{"start":1000,"value":"Üç"}]}]}]"""))
         assertEquals(listOf("Bir", "Üç", "iki"), l.lines.map { it.text })
         assertEquals(1, l.lineAt(1.5)) // the line at 1000 ms is not held back by the part at 2000 ms
+    }
+
+    @Test
+    fun singerNamesAndBackingVocals() {
+        val l = Lyrics.from(reply("""[{"synced":true,"agents":[{"id":"a","role":"main","name":"Chester"},{"id":"b","role":"voice","name":"Mike"},{"id":"c","role":"bg"}],
+            "line":[{"start":0,"value":"Bir"},{"start":1000,"value":"İki"},{"start":2000,"value":"Üç"}],
+            "cueLine":[{"index":0,"value":"Bir","agentId":"a","cue":[{"start":0,"value":"Bir"}]},
+                       {"index":1,"value":"İki","agentId":"a","cue":[{"start":1000,"value":"İki"}]},
+                       {"index":2,"start":2000,"value":"Üç","agentId":"b","cue":[{"start":2000,"value":"Üç"}]},
+                       {"index":2,"start":2200,"value":"(üç)","agentId":"c","cue":[{"start":2200,"value":"(üç)"}]}]}]"""))
+        assertEquals(listOf("Bir", "İki", "Üç"), l.lines.map { it.text }) // backing vocals are no line of their own
+        assertEquals(listOf("Chester", null, "Mike"), l.lines.indices.map(l::nameAt)) // a name where the voice changes
+        assertEquals("(üç)", l.lines[2].bg)
+    }
+
+    @Test
+    fun instrumentalBreaks() {
+        val l = Lyrics.of(Json.parseToJsonElement("""{"synced":true,"lines":[{"start":6000,"value":"a","end":7000},{"start":20000,"value":""},
+            {"start":30000,"value":"b"},{"start":31000,"value":""},{"start":32000,"value":"c"}]}""") as JsonObject)
+        assertEquals(listOf(true, false, true, true, false, false, false), l.lines.map { it.gapUntilMs != null }) // a 1 s empty line is no break
+        assertEquals(7000L, l.lines[2].startMs)
+        assertEquals(20000L, l.lines[2].gapUntilMs)
+        assertEquals(0, l.lineAt(3.0))
+        assertEquals(0.5f, l.gapDone(0, 3.0))
+        assertEquals(0f, l.gapDone(1, 6.5)) // a sung line
     }
 
     @Test
