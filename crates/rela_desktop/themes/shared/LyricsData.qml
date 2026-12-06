@@ -77,7 +77,7 @@ Item {
         for (const a of Array.isArray(agents) ? agents : []) if (a && typeof a === "object") { role[a.id] = a.role; if (a.name) name[a.id] = String(a.name) } // a malformed field must not lose the lyrics
         const parts = {}
         for (const c of cueLines) (parts[c.index] = parts[c.index] || []).push(c)
-        const out = []
+        const out = [], bgs = {} // backing vocals by the index in `out` of the part they go under, joined once at the end
         let split = false
         list.forEach((l, i) => {
             const cs = parts[i] || []
@@ -87,8 +87,7 @@ Item {
             for (const c of cs) {
                 const r = role[c.agentId]
                 if (r === "bg" && out.length > first) { // shortcut: backing vocals are shown plain, without word timing
-                    const host = out[out.length - 1]
-                    out[out.length - 1] = Object.assign({}, host, { bg: (host.bg ? host.bg + " " : "") + (c.value || "") })
+                    (bgs[out.length - 1] = bgs[out.length - 1] || []).push(c.value || "")
                     continue
                 }
                 const own = cs.length > 1 // one of several parts: its own text and start, even without word timing
@@ -103,6 +102,7 @@ Item {
                 out.push(Object.assign(base, { value: v, words: words }))
             }
         })
+        for (const k in bgs) out[k] = Object.assign({}, out[k], { bg: bgs[k].join(" ") })
         // a later part must not come before the next line: lineAt reads the lines in start order (ties keep their order)
         return split ? out.map((l, k) => [l, k]).sort((a, b) => (a[0].start - b[0].start) || (a[1] - b[1])).map(p => p[0]) : out
     }

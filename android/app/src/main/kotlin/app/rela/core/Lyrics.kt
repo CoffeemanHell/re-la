@@ -94,12 +94,13 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val offsetMs: Long
             val out = lines.flatMapIndexed { i, l ->
                 val cs = parts[i] ?: return@flatMapIndexed listOf(l)
                 val got = mutableListOf<Line>()
+                val bgs = mutableMapOf<Int, MutableList<String>>() // backing vocals by the part they go under, joined once
                 for (c in cs) {
                     val r = role[c["agentId"].text()]
                     val v = c["value"].text()
                     // backing vocals go under the part before them, unless the line has no other part
                     // shortcut: they are shown plain, without word timing
-                    if (r == "bg" && got.isNotEmpty()) { got[got.lastIndex] = got.last().let { it.copy(bg = listOfNotNull(it.bg, v).joinToString(" ")) }; continue }
+                    if (r == "bg" && got.isNotEmpty()) { bgs.getOrPut(got.lastIndex) { mutableListOf() } += v; continue }
                     val side = when (r) { null -> l.side; "main" -> -1; "voice" -> 1; else -> 0 }
                     val who = name[c["agentId"].text()]
                     // one of several parts: its own text and start, even without word timing
@@ -111,7 +112,7 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val offsetMs: Long
                     got += if (cues.isEmpty() || pos.any { it < 0 }) base
                     else base.copy(text = v, words = cues.mapIndexed { k, q -> Word(Song(q).num("start").toLong(), v.substring(if (k == 0) 0 else pos[k], pos.getOrElse(k + 1) { v.length })) })
                 }
-                got
+                got.mapIndexed { k, g -> bgs[k]?.let { g.copy(bg = it.joinToString(" ")) } ?: g }
             }
             // a later part must not come before the next line: lineAt reads the lines in start order (sortedBy keeps ties in order)
             return if (parts.values.any { it.size > 1 }) out.sortedBy { it.startMs } else out
