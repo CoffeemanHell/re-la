@@ -110,6 +110,18 @@ class LyricsTest {
         assertEquals(listOf(-1, 1), l.lines.indices.map(l::side))
         val solo = Lyrics.from(reply("""[{"synced":true,"line":[{"start":0,"value":"v1: Ben"}]}]"""))
         assertEquals(0, solo.side(0)) // one voice only: no sides
+        assertEquals(0, Lyrics.from(reply("""[{"synced":true,"line":[{"start":0,"value":"v2: Sen"}]}]""")).side(0)) // even if not the first
+    }
+
+    @Test
+    fun duetPartsInStartOrder() {
+        val l = Lyrics.from(reply("""[{"synced":true,"agents":[{"id":"a","role":"main"},{"id":"b","role":"bg"}],
+            "line":[{"start":0,"value":"Bir iki"},{"start":1000,"value":"Üç"}],
+            "cueLine":[{"index":0,"start":0,"value":"Bir","agentId":"a","cue":[{"start":0,"value":"Bir"}]},
+                       {"index":0,"start":2000,"value":"iki","agentId":"b","cue":[{"start":2000,"value":"iki"}]},
+                       {"index":1,"start":1000,"value":"Üç","agentId":"a","cue":[{"start":1000,"value":"Üç"}]}]}]"""))
+        assertEquals(listOf("Bir", "Üç", "iki"), l.lines.map { it.text })
+        assertEquals(1, l.lineAt(1.5)) // the line at 1000 ms is not held back by the part at 2000 ms
     }
 
     @Test

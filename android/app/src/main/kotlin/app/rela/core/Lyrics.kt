@@ -9,8 +9,8 @@ import kotlinx.serialization.json.booleanOrNull
  * Word timing as the desktop's LyricsData.qml reads it: enhanced LRC `<mm:ss.xx>` tags, or `cueLine` (songLyrics v2).
  */
 data class Lyrics(val lines: List<Line>, val synced: Boolean, val offsetMs: Long) {
-    /** A voice other than the main one sings: the main voice goes on the left, the other on the right. */
-    val duet = lines.any { it.side == 1 }
+    /** The main voice and another one both sing: the main voice goes on the left, the other on the right. */
+    val duet = lines.any { it.side == 1 } && lines.any { it.side == -1 }
 
     /** Where line [i] sits: -1 left, 0 middle, 1 right; the middle unless a duet. */
     fun side(i: Int): Int = if (duet) lines.getOrNull(i)?.side ?: 0 else 0
@@ -71,7 +71,7 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val offsetMs: Long
         private fun withCues(lines: List<Line>, cueLines: List<JsonObject>, agents: List<JsonObject>): List<Line> {
             val role = agents.associate { it["id"].text() to it["role"].text() }
             val parts = cueLines.groupBy { Song(it).num("index").toInt() }
-            return lines.flatMapIndexed { i, l ->
+            val out = lines.flatMapIndexed { i, l ->
                 val cs = parts[i] ?: return@flatMapIndexed listOf(l)
                 cs.map { c ->
                     val side = when (role[c["agentId"].text()]) { null -> l.side; "main" -> -1; "voice" -> 1; else -> 0 }
@@ -85,6 +85,8 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val offsetMs: Long
                     else base.copy(text = v, words = cues.mapIndexed { k, q -> Word(Song(q).num("start").toLong(), v.substring(if (k == 0) 0 else pos[k], pos.getOrElse(k + 1) { v.length })) })
                 }
             }
+            // a later part must not come before the next line: lineAt reads the lines in start order (sortedBy keeps ties in order)
+            return if (parts.values.any { it.size > 1 }) out.sortedBy { it.startMs } else out
         }
 
         fun from(reply: JsonObject): Lyrics {

@@ -72,9 +72,11 @@ Item {
         const parts = {}
         for (const c of cueLines) (parts[c.index] = parts[c.index] || []).push(c)
         const out = []
+        let split = false
         list.forEach((l, i) => {
             const cs = parts[i] || []
             if (!cs.length) return out.push(l)
+            split = split || cs.length > 1
             for (const c of cs) {
                 const r = role[c.agentId]
                 const own = cs.length > 1 // one of several parts: its own text and start, even without word timing
@@ -89,10 +91,11 @@ Item {
                 out.push(Object.assign(base, { value: v, words: words }))
             }
         })
-        return out
+        // a later part must not come before the next line: lineAt reads the lines in start order (ties keep their order)
+        return split ? out.map((l, k) => [l, k]).sort((a, b) => (a[0].start - b[0].start) || (a[1] - b[1])).map(p => p[0]) : out
     }
-    // a voice other than the main one sings: themes put the main voice on the left, the other on the right
-    readonly property bool duet: lines.some(l => l.side === 1)
+    // the main voice and another one both sing: themes put the main voice on the left, the other on the right
+    readonly property bool duet: lines.some(l => l.side === 1) && lines.some(l => l.side === undefined || l.side === -1)
     // the alignment of line i: the middle unless a duet (Text.AlignLeft/Right/HCenter)
     function align(i) {
         const s = duet && lines[i] ? (lines[i].side === undefined ? -1 : lines[i].side) : 0
