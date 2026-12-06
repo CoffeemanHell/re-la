@@ -1722,13 +1722,13 @@
     <name>NowPlayingData</name>
     <message>
         <location filename="../themes/shared/NowPlayingData.qml" line="24"/>
-        <source>%1 kHz üstü boş: yükseltilmiş</source>
-        <translation>Nothing over %1 kHz: upsampled</translation>
+        <source>%1 kHz üstü boş: yükseltilmiş olabilir</source>
+        <translation>Nothing over %1 kHz: possibly upsampled</translation>
     </message>
     <message>
         <location filename="../themes/shared/NowPlayingData.qml" line="25"/>
-        <source>%1 kHz üstü boş: kayıplı kaynak</source>
-        <translation>Nothing over %1 kHz: lossy source</translation>
+        <source>%1 kHz üstü boş: kayıplı kaynak olabilir</source>
+        <translation>Nothing over %1 kHz: possibly a lossy source</translation>
     </message>
     <message>
         <location filename="../themes/shared/NowPlayingData.qml" line="34"/>
@@ -2384,11 +2384,6 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <source>Kayıplı kaynak uyarısı</source>
         <translation>Lossy source warning</translation>
     </message>
-    <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="219"/>
-        <source>Kayıpsız bir dosyanın spektrumu kesikse (MP3&apos;ten dönüştürülmüş ya da yükseltilmiş), çalan şarkının bilgisinde yazar.</source>
-        <translation>When a lossless file&apos;s spectrum is cut (converted from MP3, or upsampled), the playing song&apos;s details say so.</translation>
-    </message>
     <message numerus="yes">
         <location filename="../themes/default/SettingsDialog.qml" line="317"/>
         <source>re-with verileri: eşitlendi, %n şarkı.</source>
@@ -2555,6 +2550,11 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>Keyboard</translation>
     </message>
     <message>
+        <location filename="../themes/default/SettingsDialog.qml" line="219"/>
+        <source>Kayıpsız bir dosyanın spektrumu kayıplı kodlamanın ya da yükseltmenin bıraktığı gibi kesikse, çalan şarkının bilgisinde yazar. Bu bir tahmindir: 320 kbps MP3 CD&apos;den ayırt edilemez, bazı masterlar da kendiliğinden kesiktir.</source>
+        <translation>When a lossless file&apos;s spectrum is cut as lossy encoding or upsampling leaves it, the playing song&apos;s details say so. It is a guess: a 320 kbps MP3 cannot be told from a CD, and some masters are cut on their own.</translation>
+    </message>
+    <message>
         <location filename="../themes/default/SettingsDialog.qml" line="261"/>
         <source>Kuyruk bitmeden benzer şarkılar eklenir. Nasıl seçileceğini DJ modu belirler.</source>
         <translation>Similar songs are added before the queue ends. DJ mode decides how they are picked.</translation>
@@ -2608,11 +2608,6 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <location filename="../themes/nothing/SettingsDialog.qml" line="181"/>
         <source>KAYIPLI KAYNAK UYARISI</source>
         <translation>LOSSY SOURCE WARNING</translation>
-    </message>
-    <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="182"/>
-        <source>KAYIPSIZ BİR DOSYANIN SPEKTRUMU KESİKSE (MP3&apos;TEN DÖNÜŞTÜRÜLMÜŞ YA DA YÜKSELTİLMİŞ), ÇALAN ŞARKININ BİLGİSİNDE YAZAR.</source>
-        <translation>WHEN A LOSSLESS FILE&apos;S SPECTRUM IS CUT (CONVERTED FROM MP3, OR UPSAMPLED), THE PLAYING SONG&apos;S DETAILS SAY SO.</translation>
     </message>
     <message>
         <location filename="../themes/nothing/SettingsDialog.qml" line="190"/>
@@ -2836,6 +2831,11 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <location filename="../themes/nothing/SettingsDialog.qml" line="69"/>
         <source>AÇIK</source>
         <translation>ON</translation>
+    </message>
+    <message>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="182"/>
+        <source>KAYIPSIZ BİR DOSYANIN SPEKTRUMU KAYIPLI KODLAMANIN YA DA YÜKSELTMENİN BIRAKTIĞI GİBİ KESİKSE, ÇALAN ŞARKININ BİLGİSİNDE YAZAR. BU BİR TAHMİNDİR: 320 KBPS MP3 CD&apos;DEN AYIRT EDİLEMEZ, BAZI MASTERLAR DA KENDİLİĞİNDEN KESİKTİR.</source>
+        <translation>WHEN A LOSSLESS FILE&apos;S SPECTRUM IS CUT AS LOSSY ENCODING OR UPSAMPLING LEAVES IT, THE PLAYING SONG&apos;S DETAILS SAY SO. IT IS A GUESS: A 320 KBPS MP3 CANNOT BE TOLD FROM A CD, AND SOME MASTERS ARE CUT ON THEIR OWN.</translation>
     </message>
     <message>
         <location filename="../themes/nothing/SettingsDialog.qml" line="243"/>

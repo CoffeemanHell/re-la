@@ -179,7 +179,7 @@ Dialog {
                     }
                     SwitchRow {
                         label: qsTr("KAYIPLI KAYNAK UYARISI")
-                        hint: qsTr("KAYIPSIZ BİR DOSYANIN SPEKTRUMU KESİKSE (MP3'TEN DÖNÜŞTÜRÜLMÜŞ YA DA YÜKSELTİLMİŞ), ÇALAN ŞARKININ BİLGİSİNDE YAZAR.")
+                        hint: qsTr("KAYIPSIZ BİR DOSYANIN SPEKTRUMU KAYIPLI KODLAMANIN YA DA YÜKSELTMENİN BIRAKTIĞI GİBİ KESİKSE, ÇALAN ŞARKININ BİLGİSİNDE YAZAR. BU BİR TAHMİNDİR: 320 KBPS MP3 CD'DEN AYIRT EDİLEMEZ, BAZI MASTERLAR DA KENDİLİĞİNDEN KESİKTİR.")
                         checked: Player.options.sourceCheck !== false
                         onToggled: on => Player.setOption("sourceCheck", on)
                     }

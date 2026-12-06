@@ -21,8 +21,8 @@ Item {
     readonly property string source: {
         const cut = Player.waveformCutoff, khz = (cut / 1000).toFixed(1)
         if (!cut || Player.options.sourceCheck === false || !/^(flac|wav|aiff?|ape|wv|dsf|dff|tta)$/i.test(cur.suffix || "")) return ""
-        return cur.samplingRate > 50000 && cut >= 20000 ? qsTr("%1 kHz üstü boş: yükseltilmiş").arg(khz)
-                                                       : qsTr("%1 kHz üstü boş: kayıplı kaynak").arg(khz)
+        return cur.samplingRate > 50000 && cut >= 20000 ? qsTr("%1 kHz üstü boş: yükseltilmiş olabilir").arg(khz)
+                                                       : qsTr("%1 kHz üstü boş: kayıplı kaynak olabilir").arg(khz)
     }
     // "Çalıyor (3/11) 0:21/5:57 · Toplam süre: 52:47 | FLAC 44.1 kHz, 891 kbps"
     readonly property string strip: {

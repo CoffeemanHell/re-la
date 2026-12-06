@@ -216,7 +216,7 @@ Dialog {
                     }
                     SwitchRow {
                         label: qsTr("Kayıplı kaynak uyarısı")
-                        hint: qsTr("Kayıpsız bir dosyanın spektrumu kesikse (MP3'ten dönüştürülmüş ya da yükseltilmiş), çalan şarkının bilgisinde yazar.")
+                        hint: qsTr("Kayıpsız bir dosyanın spektrumu kayıplı kodlamanın ya da yükseltmenin bıraktığı gibi kesikse, çalan şarkının bilgisinde yazar. Bu bir tahmindir: 320 kbps MP3 CD'den ayırt edilemez, bazı masterlar da kendiliğinden kesiktir.")
                         checked: Player.options.sourceCheck !== false
                         onToggled: on => Player.setOption("sourceCheck", on)
                     }

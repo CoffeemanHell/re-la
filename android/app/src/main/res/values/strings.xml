@@ -269,10 +269,10 @@
         <item quantity="one">Played %d day ago</item>
         <item quantity="other">Played %d days ago</item>
     </plurals>
-    <string name="source_upsampled">Nothing over %1$s kHz: upsampled</string>
-    <string name="source_lossy">Nothing over %1$s kHz: lossy source</string>
+    <string name="source_upsampled">Nothing over %1$s kHz: possibly upsampled</string>
+    <string name="source_lossy">Nothing over %1$s kHz: possibly a lossy source</string>
     <string name="moodbar">Coloured waveform</string>
     <string name="moodbar_hint">The waveform takes the song\'s colours as it sounds: bass red, mids green, highs blue (a moodbar). re-with works them out.</string>
     <string name="source_check">Lossy source warning</string>
-    <string name="source_check_hint">When a lossless file\'s spectrum is cut (converted from MP3, or upsampled), the song\'s format says so.</string>
+    <string name="source_check_hint">When a lossless file\'s spectrum is cut as lossy encoding or upsampling leaves it, the playing song\'s details say so. It is a guess: a 320 kbps MP3 cannot be told from a CD, and some masters are cut on their own.</string>
 </resources>

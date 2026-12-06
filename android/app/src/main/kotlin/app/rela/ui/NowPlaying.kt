@@ -280,7 +280,7 @@ private fun Player() {
         }
         // the relay's waveform of this song; a new song drops the old one (the effect of the old id is cancelled)
         val waveId = song?.id.orEmpty()
-        var wave by remember { mutableStateOf<Wave?>(null) }
+        var wave by remember(waveId) { mutableStateOf<Wave?>(null) } // a new song: none at once, not the last one's
         LaunchedEffect(waveId) {
             wave = null
             if (waveId.isNotEmpty()) wave = core?.waveform(waveId)

@@ -46,9 +46,8 @@ pub struct Spectrum {
     rate: f64,
     fft: Fft,
     window: Vec<f32>,
-    frame: Vec<f32>, // mono, as it fills
-    mix: f32,        // the channels of the sample frame in progress, summed
-    ch: usize,
+    frame: Vec<f32>, // interleaved, as it fills: each channel's power is its own (summed, opposite channels would cancel)
+    one: Vec<f32>,   // one channel of it
     edges: [usize; 2], // first FFT bin of the middle and of the high band
     power: Vec<f64>,   // per FFT bin, summed over the song
     frames: Vec<([f64; 3], u32)>, // band powers summed, FFT frames
@@ -68,9 +67,8 @@ impl Spectrum {
             rate,
             fft: Fft::new(n),
             window: hann(n),
-            frame: Vec::with_capacity(n),
-            mix: 0.0,
-            ch: 0,
+            frame: Vec::with_capacity(n * usize::from(f.channels.max(1))),
+            one: Vec::with_capacity(n),
             edges: [bin(LOW_HZ), bin(HIGH_HZ)],
             power: vec![0.0; n / 2 + 1],
             frames: Vec::with_capacity(MAX_FRAMES),
@@ -83,27 +81,26 @@ impl Spectrum {
     /// Interleaved samples; a sample frame may be split across calls.
     pub fn push(&mut self, samples: &[f32]) {
         for &x in samples {
-            self.mix += if x.is_finite() { x } else { 0.0 };
-            self.ch += 1;
-            if self.ch == self.channels {
-                self.frame.push(self.mix / self.channels as f32);
-                (self.mix, self.ch) = (0.0, 0);
-                if self.frame.len() == self.window.len() {
-                    self.analyse();
-                    self.frame.clear();
-                }
+            self.frame.push(if x.is_finite() { x } else { 0.0 });
+            if self.frame.len() == self.window.len() * self.channels {
+                self.analyse();
+                self.frame.clear();
             }
         }
     }
 
     fn analyse(&mut self) {
         let (re, im, mag) = &mut self.bufs;
-        self.fft.magnitudes(&self.frame, &self.window, re, im, mag);
         let mut bands = [0f64; 3];
-        for (k, &m) in mag.iter().enumerate().skip(1) {
-            let p = f64::from(m) * f64::from(m);
-            self.power[k] += p;
-            bands[usize::from(k >= self.edges[0]) + usize::from(k >= self.edges[1])] += p;
+        for c in 0..self.channels {
+            self.one.clear();
+            self.one.extend(self.frame.iter().skip(c).step_by(self.channels));
+            self.fft.magnitudes(&self.one, &self.window, re, im, mag);
+            for (k, &m) in mag.iter().enumerate().skip(1) {
+                let p = f64::from(m) * f64::from(m);
+                self.power[k] += p;
+                bands[usize::from(k >= self.edges[0]) + usize::from(k >= self.edges[1])] += p;
+            }
         }
         for (s, b) in self.cur.0.iter_mut().zip(bands) {
             *s += b;
@@ -326,6 +323,21 @@ mod tests {
         let first = &m.rgb[3 * 100..3 * 101];
         let last = &m.rgb[3 * 900..3 * 901];
         assert!(first[0] > first[2] && last[2] > last[0], "{first:?} {last:?}");
+    }
+
+    #[test]
+    fn opposite_channels_are_heard() {
+        // stereo with the right channel the left one inverted: as loud as the same signal on both channels
+        let mono = comb(44_100, 1.0, 16_000.0, 0.0);
+        let stereo = |sign: f32| -> Vec<f32> { mono.iter().flat_map(|&v| [v, sign * v]).collect() };
+        let run2 = |x: &[f32]| {
+            let mut s = Spectrum::new(Format { rate: 44_100, channels: 2, mask: 0 });
+            s.push(x);
+            s.finish()
+        };
+        let (same, opposite) = (run2(&stereo(1.0)), run2(&stereo(-1.0)));
+        assert!((15_800..=16_200).contains(&same.cutoff), "{}", same.cutoff);
+        assert_eq!(opposite, same);
     }
 
     #[test]
