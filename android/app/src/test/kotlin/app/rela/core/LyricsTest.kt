@@ -182,11 +182,8 @@ class LyricsTest {
         assertEquals(3000L, l.lines[0].endMs) // cueLine.end ends the line
         assertEquals(3000L, l.lines[1].startMs); assertEquals(20000L, l.lines[1].gapUntilMs) // so a break follows it
         assertEquals(null, l.nameAt(0)) // one name alone is not shown
-        assertEquals(0.5f, l.wordDone(0, 0, 1.5))
-        assertEquals(0.75f, l.wordDone(0, 1, 2.75))
-        val lrc = Lyrics.from(reply("""[{"synced":true,"line":[{"start":0,"value":"<00:00.00>a <00:01.00>b"}]}]"""))
-        assertEquals(0.5f, lrc.wordDone(0, 0, 0.5)) // no cue end: the next word's start
-        assertEquals(1f, lrc.wordDone(0, 1, 1.2)) // the last word with no end is sung whole
+        assertEquals(0, l.wordAt(0, 1.5))
+        assertEquals(1, l.wordAt(0, 2.75))
     }
 
     @Test
@@ -199,7 +196,6 @@ class LyricsTest {
         assertEquals(12000L, l.lines[0].endMs) // line.end outlasts its cue
         assertEquals(10000L, l.lines[0].bgEndMs)
         assertEquals(12000L, l.lines[1].startMs) // the break waits for both
-        assertEquals(0.5f, l.wordDone(0, 0, 0.5)) // the words still follow their own end
     }
 
     @Test
