@@ -668,11 +668,15 @@ impl PlayerCore {
         let Some(url) = crate::relay::url(&self.login.server, &relay, &["gains"]) else { return };
         let generation = self.generation;
         let epoch = self.gains_epoch;
+        let asked = ids.clone();
         let then = move |c: &mut PlayerCore, r: Option<Vec<u8>>| {
             if generation != c.generation || epoch != c.gains_epoch {
                 return; // another account's, or older than the library answer since
             }
             let Some(b) = r else {
+                for id in &asked {
+                    c.gains_asked.remove(id); // it failed: the retry may ask for its album gains again
+                }
                 if attempt < 3 {
                     c.timer(5000 * 3u64.pow(attempt), move |c| {
                         if generation == c.generation {
@@ -727,7 +731,7 @@ impl PlayerCore {
         self.gains_save_seq += 1;
         let seq = self.gains_save_seq;
         self.timer(5000, move |c| {
-            if seq != c.gains_save_seq || (c.gains.is_empty() && c.package_have.is_empty()) {
+            if seq != c.gains_save_seq {
                 return; // newer one pending, or logged out meanwhile
             }
             let gains: serde_json::Map<String, Value> = c.gains.iter().map(|(id, (own, album))| (id.clone(), json!([own, album]))).collect();
@@ -798,15 +802,23 @@ impl PlayerCore {
             have.remove(id);
             whole = false;
         }
+        let mut stored = vec![];
         for (id, s) in found {
             if ix.get(&id).is_some() {
                 ix.set_sound(&id, s);
+                stored.push(id);
             } else {
                 have.remove(&id);
                 whole = false;
             }
         }
-        let _ = ix.save();
+        if ix.save().is_err() {
+            // not on the disk: not held either, or the next start would not ask for them again
+            for id in stored {
+                have.remove(&id);
+            }
+            whole = false;
+        }
         for (id, g) in crate::relay::gains(Value::Object(gains).to_string().as_bytes()) {
             self.gains.insert(id, g);
         }

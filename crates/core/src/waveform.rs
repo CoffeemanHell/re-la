@@ -115,12 +115,13 @@ pub struct Package {
 }
 
 /// This login's songs brought up to the relay's: `manifest` (`POST /manifest`) says which songs it has, each with the
-/// hash of what it gives; the songs this disk lacks, or holds in another version (`have`: hash by id, as the last
-/// sync left it), come from `package` (`POST /package`) 500 a request, each answer and each song checked against its
+/// hash of what it gives; the songs this disk has not synced, or holds in another version (`have`: hash by id, as the
+/// last sync left it), come from `package` (`POST /package`) 500 a request, each answer and each song checked against its
 /// hash. Waveforms go to the disk cache, sounds and gains to the caller; songs the manifest no longer lists lose their
 /// waveform. `etag` is the last complete sync's: while it is the manifest's, one small request does it. None: no such
-/// relay (or down): the caller goes on the old way. shortcut: a waveform that went bad on this disk is found when its
-/// hash is not what the manifest says, not by reading every file.
+/// relay (or down). shortcut: `have` says what was synced, not which waveform files the cache still holds (it drops the
+/// least recently used past its cap): a waveform it lost comes again per song as it plays, and one that went bad is
+/// found when its hash is not what the manifest says, not by reading every file.
 pub async fn sync(
     http: &reqwest::Client,
     manifest: url::Url,
@@ -145,7 +146,7 @@ pub async fn sync(
     }
     let (mut held, mut need) = (HashMap::new(), vec![]);
     for (id, h) in &wanted {
-        if have.get(id) == Some(h) && file(dir, &login.server, id).exists() {
+        if have.get(id) == Some(h) {
             held.insert(id.clone(), h.clone());
         } else {
             need.push(id.clone());
@@ -161,7 +162,10 @@ pub async fn sync(
             let h = entry_hash(&wave_hash, &p.sound, &p.gain);
             // only what was asked for, whole, and as the manifest says
             let ok = chunk.contains(&p.id) && wanted.get(&p.id) == Some(&h) && (p.wave.is_empty() || parse(p.wave).is_some());
-            if ok && (p.wave.is_empty() || disk::write_atomic(&file(dir, &login.server, &p.id), p.wave).is_ok()) {
+            let f = file(dir, &login.server, &p.id);
+            // a song without a waveform now loses an older one; whole is what the manifest says, not what the cache keeps
+            let stored = ok && if p.wave.is_empty() { std::fs::remove_file(&f).is_ok() || !f.exists() } else { disk::write_atomic(&f, p.wave).is_ok() };
+            if stored {
                 held.insert(p.id.clone(), h);
                 records.push(Record { id: p.id, sound: p.sound, gain: p.gain });
             }
@@ -272,6 +276,13 @@ mod tests {
         assert_eq!(ids, ["a", "d"]);
         assert_eq!(got.records.iter().find(|r| r.id == "a").unwrap().gain, "[-3,null]");
         assert!(!got.complete, "b did not come as the manifest says");
+        // d has no waveform and is held as it is: not asked for again; a that lost its waveform loses the old file
+        assert!(got.have.contains_key("d"));
+        let manifest = serde_json::json!({"etag": "e2", "songs": {"a": named(&[], "[1]", ""), "d": named(&[], "[2]", "")}}).to_string();
+        let (m, p, _) = relay(manifest, pack(&[("a", &[], "[1]", "")])).await;
+        let next = sync(&reqwest::Client::new(), m, p, &login, &dir, "e1", &got.have).await.unwrap();
+        assert!(next.complete && next.records.len() == 1 && next.have.len() == 2);
+        assert!(cached(&dir, &login.server, "a").is_none(), "its old waveform is gone");
     }
 
     #[tokio::test]
@@ -282,18 +293,18 @@ mod tests {
         let (m, p, _) = relay(manifest, pack(&[("a", &a, "", ""), ("b", &b, "", "")])).await;
         let first = sync(&reqwest::Client::new(), m, p, &login, &dir, "", &HashMap::new()).await.unwrap();
         assert!(first.complete && first.etag == "e1" && first.have.len() == 2);
-        // unchanged: only the etag comes back; a file the disk lost is fetched again
+        // unchanged: only the etag comes back; a file the cache dropped is not a change (it comes per song, as it plays)
         std::fs::remove_file(file(&dir, &login.server, "b")).unwrap();
         let (m, p, seen) = relay(r#"{"etag":"e1"}"#.into(), pack(&[("b", &b, "", "")])).await;
         let again = sync(&reqwest::Client::new(), m, p, &login, &dir, "e1", &first.have).await.unwrap();
         assert_eq!(seen.lock().unwrap().as_slice(), [r#"{"etag":"e1"}"#]);
-        assert!(again.complete && again.records.len() == 1 && cached(&dir, &login.server, "b").is_some());
-        // a new manifest without a: its file goes
+        assert!(again.complete && again.records.is_empty() && again.have.len() == 2);
+        // a new manifest without a: its file goes; b, the same, is not asked for again
         let manifest = serde_json::json!({"etag": "e2", "songs": {"b": named(&b, "", "")}}).to_string();
         let (m, p, _) = relay(manifest, pack(&[])).await;
         let last = sync(&reqwest::Client::new(), m, p, &login, &dir, "e1", &again.have).await.unwrap();
         assert_eq!(last.removed, ["a"]);
-        assert!(cached(&dir, &login.server, "a").is_none() && cached(&dir, &login.server, "b").is_some());
+        assert!(cached(&dir, &login.server, "a").is_none() && last.records.is_empty() && last.have.len() == 1);
         // no relay, or an unchanged answer to an etag it was not asked: no package
         let dead = url::Url::parse("http://127.0.0.1:9/manifest").unwrap();
         assert!(sync(&reqwest::Client::new(), dead.clone(), dead, &login, &dir, "e2", &last.have).await.is_none());

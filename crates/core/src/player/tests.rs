@@ -885,6 +885,24 @@ fn package_applies_sounds_and_gains_and_remembers_what_it_holds() {
     t.run(true, |_, _| None);
     let saved: Value = serde_json::from_slice(&std::fs::read(t.dir.join("package.json")).unwrap()).unwrap();
     assert_eq!((saved["etag"].as_str(), saved["have"]["L1"].as_str()), (Some("e2"), Some("h1")));
+    // the last song gone from the manifest: the empty state is written too, or a restart would bring it back
+    t.c.package_got(Package { etag: "e3".into(), have: Default::default(), removed: vec!["L1".into()], records: vec![], complete: true });
+    t.run(true, |_, _| None);
+    let saved: Value = serde_json::from_slice(&std::fs::read(t.dir.join("package.json")).unwrap()).unwrap();
+    assert!(saved["have"].as_object().unwrap().is_empty() && saved["gains"].get("L1").is_none(), "{saved}");
+}
+
+#[test]
+fn loudness_failed_album_ask_is_asked_again_for_songs_with_an_own_gain() {
+    let mut t = T::new("gains_retry_album");
+    t.c.online = true;
+    let on = |id: &str| json!({"id": id, "title": id, "duration": 200, "albumId": "A"});
+    t.c.gains.insert("a1".into(), (3.0, None));
+    t.c.gains.insert("a2".into(), (1.0, None));
+    t.c.play(vec![on("a1"), on("a2")], 0);
+    // both have an own gain only: the ask is for their album gain, and a failure leaves it open for the retry
+    let calls = t.run(true, |_, _| None);
+    assert_eq!(calls.iter().filter(|c| c.starts_with("relay /re-with/gains")).count(), 4, "{calls:?}");
 }
 
 #[test]
