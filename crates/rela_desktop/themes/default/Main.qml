@@ -292,7 +292,7 @@ ApplicationWindow {
                     Item {
                         Layout.fillWidth: true; implicitHeight: Math.max(28, seek.implicitHeight)
                         // the waveform shows through an invisible slider, which still takes clicks and drags
-                        Wave { anchors.fill: parent; anchors.margins: 4; visible: Player.waveform.length > 0; levels: Player.waveform; rms: Player.waveformRms; value: seek.value / seek.to }
+                        Wave { anchors.fill: parent; anchors.margins: 4; visible: Player.waveform.length > 0; levels: Player.waveform; rms: Player.waveformRms; mood: Player.options.moodbar !== false ? Player.waveformMood : []; value: seek.value / seek.to }
                         Slider {
                             id: seek
                             anchors.fill: parent

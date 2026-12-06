@@ -1,5 +1,5 @@
-//! A song's waveform from the relay (re-with works it out once on the server): peaks and RMS, 0..1. Kept on disk as it
-//! came.
+//! A song's waveform from the relay (re-with works it out once on the server): peaks and RMS, 0..1, its colours (as a
+//! moodbar's) and the cutoff of its spectrum. Kept on disk as it came.
 use crate::disk;
 use crate::subsonic::Login;
 use std::collections::{HashMap, HashSet};
@@ -12,16 +12,42 @@ const CACHE_BYTES: u64 = 128 << 20;
 pub struct Waveform {
     pub peaks: Vec<f32>,
     pub rms: Vec<f32>, // each <= its peak
+    /// Along the song: the power of its low (under 250 Hz), middle and high (over 2.5 kHz) band, each 0..255 as the
+    /// song itself ranges; empty from a relay before colours.
+    pub mood: Vec<[u8; 3]>,
+    /// Hz where the spectrum falls off a cliff, as a lossy encoder's low-pass or upsampling leaves it; 0: none (or
+    /// not known).
+    pub cutoff: u32,
 }
 
-/// The relay's body: `bins` u16 LE, `bins` peak bytes, `bins` RMS bytes.
+/// The relay's body: `bins` u16 LE, `bins` peak bytes, `bins` RMS bytes; then (asked for with `v=2`) the colours'
+/// count u16 LE, the colours (low, middle, high) and the cutoff u32 LE.
 pub fn parse(b: &[u8]) -> Option<Waveform> {
     let bins = u16::from_le_bytes(b.get(..2)?.try_into().ok()?) as usize;
-    if bins == 0 || b.len() != 2 + 2 * bins {
+    let levels = 2 + 2 * bins;
+    if bins == 0 || b.len() < levels {
         return None;
     }
+    let (mood, cutoff) = if b.len() == levels {
+        (vec![], 0)
+    } else {
+        let n = u16::from_le_bytes(b.get(levels..levels + 2)?.try_into().ok()?) as usize;
+        let at = levels + 2 + 3 * n;
+        if b.len() != at + 4 {
+            return None;
+        }
+        (b[levels + 2..at].as_chunks::<3>().0.to_vec(), u32::from_le_bytes(b[at..].try_into().ok()?))
+    };
     let f = |x: &[u8]| x.iter().map(|&v| f32::from(v) / 255.0).collect();
-    Some(Waveform { peaks: f(&b[2..2 + bins]), rms: f(&b[2 + bins..]) })
+    Some(Waveform { peaks: f(&b[2..2 + bins]), rms: f(&b[2 + bins..levels]), mood, cutoff })
+}
+
+/// A moodbar colour to draw: low, middle and high band as red, green and blue, brightened until the strongest is full,
+/// so a quiet part keeps its hue and stays visible; None for silence.
+pub fn bright([r, g, b]: [u8; 3]) -> Option<[u8; 3]> {
+    let top = r.max(g).max(b);
+    let up = |v: u8| (u32::from(v) * 255 / u32::from(top)) as u8;
+    (top > 0).then(|| [up(r), up(g), up(b)])
 }
 
 fn file(dir: &Path, server: &str, id: &str) -> PathBuf {
@@ -131,9 +157,10 @@ pub async fn sync(
     etag: &str,
     have: &HashMap<String, String>,
 ) -> Option<Package> {
-    let ask = serde_json::json!({"etag": etag}).to_string().into_bytes();
+    let ask = serde_json::json!({"etag": etag, "v": 2}).to_string().into_bytes(); // v: the waveforms with their colours
     let v = serde_json::from_slice::<serde_json::Value>(&crate::relay::post(http, manifest, login, ask).await?).ok()?;
     let new_etag = v["etag"].as_str().unwrap_or_default().to_string();
+    let colours = v["v"].as_u64() == Some(2); // the relay gives the colours: ask the package for them too
     let wanted: HashMap<String, String> = match v["songs"].as_object() {
         Some(m) => m.iter().filter_map(|(id, h)| Some((id.clone(), h.as_str()?.to_string()))).collect(),
         None if !new_etag.is_empty() && new_etag == etag => have.clone(), // unchanged: what we hold is the manifest
@@ -155,7 +182,11 @@ pub async fn sync(
     let mut records = vec![];
     for chunk in need.chunks(500) {
         let body = serde_json::to_vec(chunk).unwrap_or_default();
-        let Some(answer) = crate::relay::post(http, package.clone(), login, body).await else { break };
+        let mut url = package.clone();
+        if colours {
+            url.set_query(Some("v=2"));
+        }
+        let Some(answer) = crate::relay::post(http, url, login, body).await else { break };
         let Some(parts) = open_package(&answer) else { break };
         for p in parts {
             let wave_hash = if p.wave.is_empty() { String::new() } else { hash(p.wave) };
@@ -268,7 +299,7 @@ mod tests {
         let package = pack(&[("a", &a, "[1]", "[-3,null]"), ("b", &song(21), "", ""), ("c", &song(5), "", ""), ("d", &[], "[2]", "")]);
         let (m, p, seen) = relay(manifest, package).await;
         let got = sync(&reqwest::Client::new(), m, p, &login, &dir, "", &HashMap::new()).await.unwrap();
-        assert_eq!(seen.lock().unwrap().as_slice(), [r#"{"etag":""}"#]);
+        assert_eq!(seen.lock().unwrap().as_slice(), [r#"{"etag":"","v":2}"#]);
         assert_eq!(cached(&dir, &login.server, "a").unwrap().peaks.len(), 1);
         assert!(cached(&dir, &login.server, "b").is_none() && cached(&dir, &login.server, "c").is_none());
         let mut ids: Vec<_> = got.records.iter().map(|r| r.id.as_str()).collect();
@@ -297,7 +328,7 @@ mod tests {
         std::fs::remove_file(file(&dir, &login.server, "b")).unwrap();
         let (m, p, seen) = relay(r#"{"etag":"e1"}"#.into(), pack(&[("b", &b, "", "")])).await;
         let again = sync(&reqwest::Client::new(), m, p, &login, &dir, "e1", &first.have).await.unwrap();
-        assert_eq!(seen.lock().unwrap().as_slice(), [r#"{"etag":"e1"}"#]);
+        assert_eq!(seen.lock().unwrap().as_slice(), [r#"{"etag":"e1","v":2}"#]);
         assert!(again.complete && again.records.is_empty() && again.have.len() == 2);
         // a new manifest without a: its file goes; b, the same, is not asked for again
         let manifest = serde_json::json!({"etag": "e2", "songs": {"b": named(&b, "", "")}}).to_string();
@@ -313,11 +344,26 @@ mod tests {
     }
 
     #[test]
+    fn bright_keeps_the_hue_at_full_brightness() {
+        assert_eq!(bright([0, 0, 0]), None);
+        assert_eq!(bright([100, 50, 0]), Some([255, 127, 0]));
+        assert_eq!(bright([255, 255, 255]), Some([255, 255, 255]));
+    }
+
+    #[test]
     fn parse_cases() {
         let mut b = 2u16.to_le_bytes().to_vec();
         b.extend([255, 0, 51, 0]);
-        assert_eq!(parse(&b), Some(Waveform { peaks: vec![1.0, 0.0], rms: vec![0.2, 0.0] }));
+        assert_eq!(parse(&b), Some(Waveform { peaks: vec![1.0, 0.0], rms: vec![0.2, 0.0], mood: vec![], cutoff: 0 }));
         assert_eq!(parse(&b[..5]), None);
+        let mut c = b.clone();
+        c.extend(1u16.to_le_bytes());
+        c.extend([10, 20, 30]);
+        c.extend(16_100u32.to_le_bytes());
+        assert_eq!(parse(&c), Some(Waveform { peaks: vec![1.0, 0.0], rms: vec![0.2, 0.0], mood: vec![[10, 20, 30]], cutoff: 16_100 }));
+        assert_eq!(parse(&c[..c.len() - 1]), None, "cut");
+        c.push(0);
+        assert_eq!(parse(&c), None, "too long");
         assert_eq!(parse(&[0, 0]), None);
         assert_eq!(parse(&[]), None);
     }

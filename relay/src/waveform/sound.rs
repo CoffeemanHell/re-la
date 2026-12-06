@@ -51,14 +51,14 @@ pub const PRINT_NAMES: [&str; PRINT] = [
 // ------------------------------------------------------------------------------------------------ FFT
 
 /// A radix-2 FFT of one size, with its twiddles.
-struct Fft {
+pub(super) struct Fft {
     n: usize,
     cos: Vec<f32>,
     sin: Vec<f32>,
 }
 
 impl Fft {
-    fn new(n: usize) -> Fft {
+    pub(super) fn new(n: usize) -> Fft {
         assert!(n.is_power_of_two());
         let (cos, sin) = (0..n / 2).map(|i| (-2.0 * std::f64::consts::PI * i as f64 / n as f64).sin_cos()).map(|(s, c)| (c as f32, s as f32)).unzip();
         Fft { n, cos, sin }
@@ -99,7 +99,7 @@ impl Fft {
     }
 
     /// Magnitudes of bins 0..=n/2 of a real frame under a Hann window.
-    fn magnitudes(&self, frame: &[f32], window: &[f32], re: &mut Vec<f32>, im: &mut Vec<f32>, out: &mut Vec<f32>) {
+    pub(super) fn magnitudes(&self, frame: &[f32], window: &[f32], re: &mut Vec<f32>, im: &mut Vec<f32>, out: &mut Vec<f32>) {
         re.clear();
         re.extend(frame.iter().zip(window).map(|(x, w)| x * w));
         im.clear();
@@ -110,7 +110,7 @@ impl Fft {
     }
 }
 
-fn hann(n: usize) -> Vec<f32> {
+pub(super) fn hann(n: usize) -> Vec<f32> {
     (0..n).map(|i| (0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / n as f64).cos()) as f32).collect()
 }
 

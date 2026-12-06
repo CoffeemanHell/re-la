@@ -12,6 +12,8 @@ const MAX_BLOCKS: usize = 1 << 16;
 pub struct Levels {
     pub peaks: Vec<u8>,
     pub rms: Vec<u8>, // each <= its peak
+    /// colours and real bandwidth; default from a decode that did not work them out
+    pub mood: super::mood::Mood,
 }
 
 /// Takes the decoded samples as they come (any chunking) and cuts them into `BINS` parts at the end, so the length
@@ -89,7 +91,7 @@ impl Accumulator {
             peaks.push(byte(f64::from(p)));
             rms.push(byte((sq / c as f64).sqrt()));
         }
-        Some(Levels { peaks, rms })
+        Some(Levels { peaks, rms, mood: Default::default() })
     }
 }
 

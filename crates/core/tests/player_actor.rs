@@ -207,7 +207,7 @@ fn waveform_comes_from_the_relay_with_the_login_in_headers() {
     let asked: Vec<String> = log.lock().unwrap().iter().filter(|(m, _)| m == "waveform/w1").map(|(_, q)| q.clone()).collect();
     assert_eq!(asked.len(), 1);
     let parts: Vec<&str> = asked[0].split('|').collect();
-    assert_eq!(parts[0], "", "nothing in the URL: {}", asked[0]);
+    assert_eq!(parts[0], "v=2", "no login in the URL, only the colours asked for: {}", asked[0]);
     assert_eq!(parts[1], "ana");
     assert_eq!(parts[2].len(), 32, "an md5 token in the header");
     assert!(!parts[3].is_empty());

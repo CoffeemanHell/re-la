@@ -268,4 +268,10 @@
         <item quantity="one">%d gün önce çalındı</item>
         <item quantity="other">%d gün önce çalındı</item>
     </plurals>
+    <string name="source_upsampled">%1$s kHz üstü boş: yükseltilmiş olabilir</string>
+    <string name="source_lossy">%1$s kHz üstü boş: kayıplı kaynak olabilir</string>
+    <string name="moodbar">Renkli dalga formu</string>
+    <string name="moodbar_hint">Dalga formu, şarkının o anki sesine göre renklenir: bas kırmızı, orta yeşil, tiz mavi (moodbar). Renkleri re-with hesaplar.</string>
+    <string name="source_check">Kayıplı kaynak uyarısı</string>
+    <string name="source_check_hint">Kayıpsız bir dosyanın spektrumu kayıplı kodlamanın ya da yükseltmenin bıraktığı gibi kesikse, çalan şarkının bilgisinde yazar. Bu bir tahmindir: 320 kbps MP3 CD\'den ayırt edilemez, bazı masterlar da kendiliğinden kesiktir.</string>
 </resources>

@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import uniffi.rela.Wave
 
@@ -28,23 +29,27 @@ fun bars(values: List<Float>, n: Int): FloatArray {
 private class Bars(private val wave: Wave) {
     var peaks = FloatArray(0)
     var rms = FloatArray(0)
+    var mood = IntArray(0) // ARGB per bar, 0 silence; empty without colours
 
     fun fit(n: Int) {
         if (peaks.size == n) return
         peaks = bars(wave.peaks, n)
         rms = bars(wave.rms, n)
+        val m = wave.mood.size
+        mood = if (m == 0) IntArray(0) else IntArray(n) { wave.mood[minOf(m - 1, ((it + 0.5) * m / n).toInt())] }
     }
 }
 
 /**
  * The seek bar's track as the song's waveform: per 3 dp a bar, the peak light, the loudness (RMS) solid; the played
- * part in the primary color. Drawn from the relay's levels; nothing is decoded here.
+ * part in the primary color. With the song's mood (its colours along the song, as a moodbar's) each bar takes its own
+ * colour instead, the rest dimmed. Drawn from the relay's levels; nothing is decoded here.
  */
 @Composable
-fun WaveTrack(wave: Wave, progress: () -> Float, modifier: Modifier = Modifier) {
+fun WaveTrack(wave: Wave, progress: () -> Float, modifier: Modifier = Modifier, colours: Boolean = true) {
     val played = MaterialTheme.colorScheme.primary
     val rest = MaterialTheme.colorScheme.onSurfaceVariant
-    val b = remember(wave) { Bars(wave) }
+    val b = remember(wave, colours) { Bars(if (colours) wave else wave.copy(mood = emptyList())) }
     Canvas(modifier.fillMaxWidth().height(32.dp)) {
         val step = 3.dp.toPx()
         val n = (size.width / step).toInt()
@@ -54,7 +59,13 @@ fun WaveTrack(wave: Wave, progress: () -> Float, modifier: Modifier = Modifier) 
         val w = 2.dp.toPx()
         for (i in 0 until n) {
             val x = i * step
-            val c = if (x + w / 2 <= cut) played else rest
+            val done = x + w / 2 <= cut
+            val m = b.mood.getOrElse(i) { 0 }
+            val c = when {
+                m == 0 -> if (done) played else rest
+                done -> Color(m)
+                else -> Color(m).copy(alpha = 0.45f)
+            }
             val p = maxOf(1f, b.peaks[i] * size.height)
             val r = maxOf(1f, b.rms[i] * size.height)
             drawRect(c.copy(alpha = c.alpha * 0.4f), Offset(x, mid - p / 2), Size(w, p))

@@ -3,6 +3,7 @@
 //! any number of channels, a peak is the loudest of them). Its loudness from the same decode (the WAV header says
 //! the rate and the speakers). Its sound (tempo, key, energy) from a second decode, as stereo at `sound::RATE`.
 use super::loudness::{Format, Loudness, Meter};
+use super::mood::Spectrum;
 use super::sound::{self, Analyzer, Sound};
 use super::{Accumulator, Levels};
 use std::path::Path;
@@ -122,14 +123,15 @@ pub async fn levels(ffmpeg: &str, file: &Path, limit: Duration) -> Result<Levels
     native(ffmpeg, file, true, false, limit).await?.0.ok_or_else(|| "no audio".to_string())
 }
 
-/// One decode at the file's own rate and channels for its levels (`wave`) and its loudness (`loud`), each only if
-/// asked. Levels None: no audio; loudness None only if not asked (silence still has a peak, and no gain).
+/// One decode at the file's own rate and channels for its levels with their colours and cutoff (`wave`) and its
+/// loudness (`loud`), each only if asked. Levels None: no audio; loudness None only if not asked (silence still has a peak, and no gain).
 pub async fn native(ffmpeg: &str, file: &Path, wave: bool, loud: bool, limit: Duration) -> Result<(Option<Levels>, Option<Loudness>), String> {
     let mut acc = wave.then(Accumulator::new);
-    let mut meter: Option<Meter> = None;
+    let (mut meter, mut spectrum): (Option<Meter>, Option<Spectrum>) = (None, None);
     let take = |f: Format, s: &[f32]| {
         if let Some(a) = acc.as_mut() {
             a.push(s);
+            spectrum.get_or_insert_with(|| Spectrum::new(f)).push(s);
         }
         if loud {
             meter.get_or_insert_with(|| Meter::new(f)).push(s);
@@ -138,7 +140,11 @@ pub async fn native(ffmpeg: &str, file: &Path, wave: bool, loud: bool, limit: Du
     let done = tokio::time::timeout(limit, run(ffmpeg, file, &[], take)).await;
     done.unwrap_or_else(|_| Err("timeout".into()))?;
     let loudness = loud.then(|| meter.map(Meter::finish).unwrap_or_default());
-    Ok((acc.and_then(Accumulator::finish), loudness))
+    let mut levels = acc.and_then(Accumulator::finish);
+    if let (Some(l), Some(s)) = (levels.as_mut(), spectrum) {
+        l.mood = s.finish();
+    }
+    Ok((levels, loudness))
 }
 
 /// The song's sound; Err as for `levels`. The analysis itself runs off the async threads.
@@ -300,6 +306,29 @@ mod tests {
             println!("I {i:>6.2} ffmpeg {fi:>6.2}   TP {tp:>6.2} ffmpeg {ftp:>6.2}   {}", f.display());
         }
         println!("\n{n} files: integrated within {worst_i:.2} LU, true peak within {worst_tp:.2} dB of ffmpeg");
+    }
+
+    /// The cutoff of real files: MOOD_EVAL=<file with one path per line>
+    /// cargo test --offline -p re-with --release mood_eval -- --ignored --nocapture
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore]
+    async fn mood_eval() {
+        let list = std::fs::read_to_string(std::env::var("MOOD_EVAL").expect("MOOD_EVAL")).unwrap();
+        for f in list.lines().map(str::trim).filter(|l| !l.is_empty()).map(PathBuf::from) {
+            let t = std::time::Instant::now();
+            match native("ffmpeg", &f, true, false, LIMIT).await {
+                Ok((Some(l), _)) => {
+                    println!("cutoff {:>5}  {:>5.1} s  {}", l.mood.cutoff, t.elapsed().as_secs_f64(), f.display());
+                    // MOOD_DUMP=<dir>: each song's levels and colours as JSON, to draw them
+                    if let Ok(d) = std::env::var("MOOD_DUMP") {
+                        let name = f.file_stem().unwrap_or_default().to_string_lossy().to_string();
+                        let j = serde_json::json!({"peaks": l.peaks, "rms": l.rms, "mood": l.mood.rgb, "cutoff": l.mood.cutoff});
+                        std::fs::write(Path::new(&d).join(format!("{name}.json")), j.to_string()).unwrap();
+                    }
+                }
+                r => println!("{r:?}  {}", f.display()),
+            }
+        }
     }
 
     fn camelot_name(k: u8) -> String {

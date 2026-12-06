@@ -49,6 +49,10 @@ pub mod ffi {
         #[qproperty(QString, stream_info, cxx_name = "streamInfo", READ, NOTIFY = stream_info_changed)]
         #[qproperty(QList_QVariant, waveform, READ, NOTIFY = waveform_changed)] // the relay's, empty until it comes
         #[qproperty(QList_QVariant, waveform_rms, cxx_name = "waveformRms", READ, NOTIFY = waveform_changed)]
+        // its colours along the song ("#rrggbb", "" silence), empty from a relay before them
+        #[qproperty(QList_QVariant, waveform_mood, cxx_name = "waveformMood", READ, NOTIFY = waveform_changed)]
+        // Hz where its spectrum falls off a cliff (a lossy or upsampled source); 0 none or not known
+        #[qproperty(i32, waveform_cutoff, cxx_name = "waveformCutoff", READ, NOTIFY = waveform_changed)]
         #[qproperty(QMap_QString_QVariant, options, READ, NOTIFY = options_changed)]
         #[qproperty(f64, cache_bytes, cxx_name = "cacheBytes", READ, NOTIFY = options_changed)] // what the song cache holds
         #[qproperty(i32, package_songs, cxx_name = "packageSongs", READ, NOTIFY = options_changed)] // re-with metadata held on disk
@@ -225,6 +229,8 @@ pub struct PlayerRust {
     stream_info: QString,
     waveform: QList<QVariant>,
     waveform_rms: QList<QVariant>,
+    waveform_mood: QList<QVariant>,
+    waveform_cutoff: i32,
     waveform_id: String, // the song the waveform lists are (or will be) for
     seek_hold: Option<SeekHold>,
     options: QMap<QMapPair_QString_QVariant>,
@@ -349,6 +355,8 @@ impl ffi::RustPlayer {
             r.waveform_id = id.to_string();
             r.waveform = QList::default();
             r.waveform_rms = QList::default();
+            r.waveform_mood = QList::default();
+            r.waveform_cutoff = 0;
         }
         self.as_mut().waveform_changed();
         if id.is_empty() {
@@ -366,6 +374,9 @@ impl ffi::RustPlayer {
                     let mut r = p.as_mut().rust_mut();
                     r.waveform = list(&w.peaks);
                     r.waveform_rms = list(&w.rms);
+                    let colour = |c| rela_core::waveform::bright(c).map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")).unwrap_or_default();
+                    r.waveform_mood = w.mood.iter().map(|&c| QVariant::from(&QString::from(&colour(c)))).collect();
+                    r.waveform_cutoff = w.cutoff.min(i32::MAX as u32) as i32;
                 }
                 p.waveform_changed();
             });
@@ -574,3 +585,4 @@ mod tests {
         assert!(missing.is_empty(), "not callable from QML on the real Player: {missing:?}");
     }
 }
+

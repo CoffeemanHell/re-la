@@ -450,6 +450,8 @@ fun SettingsPage(page: String) {
                     item {
                         ChoiceRow(str(R.string.cover_tap), listOf("lyrics" to str(R.string.lyrics), "queue" to str(R.string.queue), "none" to str(R.string.nothing)), look.coverTap) { set("coverTap", it) }
                     }
+                    item { SwitchRow(str(R.string.moodbar), str(R.string.moodbar_hint), look.moodbar) { set("moodbar", it) } }
+                    item { SwitchRow(str(R.string.source_check), str(R.string.source_check_hint), look.sourceCheck) { set("sourceCheck", it) } }
                 }
                 "bar" -> {
                     items(tabs) { t ->

@@ -2,6 +2,7 @@
 pub mod decode;
 pub mod levels;
 pub mod loudness;
+pub mod mood;
 pub mod navidrome;
 pub mod route;
 pub mod scan;

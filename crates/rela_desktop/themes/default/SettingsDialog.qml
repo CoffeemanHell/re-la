@@ -208,6 +208,18 @@ Dialog {
                         from: 120; to: 260; stepSize: 10; value: Player.options.gridSize || 172
                         onMoved: v => Player.setOption("gridSize", v)
                     }
+                    SwitchRow {
+                        label: qsTr("Renkli dalga formu")
+                        hint: qsTr("Dalga formu, şarkının o anki sesine göre renklenir: bas kırmızı, orta yeşil, tiz mavi (moodbar). Renkleri re-with hesaplar.")
+                        checked: Player.options.moodbar !== false
+                        onToggled: on => Player.setOption("moodbar", on)
+                    }
+                    SwitchRow {
+                        label: qsTr("Kayıplı kaynak uyarısı")
+                        hint: qsTr("Kayıpsız bir dosyanın spektrumu kayıplı kodlamanın ya da yükseltmenin bıraktığı gibi kesikse, çalan şarkının bilgisinde yazar. Bu bir tahmindir: 320 kbps MP3 CD'den ayırt edilemez, bazı masterlar da kendiliğinden kesiktir.")
+                        checked: Player.options.sourceCheck !== false
+                        onToggled: on => Player.setOption("sourceCheck", on)
+                    }
                 }
 
                 Page {
