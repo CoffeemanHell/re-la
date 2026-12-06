@@ -7,6 +7,9 @@ reviews:
   auto_review:
     enabled: true
     drafts: false
+  tools:
+    biome:
+      enabled: false # no JS/TS here; it reads Qt Linguist's i18n/*.ts (XML) as TypeScript and fails on every line
   path_instructions:
     - path: "crates/rela_desktop/**/*.qml"
       instructions: |
