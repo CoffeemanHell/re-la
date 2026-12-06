@@ -88,27 +88,6 @@ fn gains_in(m: serde_json::Map<String, Value>) -> Vec<(String, (f32, Option<f32>
     m.into_iter().filter_map(|(id, v)| Some((id, (db(v.get(0))?, db(v.get(1)))))).collect()
 }
 
-/// re-with's whole library for this login (`POST /library`): its etag, and the sounds and gains unless they are the
-/// same as at the etag that was sent. None: not such an answer (an older re-with has no /library).
-pub type Sounds = Vec<(String, crate::dj::index::Sound)>;
-pub type Gains = Vec<(String, (f32, Option<f32>))>;
-
-pub struct Library {
-    pub etag: String,
-    pub data: Option<(Sounds, Gains)>,
-}
-
-pub fn library(body: &[u8]) -> Option<Library> {
-    let Ok(Value::Object(mut m)) = serde_json::from_slice::<Value>(body) else { return None };
-    let etag = m.get("etag")?.as_str()?.to_string();
-    let data = match (m.remove("sounds"), m.remove("gains")) {
-        (Some(Value::Object(s)), Some(Value::Object(g))) => Some((sounds_in(s), gains_in(g))),
-        (None, None) => None,
-        _ => return None, // half of it, or not objects: not an answer to keep the etag of
-    };
-    Some(Library { etag, data })
-}
-
 /// The relay's list of Navidrome's transcoding profiles as ["opus-320"], of those a phone plays and a bitrate makes
 /// smaller; None when that is no such list (an older relay, or none: Navidrome's web page).
 pub fn transcodings(body: &[u8]) -> Option<Vec<String>> {
@@ -161,17 +140,6 @@ mod tests {
         g.sort_by(|x, y| x.0.cmp(&y.0));
         assert_eq!(g, [("a".into(), (-6.5, Some(-4.25))), ("b".into(), (3.0, None)), ("d".into(), (60.0, Some(-60.0))), ("f".into(), (32.0, None))]);
         assert!(gains(b"<html>").is_empty());
-    }
-
-    #[test]
-    fn library_cases() {
-        let l = library(br#"{"etag":"ab","gains":{"a":[-1,null]},"sounds":{"a":[120,8,0.5,0.1,0.9]}}"#).unwrap();
-        let (s, g) = l.data.unwrap();
-        assert_eq!((l.etag.as_str(), s.len(), g), ("ab", 1, vec![("a".into(), (-1.0, None))]));
-        let same = library(br#"{"etag":"ab"}"#).unwrap();
-        assert!(same.etag == "ab" && same.data.is_none());
-        assert!(library(b"{}").is_none() && library(b"<html>").is_none());
-        assert!(library(br#"{"etag":"ab","sounds":{},"gains":[]}"#).is_none() && library(br#"{"etag":"ab","sounds":{}}"#).is_none());
     }
 
     #[test]

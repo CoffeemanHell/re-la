@@ -10,7 +10,7 @@ use crate::subsonic::{Failure, Subsonic};
 use crate::subwave::{SubwaveClient, SubwaveEvent, SubwaveListener, SubwaveSnapshot, Timings, local_now};
 use crate::sync::{SyncClient, SyncEvent, SyncListener, SyncSnapshot};
 use serde_json::{Map, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::AsyncWriteExt;
@@ -251,6 +251,7 @@ impl Drop for Player {
 struct Downloads {
     user: Option<Download>,
     cache: Option<Download>,
+    waves: Option<tokio::task::JoinHandle<()>>,
 }
 
 struct Download {
@@ -272,7 +273,7 @@ async fn run(
     let mut download = Downloads::default();
     core.clock_ms = wall_ms();
     core.start();
-    flush(&mut core, &tx, &*listener, &http, &mut download);
+    flush(&mut core, &tx, &*listener, &http, &mut download, &waves);
     let mut next_tick = Instant::now() + Duration::from_millis(core.tick_ms());
     loop {
         tokio::select! {
@@ -347,14 +348,14 @@ async fn run(
                 next_tick = Instant::now() + Duration::from_millis(core.tick_ms());
             }
         }
-        flush(&mut core, &tx, &*listener, &http, &mut download);
+        flush(&mut core, &tx, &*listener, &http, &mut download, &waves);
         // playing from now on: the position moves from now, not from the next slow tick
         next_tick = next_tick.min(Instant::now() + Duration::from_millis(core.tick_ms()));
     }
 }
 
 /// Runs what the core queued, then tells the front end what changed.
-fn flush(core: &mut PlayerCore, tx: &mpsc::UnboundedSender<Msg>, listener: &dyn PlayerListener, http: &reqwest::Client, download: &mut Downloads) {
+fn flush(core: &mut PlayerCore, tx: &mpsc::UnboundedSender<Msg>, listener: &dyn PlayerListener, http: &reqwest::Client, download: &mut Downloads, waves: &Path) {
     for job in core.take_jobs() {
         let tx = tx.clone();
         match job {
@@ -402,7 +403,20 @@ fn flush(core: &mut PlayerCore, tx: &mpsc::UnboundedSender<Msg>, listener: &dyn 
                     let _ = tx.send(Msg::Run(Box::new(move |c| then(c, r))));
                 });
             }
+            Job::Package { manifest, package, login, etag, have, then } => {
+                if let Some(t) = download.waves.take() {
+                    t.abort();
+                }
+                let (http, waves) = (http.clone(), waves.to_path_buf());
+                download.waves = Some(tokio::spawn(async move {
+                    let r = crate::waveform::sync(&http, manifest, package, &login, &waves, &etag, &have).await;
+                    let _ = tx.send(Msg::Run(Box::new(move |c| then(c, r))));
+                }));
+            }
             Job::CancelDownload => {
+                if let Some(t) = download.waves.take() {
+                    t.abort(); // its URLs carry this login's token
+                }
                 if let Some(d) = download.cache.take().filter(|_| core.caching) {
                     d.task.abort();
                     let _ = std::fs::remove_file(d.part);

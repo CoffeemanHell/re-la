@@ -2,11 +2,11 @@
 //! came.
 use crate::disk;
 use crate::subsonic::Login;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-/// About 8000 songs.
-const CACHE_BYTES: u64 = 64 << 20;
+/// About 16000 songs: a whole library of 8000 and its growth fit, so a prefetch does not trim what it just fetched.
+const CACHE_BYTES: u64 = 128 << 20;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Waveform {
@@ -48,9 +48,258 @@ pub async fn fetch(http: &reqwest::Client, url: url::Url, login: &Login, dir: &P
     Some(w)
 }
 
+/// A waveform body's name in the relay's manifest: the first 8 bytes of its SHA-256, as 16 hex digits.
+pub fn hash(body: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(body).iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
+/// A song's name in the manifest: the hash of its waveform's hash ("" without one), its sound's and its gain's text. As
+/// the relay works it out, from what it gave.
+pub fn entry_hash(wave_hash: &str, sound: &str, gain: &str) -> String {
+    hash(format!("{wave_hash}\n{sound}\n{gain}").as_bytes())
+}
+
+/// One song of a relay's `/package` answer.
+pub struct Part<'a> {
+    pub id: String,
+    pub wave: &'a [u8],
+    pub sound: String,
+    pub gain: String,
+}
+
+/// The songs of a `/package` answer: per song `id length` u8, the id, then the waveform body, the sound's and the gain's
+/// text, each with a u32 LE length; the answer ends with the SHA-256 of all before it. None: not whole (cut, damaged or
+/// not such an answer).
+pub fn open_package(b: &[u8]) -> Option<Vec<Part<'_>>> {
+    use sha2::{Digest, Sha256};
+    let (mut rest, digest) = b.split_at(b.len().checked_sub(32)?);
+    if Sha256::digest(rest).as_slice() != digest {
+        return None;
+    }
+    let mut out = vec![];
+    while let Some(&n) = rest.first() {
+        let id = std::str::from_utf8(rest.get(1..1 + n as usize)?).ok()?.to_string();
+        rest = &rest[1 + n as usize..];
+        let mut parts = [&[][..]; 3];
+        for part in &mut parts {
+            let len = u32::from_le_bytes(rest.get(..4)?.try_into().ok()?) as usize;
+            *part = rest.get(4..4 + len)?;
+            rest = &rest[4 + len..];
+        }
+        let text = |b: &[u8]| String::from_utf8(b.to_vec()).ok();
+        out.push(Part { id, wave: parts[0], sound: text(parts[1])?, gain: text(parts[2])? });
+    }
+    Some(out)
+}
+
+/// A song's sound and gain as the relay gave them (JSON text, "": none), checked against the manifest.
+pub struct Record {
+    pub id: String,
+    pub sound: String,
+    pub gain: String,
+}
+
+/// What a sync brought.
+pub struct Package {
+    /// The manifest's etag.
+    pub etag: String,
+    /// The hash of every song this login now holds whole (the waveform is on disk), as the manifest says.
+    pub have: HashMap<String, String>,
+    /// The songs the manifest no longer lists.
+    pub removed: Vec<String>,
+    /// What came this time, each checked.
+    pub records: Vec<Record>,
+    /// Everything the manifest lists is held.
+    pub complete: bool,
+}
+
+/// This login's songs brought up to the relay's: `manifest` (`POST /manifest`) says which songs it has, each with the
+/// hash of what it gives; the songs this disk lacks, or holds in another version (`have`: hash by id, as the last
+/// sync left it), come from `package` (`POST /package`) 500 a request, each answer and each song checked against its
+/// hash. Waveforms go to the disk cache, sounds and gains to the caller; songs the manifest no longer lists lose their
+/// waveform. `etag` is the last complete sync's: while it is the manifest's, one small request does it. None: no such
+/// relay (or down): the caller goes on the old way. shortcut: a waveform that went bad on this disk is found when its
+/// hash is not what the manifest says, not by reading every file.
+pub async fn sync(
+    http: &reqwest::Client,
+    manifest: url::Url,
+    package: url::Url,
+    login: &Login,
+    dir: &Path,
+    etag: &str,
+    have: &HashMap<String, String>,
+) -> Option<Package> {
+    let ask = serde_json::json!({"etag": etag}).to_string().into_bytes();
+    let v = serde_json::from_slice::<serde_json::Value>(&crate::relay::post(http, manifest, login, ask).await?).ok()?;
+    let new_etag = v["etag"].as_str().unwrap_or_default().to_string();
+    let wanted: HashMap<String, String> = match v["songs"].as_object() {
+        Some(m) => m.iter().filter_map(|(id, h)| Some((id.clone(), h.as_str()?.to_string()))).collect(),
+        None if !new_etag.is_empty() && new_etag == etag => have.clone(), // unchanged: what we hold is the manifest
+        None => return None,
+    };
+    let _ = std::fs::create_dir_all(dir);
+    let removed: Vec<String> = have.keys().filter(|id| !wanted.contains_key(*id)).cloned().collect();
+    for id in &removed {
+        let _ = std::fs::remove_file(file(dir, &login.server, id));
+    }
+    let (mut held, mut need) = (HashMap::new(), vec![]);
+    for (id, h) in &wanted {
+        if have.get(id) == Some(h) && file(dir, &login.server, id).exists() {
+            held.insert(id.clone(), h.clone());
+        } else {
+            need.push(id.clone());
+        }
+    }
+    let mut records = vec![];
+    for chunk in need.chunks(500) {
+        let body = serde_json::to_vec(chunk).unwrap_or_default();
+        let Some(answer) = crate::relay::post(http, package.clone(), login, body).await else { break };
+        let Some(parts) = open_package(&answer) else { break };
+        for p in parts {
+            let wave_hash = if p.wave.is_empty() { String::new() } else { hash(p.wave) };
+            let h = entry_hash(&wave_hash, &p.sound, &p.gain);
+            // only what was asked for, whole, and as the manifest says
+            let ok = chunk.contains(&p.id) && wanted.get(&p.id) == Some(&h) && (p.wave.is_empty() || parse(p.wave).is_some());
+            if ok && (p.wave.is_empty() || disk::write_atomic(&file(dir, &login.server, &p.id), p.wave).is_ok()) {
+                held.insert(p.id.clone(), h);
+                records.push(Record { id: p.id, sound: p.sound, gain: p.gain });
+            }
+        }
+    }
+    disk::trim(dir, CACHE_BYTES, &HashSet::new());
+    let complete = held.len() == wanted.len();
+    Some(Package { etag: new_etag, have: held, removed, records, complete })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn song(v: u8) -> Vec<u8> {
+        let mut b = 1u16.to_le_bytes().to_vec();
+        b.extend([v, v / 2]);
+        b
+    }
+
+    /// What a relay's `/package` gives: the songs (id, waveform, sound text, gain text) and the SHA-256 at the end.
+    fn pack(songs: &[(&str, &[u8], &str, &str)]) -> Vec<u8> {
+        use sha2::{Digest, Sha256};
+        let mut out = vec![];
+        for (id, wave, sound, gain) in songs {
+            out.push(id.len() as u8);
+            out.extend_from_slice(id.as_bytes());
+            for part in [*wave, sound.as_bytes(), gain.as_bytes()] {
+                out.extend_from_slice(&(part.len() as u32).to_le_bytes());
+                out.extend_from_slice(part);
+            }
+        }
+        let digest = Sha256::digest(&out);
+        out.extend_from_slice(&digest);
+        out
+    }
+
+    /// The manifest's hash of a song with this waveform, sound and gain.
+    fn named(wave: &[u8], sound: &str, gain: &str) -> String {
+        entry_hash(&if wave.is_empty() { String::new() } else { hash(wave) }, sound, gain)
+    }
+
+    #[test]
+    fn hashes_match_the_relay() {
+        // the relay's test holds the same value
+        assert_eq!(entry_hash("0011223344556677", "[120.5,8]", "[-6.5,null]"), "65d63329a1868120");
+    }
+
+    #[test]
+    fn open_package_cases() {
+        let b = pack(&[("a", &[1, 2], "[1]", ""), ("bc", &[], "", "[2,null]")]);
+        let parts = open_package(&b).unwrap();
+        assert_eq!(parts.len(), 2);
+        assert_eq!((parts[0].id.as_str(), parts[0].wave, parts[0].sound.as_str(), parts[0].gain.as_str()), ("a", &[1u8, 2][..], "[1]", ""));
+        assert_eq!((parts[1].id.as_str(), parts[1].wave.len(), parts[1].gain.as_str()), ("bc", 0, "[2,null]"));
+        assert!(open_package(&pack(&[])).unwrap().is_empty());
+        let mut bad = b.clone();
+        bad[3] ^= 1;
+        assert!(open_package(&bad).is_none(), "damaged");
+        assert!(open_package(&b[..b.len() - 1]).is_none(), "cut");
+        assert!(open_package(&[]).is_none());
+    }
+
+    /// A relay's `/manifest` and `/package`: the manifest answer and package it gives, and the manifest requests it saw.
+    async fn relay(manifest: String, package: Vec<u8>) -> (url::Url, url::Url, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        use axum::{Router, routing::post};
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
+        let s = seen.clone();
+        let app = Router::new()
+            .route("/manifest", post(move |b: String| async move {
+                s.lock().unwrap().push(b);
+                manifest
+            }))
+            .route("/package", post(move || async move { package }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let u = |p: &str| url::Url::parse(&format!("http://127.0.0.1:{port}/{p}")).unwrap();
+        (u("manifest"), u("package"), seen)
+    }
+
+    fn login() -> Login {
+        Login { server: "http://relay".into(), user: "u".into(), salt: "s".into(), token: "t".into() }
+    }
+
+    fn tmp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("re-la-sync-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        d
+    }
+
+    #[tokio::test]
+    async fn sync_takes_what_the_manifest_says_and_only_that() {
+        let (dir, login) = (tmp("a"), login());
+        let (a, b) = (song(10), song(20));
+        let manifest = serde_json::json!({"etag": "e1", "songs": {
+            "a": named(&a, "[1]", "[-3,null]"), "b": named(&b, "", ""), "d": named(&[], "[2]", "")}})
+        .to_string();
+        // b comes in another version than the manifest's; c was not asked for; d has no waveform
+        let package = pack(&[("a", &a, "[1]", "[-3,null]"), ("b", &song(21), "", ""), ("c", &song(5), "", ""), ("d", &[], "[2]", "")]);
+        let (m, p, seen) = relay(manifest, package).await;
+        let got = sync(&reqwest::Client::new(), m, p, &login, &dir, "", &HashMap::new()).await.unwrap();
+        assert_eq!(seen.lock().unwrap().as_slice(), [r#"{"etag":""}"#]);
+        assert_eq!(cached(&dir, &login.server, "a").unwrap().peaks.len(), 1);
+        assert!(cached(&dir, &login.server, "b").is_none() && cached(&dir, &login.server, "c").is_none());
+        let mut ids: Vec<_> = got.records.iter().map(|r| r.id.as_str()).collect();
+        ids.sort();
+        assert_eq!(ids, ["a", "d"]);
+        assert_eq!(got.records.iter().find(|r| r.id == "a").unwrap().gain, "[-3,null]");
+        assert!(!got.complete, "b did not come as the manifest says");
+    }
+
+    #[tokio::test]
+    async fn sync_unchanged_asks_little_and_drops_gone_songs() {
+        let (dir, login) = (tmp("b"), login());
+        let (a, b) = (song(10), song(20));
+        let manifest = serde_json::json!({"etag": "e1", "songs": {"a": named(&a, "", ""), "b": named(&b, "", "")}}).to_string();
+        let (m, p, _) = relay(manifest, pack(&[("a", &a, "", ""), ("b", &b, "", "")])).await;
+        let first = sync(&reqwest::Client::new(), m, p, &login, &dir, "", &HashMap::new()).await.unwrap();
+        assert!(first.complete && first.etag == "e1" && first.have.len() == 2);
+        // unchanged: only the etag comes back; a file the disk lost is fetched again
+        std::fs::remove_file(file(&dir, &login.server, "b")).unwrap();
+        let (m, p, seen) = relay(r#"{"etag":"e1"}"#.into(), pack(&[("b", &b, "", "")])).await;
+        let again = sync(&reqwest::Client::new(), m, p, &login, &dir, "e1", &first.have).await.unwrap();
+        assert_eq!(seen.lock().unwrap().as_slice(), [r#"{"etag":"e1"}"#]);
+        assert!(again.complete && again.records.len() == 1 && cached(&dir, &login.server, "b").is_some());
+        // a new manifest without a: its file goes
+        let manifest = serde_json::json!({"etag": "e2", "songs": {"b": named(&b, "", "")}}).to_string();
+        let (m, p, _) = relay(manifest, pack(&[])).await;
+        let last = sync(&reqwest::Client::new(), m, p, &login, &dir, "e1", &again.have).await.unwrap();
+        assert_eq!(last.removed, ["a"]);
+        assert!(cached(&dir, &login.server, "a").is_none() && cached(&dir, &login.server, "b").is_some());
+        // no relay, or an unchanged answer to an etag it was not asked: no package
+        let dead = url::Url::parse("http://127.0.0.1:9/manifest").unwrap();
+        assert!(sync(&reqwest::Client::new(), dead.clone(), dead, &login, &dir, "e2", &last.have).await.is_none());
+        let (m, p, _) = relay(r#"{"etag":"e9"}"#.into(), pack(&[])).await;
+        assert!(sync(&reqwest::Client::new(), m, p, &login, &dir, "e2", &last.have).await.is_none());
+    }
 
     #[test]
     fn parse_cases() {

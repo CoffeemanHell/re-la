@@ -16,6 +16,12 @@ waveform from Navidrome, decodes it with ffmpeg at its own sample rate (as many 
 peaks and RMS values (about 8 KB per song: 50,000 songs take about 400 MB). Songs gone from the library lose theirs.
 Apps fetch them from `<navidrome-url>/re-with/waveform/<song id>` with their Subsonic login in headers; each request
 asks Navidrome whether that user can see the song.
+`<navidrome-url>/re-with/manifest` (a POST of `{"etag": ""}`) lists every song the caller sees that has a waveform, a sound or a gain,
+as `{id: hash}` (the first 8 bytes of a SHA-256, 16 hex digits, of the waveform's hash, the sound's text and the gain's text);
+posting the answer's etag back gives only the etag while nothing changed. `<navidrome-url>/re-with/package` (a POST of up to 1,000
+song ids) gives those songs whole in one answer, zstd-compressed when asked for: per song the id, the waveform body, the sound's and the
+gain's JSON text, and at the end the SHA-256 of all of it. Apps keep a copy against the manifest: they ask only for the songs whose hash
+differs or that they lack, check the answer and each song against its hash, and drop what the manifest no longer lists.
 
 In the same pass (the song is downloaded once) a second decode, stereo at 22,050 Hz, gives the song's sound: tempo
 (onset autocorrelation with a harmonic comb, refined to 0.1 BPM), key (chroma against Temperley's profiles, as a
