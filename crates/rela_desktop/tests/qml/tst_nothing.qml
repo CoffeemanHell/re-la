@@ -911,11 +911,12 @@ Item {
             compare(win.opened, null)
         }
         function test_album_genre_link() {
-            Player.replies = { getAlbum: { album: { id: "al1", name: "A", genres: [{ name: "Folk" }, { name: "Rock" }], song: [] } } }
+            Player.replies = { getAlbum: { album: { id: "al1", name: "A", duration: 600, genres: [{ name: "Folk" }, { name: "Rock" }], song: [{ id: "s1" }, { id: "s2" }] } } }
             make(albumPage, { args: { id: "al1" } })
             tryVerify(() => F.text(page, "FOLK") !== null)
             mouseClick(F.text(page, "FOLK"))
             compare(win.opened[0], "genre"); compare(win.opened[1].name, "Folk")
+            verify(F.text(page, " ·  2 ŞARKI  ·  10 DK")) // the song count and length after the genres
         }
         function test_column_menu() {
             const h = make(trackHeader, {})

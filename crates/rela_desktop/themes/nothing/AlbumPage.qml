@@ -46,11 +46,9 @@ AlbumData {
                     }
                     Flow { // year · genres (each opens its genre) · songs · length
                         Layout.fillWidth: true
-                        readonly property var genres: !root.album ? [] : root.album.genres && root.album.genres.length ? root.album.genres.map(g => g.name)
-                                                                     : root.album.genre ? [root.album.genre] : []
                         Mono { color: App.theme.muted; text: root.album && root.album.year ? root.album.year + "  ·  " : "" }
                         Repeater {
-                            model: parent.genres
+                            model: root.genres
                             Link {
                                 required property string modelData
                                 text: root.w.up(modelData); color: App.theme.muted; rightPadding: 10 // genres apart without a separator, so each is one clean link
@@ -59,7 +57,7 @@ AlbumData {
                         }
                         Mono {
                             color: App.theme.muted
-                            text: !root.album ? "" : (parent.genres.length ? " ·  " : "") + qsTr("%n ŞARKI", "", root.songs.length) + "  ·  " + root.w.up(root.length(root.album.duration || 0))
+                            text: !root.album ? "" : (root.genres.length ? " ·  " : "") + qsTr("%n ŞARKI", "", root.songs.length) + "  ·  " + root.w.up(root.length(root.album.duration || 0))
                         }
                     }
                     RowLayout {

@@ -4,26 +4,24 @@
 <context>
     <name>AlbumCard</name>
     <message>
-        <location filename="../themes/default/AlbumCard.qml" line="38"/>
+        <location filename="../themes/default/AlbumCard.qml" line="40"/>
         <source>Çal</source>
         <translation>Play</translation>
     </message>
     <message>
-        <location filename="../themes/default/AlbumCard.qml" line="18"/>
-        <location filename="../themes/nothing/AlbumCard.qml" line="18"/>
         <source>İşlem başarısız</source>
-        <translation>Action failed</translation>
+        <translation type="vanished">Action failed</translation>
     </message>
 </context>
 <context>
     <name>AlbumData</name>
     <message>
-        <location filename="../themes/shared/AlbumData.qml" line="28"/>
+        <location filename="../themes/shared/AlbumData.qml" line="30"/>
         <source>%1 dk</source>
         <translation>%1 min</translation>
     </message>
     <message>
-        <location filename="../themes/shared/AlbumData.qml" line="28"/>
+        <location filename="../themes/shared/AlbumData.qml" line="30"/>
         <source>%1 sa %2 dk</source>
         <translation>%1 h %2 min</translation>
     </message>
@@ -31,7 +29,7 @@
 <context>
     <name>AlbumPage</name>
     <message numerus="yes">
-        <location filename="../themes/nothing/AlbumPage.qml" line="62"/>
+        <location filename="../themes/nothing/AlbumPage.qml" line="60"/>
         <source>%n ŞARKI</source>
         <translation>
             <numerusform>%n SONG</numerusform>
@@ -39,7 +37,7 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../themes/default/AlbumPage.qml" line="62"/>
+        <location filename="../themes/default/AlbumPage.qml" line="60"/>
         <source>%n şarkı</source>
         <translation>
             <numerusform>%n song</numerusform>
@@ -53,57 +51,57 @@
         <translation>ALBUM</translation>
     </message>
     <message>
-        <location filename="../themes/default/AlbumPage.qml" line="96"/>
+        <location filename="../themes/default/AlbumPage.qml" line="94"/>
         <source>Disk %1</source>
         <translation>Disc %1</translation>
     </message>
     <message>
-        <location filename="../themes/default/AlbumPage.qml" line="79"/>
+        <location filename="../themes/default/AlbumPage.qml" line="77"/>
         <source>Diğer</source>
         <translation>More</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/AlbumPage.qml" line="93"/>
+        <location filename="../themes/nothing/AlbumPage.qml" line="91"/>
         <source>DİSK %1</source>
         <translation>DISC %1</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/AlbumPage.qml" line="69"/>
+        <location filename="../themes/nothing/AlbumPage.qml" line="67"/>
         <source>KARIŞTIR</source>
         <translation>SHUFFLE</translation>
     </message>
     <message>
-        <location filename="../themes/default/AlbumPage.qml" line="69"/>
+        <location filename="../themes/default/AlbumPage.qml" line="67"/>
         <source>Karıştır</source>
         <translation>Shuffle</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/AlbumPage.qml" line="70"/>
+        <location filename="../themes/nothing/AlbumPage.qml" line="68"/>
         <source>SIRAYA EKLE</source>
         <translation>ADD TO QUEUE</translation>
     </message>
     <message>
-        <location filename="../themes/default/AlbumPage.qml" line="70"/>
+        <location filename="../themes/default/AlbumPage.qml" line="68"/>
         <source>Sıraya ekle</source>
         <translation>Add to queue</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/AlbumPage.qml" line="73"/>
+        <location filename="../themes/nothing/AlbumPage.qml" line="71"/>
         <source>TÜMÜNÜ LİSTEYE</source>
         <translation>ALL TO PLAYLIST</translation>
     </message>
     <message>
-        <location filename="../themes/default/AlbumPage.qml" line="73"/>
+        <location filename="../themes/default/AlbumPage.qml" line="71"/>
         <source>Tümünü playlist&apos;e ekle</source>
         <translation>Add all to playlist</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/AlbumPage.qml" line="68"/>
+        <location filename="../themes/nothing/AlbumPage.qml" line="66"/>
         <source>ÇAL</source>
         <translation>PLAY</translation>
     </message>
     <message>
-        <location filename="../themes/default/AlbumPage.qml" line="68"/>
+        <location filename="../themes/default/AlbumPage.qml" line="66"/>
         <source>Çal</source>
         <translation>Play</translation>
     </message>
@@ -834,263 +832,215 @@
 <context>
     <name>InfoDialog</name>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="35"/>
         <source>ALBÜM</source>
-        <translation>ALBUM</translation>
+        <translation type="vanished">ALBUM</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="37"/>
         <source>ALBÜM SANATÇILARI</source>
-        <translation>ALBUM ARTISTS</translation>
+        <translation type="vanished">ALBUM ARTISTS</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="32"/>
         <source>Albüm</source>
-        <translation>Album</translation>
+        <translation type="vanished">Album</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="34"/>
         <source>Albüm sanatçıları</source>
-        <translation>Album artists</translation>
+        <translation type="vanished">Album artists</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="38"/>
         <source>BESTECİLER</source>
-        <translation>COMPOSERS</translation>
+        <translation type="vanished">COMPOSERS</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="52"/>
         <source>BOYUT</source>
-        <translation>SIZE</translation>
+        <translation type="vanished">SIZE</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="35"/>
         <source>Besteciler</source>
-        <translation>Composers</translation>
+        <translation type="vanished">Composers</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="47"/>
         <source>Bit derinliği</source>
-        <translation>Bit depth</translation>
+        <translation type="vanished">Bit depth</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="45"/>
         <source>Bit hızı</source>
-        <translation>Bit rate</translation>
+        <translation type="vanished">Bit rate</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="49"/>
         <source>Boyut</source>
-        <translation>Size</translation>
+        <translation type="vanished">Size</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="50"/>
         <source>BİT DERİNLİĞİ</source>
-        <translation>BIT DEPTH</translation>
+        <translation type="vanished">BIT DEPTH</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="48"/>
         <source>BİT HIZI</source>
-        <translation>BIT RATE</translation>
+        <translation type="vanished">BIT RATE</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="47"/>
         <source>DOSYA TİPİ</source>
-        <translation>FILE TYPE</translation>
+        <translation type="vanished">FILE TYPE</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="45"/>
-        <location filename="../themes/nothing/InfoDialog.qml" line="81"/>
         <source>DOSYA YOLU</source>
-        <translation>FILE PATH</translation>
+        <translation type="vanished">FILE PATH</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="41"/>
         <source>Disk numarası</source>
-        <translation>Disc number</translation>
+        <translation type="vanished">Disc number</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="44"/>
         <source>Dosya tipi</source>
-        <translation>File type</translation>
+        <translation type="vanished">File type</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="42"/>
-        <location filename="../themes/default/InfoDialog.qml" line="78"/>
         <source>Dosya yolu</source>
-        <translation>File path</translation>
+        <translation type="vanished">File path</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="44"/>
         <source>DİSK NUMARASI</source>
-        <translation>DISC NUMBER</translation>
+        <translation type="vanished">DISC NUMBER</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="54"/>
         <source>EKLENME</source>
-        <translation>ADDED</translation>
+        <translation type="vanished">ADDED</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="51"/>
         <source>Eklenme</source>
-        <translation>Added</translation>
+        <translation type="vanished">Added</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="51"/>
         <source>KANALLAR</source>
-        <translation>CHANNELS</translation>
+        <translation type="vanished">CHANNELS</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="14"/>
+        <location filename="../themes/nothing/InfoDialog.qml" line="15"/>
         <source>KAPAT</source>
         <translation>CLOSE</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="81"/>
+        <location filename="../themes/nothing/InfoDialog.qml" line="43"/>
         <source>KOPYALA</source>
         <translation>COPY</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="48"/>
         <source>Kanallar</source>
-        <translation>Channels</translation>
+        <translation type="vanished">Channels</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="81"/>
+        <location filename="../themes/default/InfoDialog.qml" line="43"/>
         <source>Kopyala</source>
         <translation>Copy</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="34"/>
         <source>PARÇA ADI</source>
-        <translation>TRACK NAME</translation>
+        <translation type="vanished">TRACK NAME</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="10"/>
+        <location filename="../themes/nothing/InfoDialog.qml" line="11"/>
         <source>PARÇA BİLGİSİ</source>
         <translation>TRACK INFO</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="43"/>
         <source>PARÇA NUMARASI</source>
-        <translation>TRACK NUMBER</translation>
+        <translation type="vanished">TRACK NUMBER</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="31"/>
         <source>Parça Adı</source>
-        <translation>Track Name</translation>
+        <translation type="vanished">Track Name</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="10"/>
+        <location filename="../themes/default/InfoDialog.qml" line="11"/>
         <source>Parça Bilgisi</source>
         <translation>Track Info</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="40"/>
         <source>Parça numarası</source>
-        <translation>Track number</translation>
+        <translation type="vanished">Track number</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="36"/>
         <source>SANATÇILAR</source>
-        <translation>ARTISTS</translation>
+        <translation type="vanished">ARTISTS</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="33"/>
         <source>Sanatçılar</source>
-        <translation>Artists</translation>
+        <translation type="vanished">Artists</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="40"/>
         <source>SÜRE</source>
-        <translation>LENGTH</translation>
+        <translation type="vanished">LENGTH</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="37"/>
         <source>Süre</source>
-        <translation>Length</translation>
+        <translation type="vanished">Length</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="39"/>
         <source>TÜRLER</source>
-        <translation>GENRES</translation>
+        <translation type="vanished">GENRES</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="36"/>
         <source>Türler</source>
-        <translation>Genres</translation>
+        <translation type="vanished">Genres</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="42"/>
         <source>YIL</source>
-        <translation>YEAR</translation>
+        <translation type="vanished">YEAR</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="41"/>
         <source>YORUM</source>
-        <translation>COMMENT</translation>
+        <translation type="vanished">COMMENT</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="38"/>
         <source>Yorum</source>
-        <translation>Comment</translation>
+        <translation type="vanished">Comment</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="71"/>
+        <location filename="../themes/nothing/InfoDialog.qml" line="33"/>
         <source>YÜKLENEMEDİ</source>
         <translation>COULD NOT LOAD</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="68"/>
+        <location filename="../themes/default/InfoDialog.qml" line="30"/>
         <source>Yüklenemedi</source>
         <translation>Could not load</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="39"/>
         <source>Yıl</source>
-        <translation>Year</translation>
+        <translation type="vanished">Year</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="52"/>
-        <location filename="../themes/nothing/InfoDialog.qml" line="55"/>
         <source>albüm %1 dB</source>
-        <translation>album %1 dB</translation>
+        <translation type="vanished">album %1 dB</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="52"/>
-        <location filename="../themes/nothing/InfoDialog.qml" line="55"/>
         <source>parça %1 dB</source>
-        <translation>track %1 dB</translation>
+        <translation type="vanished">track %1 dB</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="53"/>
         <source>ÇALMA SAYISI</source>
-        <translation>PLAY COUNT</translation>
+        <translation type="vanished">PLAY COUNT</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="50"/>
         <source>Çalma sayısı</source>
-        <translation>Play count</translation>
+        <translation type="vanished">Play count</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="49"/>
         <source>ÖRNEKLEME</source>
-        <translation>SAMPLE RATE</translation>
+        <translation type="vanished">SAMPLE RATE</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="46"/>
         <source>Örnekleme</source>
-        <translation>Sample rate</translation>
+        <translation type="vanished">Sample rate</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/InfoDialog.qml" line="46"/>
         <source>İÇERİK TÜRÜ</source>
-        <translation>CONTENT TYPE</translation>
+        <translation type="vanished">CONTENT TYPE</translation>
     </message>
     <message>
-        <location filename="../themes/default/InfoDialog.qml" line="43"/>
         <source>İçerik türü</source>
-        <translation>Content type</translation>
+        <translation type="vanished">Content type</translation>
     </message>
 </context>
 <context>
@@ -2982,6 +2932,148 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <location filename="../themes/shared/Shortcuts.qml" line="15"/>
         <source>İleri</source>
         <translation>Forward</translation>
+    </message>
+</context>
+<context>
+    <name>SongInfo</name>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="23"/>
+        <source>Parça Adı</source>
+        <translation>Track Name</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="24"/>
+        <source>Albüm</source>
+        <translation>Album</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="25"/>
+        <source>Sanatçılar</source>
+        <translation>Artists</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="26"/>
+        <source>Albüm sanatçıları</source>
+        <translation>Album artists</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="27"/>
+        <source>Besteciler</source>
+        <translation>Composers</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="28"/>
+        <source>Türler</source>
+        <translation>Genres</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="29"/>
+        <source>Süre</source>
+        <translation>Length</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="30"/>
+        <source>Yorum</source>
+        <translation>Comment</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="31"/>
+        <source>Yıl</source>
+        <translation>Year</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="32"/>
+        <source>Parça numarası</source>
+        <translation>Track number</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="33"/>
+        <source>Disk numarası</source>
+        <translation>Disc number</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="34"/>
+        <source>Dosya yolu</source>
+        <translation>File path</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="35"/>
+        <source>İçerik türü</source>
+        <translation>Content type</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="36"/>
+        <source>Dosya tipi</source>
+        <translation>File type</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="37"/>
+        <source>Bit hızı</source>
+        <translation>Bit rate</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="37"/>
+        <source>%1 kbps</source>
+        <translation>%1 kbps</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="38"/>
+        <source>Örnekleme</source>
+        <translation>Sample rate</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="38"/>
+        <source>%1 kHz</source>
+        <translation>%1 kHz</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="39"/>
+        <source>Bit derinliği</source>
+        <translation>Bit depth</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="39"/>
+        <source>%1 bit</source>
+        <translation>%1 bit</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="40"/>
+        <source>Kanallar</source>
+        <translation>Channels</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="41"/>
+        <source>Boyut</source>
+        <translation>Size</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="42"/>
+        <source>Çalma sayısı</source>
+        <translation>Play count</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="43"/>
+        <source>Eklenme</source>
+        <translation>Added</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="44"/>
+        <source>ReplayGain</source>
+        <translation>ReplayGain</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="45"/>
+        <source>parça %1 dB</source>
+        <translation>track %1 dB</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="45"/>
+        <source>parça %1 dB, albüm %2 dB</source>
+        <translation>track %1 dB, album %2 dB</translation>
+    </message>
+    <message>
+        <source>albüm %1 dB</source>
+        <translation type="vanished">album %1 dB</translation>
     </message>
 </context>
 <context>

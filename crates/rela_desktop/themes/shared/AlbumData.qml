@@ -14,6 +14,8 @@ Item {
     property bool failed: false
     property var saved: null  // from history: the album and the scroll position
     readonly property bool multiDisc: new Set(songs.map(s => s.discNumber || 1)).size > 1
+    // genre names: OpenSubsonic's list, else the one genre tag
+    readonly property var genres: !album ? [] : album.genres && album.genres.length ? album.genres.map(g => g.name) : album.genre ? [album.genre] : []
 
     function load() {
         loading = true
