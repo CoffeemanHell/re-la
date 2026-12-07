@@ -2,7 +2,6 @@
 // Which optional columns show: Player.options.columns (right click on the header); some drop as the row narrows.
 import QtQuick
 import QtQuick.Layouts
-import shared
 import Rela
 
 RowLayout {

@@ -46,11 +46,9 @@ AlbumData {
                     }
                     Flow { // year · genres (each opens its genre) · songs · length
                         Layout.fillWidth: true
-                        readonly property var genres: !root.album ? [] : root.album.genres && root.album.genres.length ? root.album.genres.map(g => g.name)
-                                                                     : root.album.genre ? [root.album.genre] : []
                         Plain { color: palette.placeholderText; text: root.album && root.album.year ? root.album.year + "  ·  " : "" }
                         Repeater {
-                            model: parent.genres
+                            model: root.genres
                             Link {
                                 required property string modelData
                                 text: modelData; color: palette.placeholderText; rightPadding: 10 // genres apart without a separator, so each is one clean link

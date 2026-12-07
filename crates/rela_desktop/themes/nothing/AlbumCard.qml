@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import shared
 import Rela
 
 Item {
@@ -15,8 +16,9 @@ Item {
     TapHandler { onTapped: card.w.go("album", { id: card.album.id }) }
     TapHandler { acceptedButtons: Qt.RightButton; onTapped: card.w.menu("album", card.album) }
     function play() {
-        Player.get(card, "getAlbum", { id: card.album.id }, r => r ? Player.play(r.album.song || [], 0) : card.w.notify(qsTr("İşlem başarısız")))
+        act.playAll(false)
     }
+    ItemActions { id: act; kind: "album"; item: card.album; w: card.w; owner: card }
     ColumnLayout {
         anchors.fill: parent
         spacing: 4
