@@ -3012,14 +3012,29 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>Bit rate</translation>
     </message>
     <message>
+        <location filename="../themes/shared/SongInfo.qml" line="37"/>
+        <source>%1 kbps</source>
+        <translation>%1 kbps</translation>
+    </message>
+    <message>
         <location filename="../themes/shared/SongInfo.qml" line="38"/>
         <source>Örnekleme</source>
         <translation>Sample rate</translation>
     </message>
     <message>
+        <location filename="../themes/shared/SongInfo.qml" line="38"/>
+        <source>%1 kHz</source>
+        <translation>%1 kHz</translation>
+    </message>
+    <message>
         <location filename="../themes/shared/SongInfo.qml" line="39"/>
         <source>Bit derinliği</source>
         <translation>Bit depth</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="39"/>
+        <source>%1 bit</source>
+        <translation>%1 bit</translation>
     </message>
     <message>
         <location filename="../themes/shared/SongInfo.qml" line="40"/>
@@ -3043,13 +3058,22 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
     </message>
     <message>
         <location filename="../themes/shared/SongInfo.qml" line="44"/>
+        <source>ReplayGain</source>
+        <translation>ReplayGain</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SongInfo.qml" line="45"/>
         <source>parça %1 dB</source>
         <translation>track %1 dB</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="44"/>
+        <location filename="../themes/shared/SongInfo.qml" line="45"/>
+        <source>parça %1 dB, albüm %2 dB</source>
+        <translation>track %1 dB, album %2 dB</translation>
+    </message>
+    <message>
         <source>albüm %1 dB</source>
-        <translation>album %1 dB</translation>
+        <translation type="vanished">album %1 dB</translation>
     </message>
 </context>
 <context>

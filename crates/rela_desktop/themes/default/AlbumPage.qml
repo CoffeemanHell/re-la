@@ -57,7 +57,7 @@ AlbumData {
                         }
                         Plain {
                             color: palette.placeholderText
-                            text: !root.album ? "" : (parent.genres.length ? " ·  " : "") + qsTr("%n şarkı", "", root.songs.length) + "  ·  " + root.length(root.album.duration || 0)
+                            text: !root.album ? "" : (root.genres.length ? " ·  " : "") + qsTr("%n şarkı", "", root.songs.length) + "  ·  " + root.length(root.album.duration || 0)
                         }
                     }
                     RowLayout {

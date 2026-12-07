@@ -57,7 +57,7 @@ AlbumData {
                         }
                         Mono {
                             color: App.theme.muted
-                            text: !root.album ? "" : (parent.genres.length ? " ·  " : "") + qsTr("%n ŞARKI", "", root.songs.length) + "  ·  " + root.w.up(root.length(root.album.duration || 0))
+                            text: !root.album ? "" : (root.genres.length ? " ·  " : "") + qsTr("%n ŞARKI", "", root.songs.length) + "  ·  " + root.w.up(root.length(root.album.duration || 0))
                         }
                     }
                     RowLayout {

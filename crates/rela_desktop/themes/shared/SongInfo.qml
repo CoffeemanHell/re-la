@@ -34,14 +34,15 @@ QtObject {
             ["path", qsTr("Dosya yolu"), s.path],
             ["contentType", qsTr("İçerik türü"), s.contentType],
             ["suffix", qsTr("Dosya tipi"), s.suffix],
-            ["bitRate", qsTr("Bit hızı"), s.bitRate ? s.bitRate + " kbps" : ""],
-            ["samplingRate", qsTr("Örnekleme"), s.samplingRate ? s.samplingRate / 1000 + " kHz" : ""],
-            ["bitDepth", qsTr("Bit derinliği"), s.bitDepth ? s.bitDepth + " bit" : ""],
+            ["bitRate", qsTr("Bit hızı"), s.bitRate ? qsTr("%1 kbps").arg(s.bitRate) : ""],
+            ["samplingRate", qsTr("Örnekleme"), s.samplingRate ? qsTr("%1 kHz").arg(s.samplingRate / 1000) : ""],
+            ["bitDepth", qsTr("Bit derinliği"), s.bitDepth ? qsTr("%1 bit").arg(s.bitDepth) : ""],
             ["channels", qsTr("Kanallar"), s.channelCount],
             ["size", qsTr("Boyut"), s.size ? Qt.locale().formattedDataSize(s.size, 1, Locale.DataSizeTraditionalFormat) : ""],
             ["playCount", qsTr("Çalma sayısı"), s.playCount],
             ["created", qsTr("Eklenme"), s.created ? new Date(s.created).toLocaleDateString(Qt.locale(), Locale.ShortFormat) : ""],
-            ["replayGain", "ReplayGain", gain.trackGain !== undefined ? qsTr("parça %1 dB").arg(gain.trackGain) + (gain.albumGain !== undefined ? ", " + qsTr("albüm %1 dB").arg(gain.albumGain) : "") : ""],
+            ["replayGain", qsTr("ReplayGain"), gain.trackGain === undefined ? ""
+                : gain.albumGain === undefined ? qsTr("parça %1 dB").arg(gain.trackGain) : qsTr("parça %1 dB, albüm %2 dB").arg(gain.trackGain).arg(gain.albumGain)],
         ]
         return all.filter(r => r[2] !== undefined && r[2] !== null && String(r[2]) !== "" && String(r[2]) !== "0")
                   .map(r => ({ key: r[0], label: r[1], value: String(r[2]) }))

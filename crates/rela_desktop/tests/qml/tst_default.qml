@@ -1184,6 +1184,7 @@ Item {
             tryVerify(() => F.text(page, "Folk") !== null)
             mouseClick(F.text(page, "Folk"))
             compare(win.opened[0], "genre"); compare(win.opened[1].name, "Folk")
+            verify(F.all(page, it => typeof it.text === "string" && it.text.startsWith(" ·  ") && it.text.indexOf("şarkı") >= 0).length === 1) // the song count after the genres
         }
         function test_column_menu() {
             const h = make(trackHeader, {})
