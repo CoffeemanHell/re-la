@@ -3,6 +3,7 @@ AlbumData 1.0 AlbumData.qml
 AlbumsData 1.0 AlbumsData.qml
 ArtistData 1.0 ArtistData.qml
 ArtistsData 1.0 ArtistsData.qml
+CoverColor 1.0 CoverColor.qml
 Favorite 1.0 Favorite.qml
 FavoritesData 1.0 FavoritesData.qml
 GenreData 1.0 GenreData.qml

@@ -106,5 +106,15 @@ Item {
             compare(lastOption("themeAccent"), "#4fd1c5")
             compare(lastOption("accentFromCover"), false)
         }
+        // ------------------------------------------------------------ the cover's color
+        function test_cover_tint_reads_only_when_on() {
+            Player.current = { id: "s1", title: "T", coverArt: "c1" }
+            const m = createTemporaryObject(mainWindow, null)
+            compare(String(m.coverTint.source), "")
+            Player.setOption("accentFromCover", true)
+            compare(String(m.coverTint.source), "image://cover/c1")
+            Player.current = { id: "s2", title: "U" } // no cover: no source, the user's accent stays
+            compare(String(m.coverTint.source), "")
+        }
     }
 }

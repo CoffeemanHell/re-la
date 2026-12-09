@@ -5,6 +5,7 @@ import shared
 
 Item {
     Component { id: paletteComp; ThemeColors {} }
+    Component { id: coverComp; CoverColor {} }
 
     TestCase {
         name: "palette"
@@ -41,6 +42,22 @@ Item {
             compare(String(p.acc), "#4fd1c5")
             verify(p.valid("#12ab3f"))
             verify(!p.valid("12ab3f") && !p.valid("") && !p.valid(undefined) && !p.valid("#12ab3"))
+        }
+        // the cover's color (shared/CoverColor.qml), for an accent that follows the cover
+        function test_average_of_image() {
+            const c = createTemporaryObject(coverComp, parent, { source: Qt.resolvedUrl("red.png") })
+            tryVerify(() => c.color.a > 0, 3000)
+            const want = Qt.color("#c03050")
+            verify(Math.abs(c.color.r - want.r) < 0.05 && Math.abs(c.color.g - want.g) < 0.05 && Math.abs(c.color.b - want.b) < 0.05, String(c.color))
+        }
+        function test_no_source_is_transparent() {
+            const c = createTemporaryObject(coverComp, parent, { source: "" })
+            wait(100)
+            compare(c.color.a, 0)
+        }
+        function test_palette_falls_back_without_cover() {
+            const p = make({ bg: "#111317", accent: "#4fd1c5", coverColor: "transparent", fromCover: true })
+            compare(String(p.acc), "#4fd1c5")
         }
     }
 }

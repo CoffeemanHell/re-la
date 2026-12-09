@@ -31,6 +31,15 @@ ApplicationWindow {
         bg: Player.options.themeBg
         accent: Player.options.themeAccent
         fromCover: Player.options.accentFromCover === true
+        coverColor: coverTint.color
+    }
+    // the playing cover's color, read only while the accent follows it; a station without SUB/WAVE has no cover
+    property alias coverTint: coverTint
+    CoverColor {
+        id: coverTint
+        parent: win.contentItem
+        source: !win.colors.fromCover ? "" : win.live ? Subwave.coverUrl
+              : !Player.station.id && Player.current.coverArt ? "image://cover/" + Player.current.coverArt : ""
     }
     palette {
         window: colors.window; windowText: colors.fg; base: colors.surface; alternateBase: colors.surface2
