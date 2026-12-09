@@ -1,6 +1,6 @@
 // The Basic theme (Default's pages, Qt's Basic style, colors from the user) against the fakes.
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtTest
 import "../../themes/basic"
 import Rela
@@ -225,6 +225,48 @@ Item {
             const m = shell()
             verify(!m.queueOpen)
             verify(!named(m.contentItem, "queuePanel").visible)
+        }
+        // ------------------------------------------------------------ Now Playing: the cover and the lyrics
+        function live() {
+            Player.station = { id: "1", name: "SUB/WAVE" }
+            Subwave.active = true
+            Subwave.now = { id: "abc", title: "The News", artist: "Dead Confederate", album: "W", dj: "wave", show: "", listeners: 1, upcoming: [] }
+        }
+        function visibleTabs(root) { return F.all(root, it => it instanceof TabButton && it.visible).map(b => b.text) }
+        function lyricsOf(root) { return F.all(root, it => it.objectName === "npLyrics" && it.visible)[0] || null }
+        function test_np_no_queue_tab() {
+            Player.current = { id: "s1", title: "T", coverArt: "c1" }
+            Player.queue = [{ id: "s1", title: "T" }]; Player.index = 0
+            make(nowPlaying, { args: {} })
+            compare(visibleTabs(page), [])
+            verify(lyricsOf(page) !== null)
+            verify(!F.all(page, it => it instanceof ListView && it.visible && it.count === 1 && it.objectName !== "lyricsList").length, "no queue list")
+        }
+        function test_np_live_tabs() {
+            live()
+            make(nowPlaying, { args: {} })
+            tryVerify(() => visibleTabs(page).length === 2)
+            compare(visibleTabs(page), ["Sözler", "İstek"])
+        }
+        function test_np_cover_rate_present() {
+            Player.current = { id: "s1", title: "T", coverArt: "c1" }
+            make(nowPlaying, { args: {} })
+            const heart = F.all(page, it => it.objectName === "coverHeart" && it.visible)[0]
+            verify(heart)
+            const cover = named(page, "cover")
+            const c = cover.mapToItem(null, cover.width, cover.height), h = heart.mapToItem(null, heart.width, heart.height)
+            verify(h.x <= c.x && h.x > c.x - 40 && h.y <= c.y && h.y > c.y - 40, "on the cover's lower right")
+        }
+        function test_np_lyrics_narrow_when_queue_open() {
+            Player.current = { id: "s1", title: "T", coverArt: "c1" }
+            const m = shell(1400)
+            m.go("nowplaying")
+            tryVerify(() => lyricsOf(m.contentItem) !== null)
+            const ly = lyricsOf(m.contentItem)
+            waitForRendering(m.contentItem)
+            const before = ly.width
+            Player.setOption("queuePinned", true)
+            tryVerify(() => Math.abs(before - ly.width - 320) < 40, 2000, "lyrics " + before + " -> " + ly.width)
         }
     }
 }

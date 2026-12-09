@@ -1774,7 +1774,7 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../themes/basic/NowPlayingPage.qml" line="79"/>
+        <location filename="../themes/basic/NowPlayingPage.qml" line="85"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="79"/>
         <source>%n dinleyici</source>
         <translation>
@@ -1796,7 +1796,7 @@
         <translation type="vanished">NO SIMILAR SONGS FOUND</translation>
     </message>
     <message>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="81"/>
+        <location filename="../themes/basic/NowPlayingPage.qml" line="87"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="81"/>
         <source>Bağlantı yok</source>
         <translation>No connection</translation>
@@ -1810,7 +1810,7 @@
         <translation type="vanished">No similar songs found.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="79"/>
+        <location filename="../themes/basic/NowPlayingPage.qml" line="85"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="79"/>
         <location filename="../themes/nothing/NowPlayingPage.qml" line="66"/>
         <source>DJ %1</source>
@@ -1824,7 +1824,6 @@ ALBÜMLERDEN YA DA ARAMADAN ŞARKI EKLE</source>
 ADD SONGS FROM ALBUMS OR SEARCH</translation>
     </message>
     <message>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="182"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="182"/>
         <source>Kuyruk boş.
 Albümlerden ya da aramadan şarkı ekle; Radyo açıksa gerisi kendiliğinden gelir.</source>
@@ -1832,8 +1831,6 @@ Albümlerden ya da aramadan şarkı ekle; Radyo açıksa gerisi kendiliğinden g
 Add songs from albums or search; with Radio on, the rest comes by itself.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="136"/>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="139"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="136"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="139"/>
         <location filename="../themes/nothing/NowPlayingPage.qml" line="102"/>
@@ -1842,7 +1839,6 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>Save queue as playlist</translation>
     </message>
     <message>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="141"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="141"/>
         <location filename="../themes/nothing/NowPlayingPage.qml" line="105"/>
         <source>Playlist oluşturuldu: %1</source>
@@ -1865,28 +1861,25 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>LYRICS</translation>
     </message>
     <message>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="122"/>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="129"/>
+        <location filename="../themes/basic/NowPlayingPage.qml" line="121"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="122"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="129"/>
         <source>Sözler</source>
         <translation>Lyrics</translation>
     </message>
     <message>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="128"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="128"/>
         <source>Sıra  %1</source>
         <translation>Queue  %1</translation>
     </message>
     <message>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="148"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="148"/>
         <location filename="../themes/nothing/NowPlayingPage.qml" line="109"/>
         <source>Sıradakileri temizle</source>
         <translation>Clear upcoming</translation>
     </message>
     <message>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="67"/>
+        <location filename="../themes/basic/NowPlayingPage.qml" line="73"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="67"/>
         <source>Çalan bir şey yok</source>
         <translation>Nothing is playing</translation>
@@ -1897,13 +1890,12 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>REQUEST</translation>
     </message>
     <message>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="123"/>
+        <location filename="../themes/basic/NowPlayingPage.qml" line="122"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="123"/>
         <source>İstek</source>
         <translation>Request</translation>
     </message>
     <message>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="141"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="141"/>
         <location filename="../themes/nothing/NowPlayingPage.qml" line="105"/>
         <source>İşlem başarısız</source>
@@ -1915,7 +1907,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>● LIVE</translation>
     </message>
     <message>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="70"/>
+        <location filename="../themes/basic/NowPlayingPage.qml" line="76"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="70"/>
         <source>● Canlı</source>
         <translation>● Live</translation>

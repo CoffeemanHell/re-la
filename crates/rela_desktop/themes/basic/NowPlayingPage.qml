@@ -1,4 +1,5 @@
-// Now playing: big cover over its own blurred copy; queue and lyrics on the right.
+// Now playing: big cover over its own blurred copy, the heart and stars on it; the lyrics on the right. The queue is
+// the window's own panel at the right edge (Main), and narrows the lyrics while it is open.
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
@@ -59,6 +60,11 @@ NowPlayingData {
                 radius: 8
                 layer.enabled: true
                 layer.effect: MultiEffect { shadowEnabled: true; shadowBlur: 1.0; shadowOpacity: 0.5; shadowVerticalOffset: 8 }
+                CoverRate {
+                    anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 8
+                    visible: !Player.station.id && !!root.cur.id
+                    item: root.cur
+                }
             }
             Item { Layout.preferredHeight: 8 }
             Plain {
@@ -99,12 +105,6 @@ NowPlayingData {
                 visible: !Player.station.id && !!root.cur.djWhy
                 text: root.cur.djWhy || ""; color: palette.placeholderText; font.italic: true
             }
-            RowLayout {
-                Layout.alignment: Qt.AlignLeft; Layout.leftMargin: left.edge
-                visible: !Player.station.id && !!root.cur.id
-                Heart { item: root.cur }
-                Stars { item: root.cur }
-            }
             Item { Layout.fillHeight: true }
         }
 
@@ -115,42 +115,11 @@ NowPlayingData {
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 6
-                RowLayout {
-                    TabBar {
-                        id: liveTabs // SUB/WAVE: no queue, the DJ picks
-                        visible: root.live
-                        TabButton { text: qsTr("Sözler"); width: implicitWidth }
-                        TabButton { text: qsTr("İstek"); width: implicitWidth }
-                    }
-                    TabBar {
-                        id: tabs
-                        visible: !root.live
-                        TabButton { text: qsTr("Sıra  %1").arg(Player.queueLength); width: implicitWidth }
-                        TabButton { text: qsTr("Sözler"); width: implicitWidth }
-                    }
-                    Item { Layout.fillWidth: true }
-                    Button {
-                        visible: !root.live && tabs.currentIndex === 0 && Player.queueLength > 0
-                        flat: true
-                        icon.source: "icons/document-save.svg"
-                        text: qsTr("Kuyruğu playlist olarak kaydet")
-                        display: AbstractButton.IconOnly
-                        ToolTip.visible: hovered; ToolTip.text: text; ToolTip.delay: 500
-                        onClicked: root.w.askName(qsTr("Kuyruğu playlist olarak kaydet"), "", name =>
-                            Player.set(root, "createPlaylist", { name: name, songId: Player.queue.map(s => s.id) },
-                                       r => root.w.notify(r ? qsTr("Playlist oluşturuldu: %1").arg(name) : qsTr("İşlem başarısız"))))
-                    }
-                    Button {
-                        visible: !root.live && tabs.currentIndex === 0 && Player.index < Player.queueLength - 1
-                        enabled: Sync.canControl
-                        flat: true
-                        icon.source: "icons/edit-clear-all.svg"
-                        text: qsTr("Sıradakileri temizle")
-                        display: AbstractButton.IconOnly
-                        ToolTip.visible: hovered; ToolTip.text: text; ToolTip.delay: 500
-
-                        onClicked: Player.clearUpcoming()
-                    }
+                TabBar {
+                    id: liveTabs // SUB/WAVE: no queue, the DJ picks
+                    visible: root.live
+                    TabButton { text: qsTr("Sözler"); width: implicitWidth }
+                    TabButton { text: qsTr("İstek"); width: implicitWidth }
                 }
                 StackLayout {
                     Layout.fillWidth: true; Layout.fillHeight: true
@@ -159,31 +128,11 @@ NowPlayingData {
                     Lyrics { live: true; active: root.live && liveTabs.currentIndex === 0 }
                     RequestForm {}
                 }
-                StackLayout {
+                Lyrics {
+                    objectName: "npLyrics"
                     Layout.fillWidth: true; Layout.fillHeight: true
                     visible: !root.live
-                    currentIndex: tabs.currentIndex
-                    Item {
-                        ListView {
-                            id: queueList
-                            anchors.fill: parent
-                            clip: true; spacing: 2
-                            // a new array would reset the list to the top: the model is set by hand and the scroll place kept
-                            property var songs: Player.queue
-                            onSongsChanged: { const y = contentY; model = songs; contentY = y }
-                            delegate: SongRow { required property var modelData; song: modelData; inQueue: true }
-                            ScrollBar.vertical: Scroll {}
-                            Component.onCompleted: { model = songs; positionViewAtIndex(Player.index, ListView.Center) }
-                            property int playing: Player.index // its signal also fires for other state: the handler only on a real change
-                            onPlayingChanged: Qt.callLater(() => positionViewAtIndex(playing, ListView.Contain)) // after a queue change in the same update (stateChanged comes first)
-                        }
-                        Plain {
-                            anchors.centerIn: parent; visible: Player.queueLength === 0
-                            text: qsTr("Kuyruk boş.\nAlbümlerden ya da aramadan şarkı ekle; Radyo açıksa gerisi kendiliğinden gelir.")
-                            color: palette.placeholderText; horizontalAlignment: Text.AlignHCenter
-                        }
-                    }
-                    Lyrics { song: root.cur; active: !root.live && tabs.currentIndex === 1 }
+                    song: root.cur; active: !root.live
                 }
             }
         }
