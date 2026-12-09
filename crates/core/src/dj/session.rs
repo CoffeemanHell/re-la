@@ -170,7 +170,7 @@ mod tests {
         for (id, artist, genre) in [("a", "Qa", "Qqa"), ("b", "Qb", "Qqb"), ("hm", "Iron", "Heavy Metal"), ("hr", "Deep", "Hard Rock")] {
             ix.upsert(&json!({"id": id, "artist": artist, "genre": genre}), 1);
         }
-        let g = Genres::build(&ix, &[], &UserGenres::default());
+        let g = Genres::build(&ix, &UserGenres::default());
         (ix, g)
     }
 

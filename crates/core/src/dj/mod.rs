@@ -33,8 +33,6 @@ pub struct Brain {
     pub index: Index,
     pub genres: Genres,
     pub session: Session,
-    /// what the last pick weighed, for a state page
-    pub last_pick: Option<Weighed>,
     /// index songs whose fetch failed (gone from the library since the last walk): not offered again until the next
     pub gone: HashSet<String>,
     user: UserGenres,
@@ -52,13 +50,13 @@ impl Brain {
     pub fn open_lazy(cache: &Path, data: &Path) -> Brain {
         let index = Index::open(cache.join("dj-index.json"));
         let user = UserGenres::load(&data.join("dj-genres.json"));
-        Brain { index, genres: Genres::default(), session: Session::default(), last_pick: None, gone: HashSet::new(), user }
+        Brain { index, genres: Genres::default(), session: Session::default(), gone: HashSet::new(), user }
     }
 
     /// Builds genre closeness from a copy of what it needs now, on whatever thread calls it.
     pub fn genres_later(&self) -> impl FnOnce() -> Genres + Send + 'static {
         let (index, user) = (self.index.genre_view(), self.user.clone());
-        move || Genres::build(&index, &[], &user)
+        move || Genres::build(&index, &user)
     }
 }
 
@@ -89,7 +87,7 @@ impl Parts {
     }
 }
 
-/// What a pick weighed: the best candidates and every pick, by score (JSON for the themes).
+/// What a pick weighed: the best candidates and every pick, by score. Only tests read it: the app keeps none of it.
 #[derive(Serialize, Clone, Debug, Default)]
 pub struct Weighed {
     pub searching: bool,
@@ -320,6 +318,23 @@ pub fn pick(
     day: u32,
     rng: &mut fastrand::Rng,
 ) -> Vec<Value> {
+    pick_weighed(brain, pool, history, upcoming, similar, seed, k, searching, day, rng).0
+}
+
+/// `pick`, and what it weighed.
+#[allow(clippy::too_many_arguments)]
+fn pick_weighed(
+    brain: &mut Brain,
+    pool: &[Value],
+    history: &[Value],
+    upcoming: &[Value],
+    similar: &[String],
+    seed: &str,
+    k: &Knobs,
+    searching: bool,
+    day: u32,
+    rng: &mut fastrand::Rng,
+) -> (Vec<Value>, Weighed) {
     for m in history.iter().chain(upcoming) {
         // the copy taken when it was queued: older than what the index may know
         if brain.index.get(text(&m["id"])).is_none() {
@@ -329,9 +344,7 @@ pub fn pick(
     for m in pool.iter().filter(|m| !bare(m)) {
         brain.index.upsert(m, day);
     }
-    let (out, state) = weigh(brain, pool, history, upcoming, similar, seed, k, searching, day, rng);
-    brain.last_pick = Some(state);
-    out
+    weigh(brain, pool, history, upcoming, similar, seed, k, searching, day, rng)
 }
 
 /// `pick` once the index knows every song: the picks, and what was weighed.
@@ -663,14 +676,16 @@ mod tests {
         let mut pool: Vec<Value> = (0..6).map(|i| song(&format!("c{i}"), "S", &format!("C{i}"), "Cabaret")).collect();
         pool.extend((0..6).map(|i| song(&format!("t{i}"), "S", &format!("T{i}"), "Trip Hop")));
         let similar = ids(&pool); // the cabaret songs first
+        let mut seed_title = String::new();
         let trip: usize = (0..40)
             .map(|seed| {
-                let p = pick(&mut b, &pool, &history, &[], &similar, "a", &kn(0, 3), false, DAY, &mut fastrand::Rng::with_seed(seed));
+                let (p, w) = pick_weighed(&mut b, &pool, &history, &[], &similar, "a", &kn(0, 3), false, DAY, &mut fastrand::Rng::with_seed(seed));
+                seed_title = w.seed.title;
                 ids(&p).iter().filter(|id| id.starts_with('t')).count()
             })
             .sum();
         assert!(trip >= 100, "{trip}/120 trip hop");
-        assert_eq!(b.last_pick.as_ref().unwrap().seed.title, "S");
+        assert_eq!(seed_title, "S");
         let (ix, gs) = (&b.index, &b.genres);
         let c = ix.get("c0").unwrap();
         assert!(genre_part(ix, gs, Some(1.0), Some(0.0), None, c) < genre_part(ix, gs, Some(1.0), None, None, c) - 0.3);
@@ -767,10 +782,10 @@ mod tests {
     #[test]
     fn history_keeps_index() {
         let mut b = brain();
-        b.index.upsert(&json!({"id": "h", "playCount": 9, "created": "2020-01-01T00:00:00Z"}), DAY);
-        pick(&mut b, &[], &[json!({"id": "h", "playCount": 1})], &[], &[], "", &kn(0, 1), false, DAY, &mut fastrand::Rng::new());
+        b.index.upsert(&json!({"id": "h", "userRating": 4, "created": "2020-01-01T00:00:00Z"}), DAY);
+        pick(&mut b, &[], &[json!({"id": "h", "userRating": 1})], &[], &[], "", &kn(0, 1), false, DAY, &mut fastrand::Rng::new());
         let s = b.index.get("h").unwrap();
-        assert_eq!((s.play_count, s.created_day < DAY - 100), (9, true));
+        assert_eq!((s.rating, s.created_day < DAY - 100), (4, true));
     }
 
     #[test]
@@ -889,10 +904,10 @@ mod tests {
         let history = vec![song("h", "Seed Song", "H", "Qqg")];
         let mut b = brain();
         let similar: Vec<String> = vec!["p0".into(), "p1".into()];
-        let p = pick(&mut b, &pool, &history, &[], &similar, "", &kn(0, 5), false, DAY, &mut fastrand::Rng::with_seed(6));
+        let (p, w) = pick_weighed(&mut b, &pool, &history, &[], &similar, "", &kn(0, 5), false, DAY, &mut fastrand::Rng::with_seed(6));
         assert_eq!(p.len(), 5);
         assert!(p.iter().all(|m| !m["djWhy"].as_str().unwrap_or("").is_empty()), "{p:?}");
-        let state = serde_json::to_value(b.last_pick.as_ref().unwrap()).unwrap();
+        let state = serde_json::to_value(&w).unwrap();
         let rows = state["rows"].as_array().unwrap();
         assert_eq!(rows.len(), 20);
         let mut places: Vec<i64> = rows.iter().filter_map(|r| r["picked"].as_i64()).collect();

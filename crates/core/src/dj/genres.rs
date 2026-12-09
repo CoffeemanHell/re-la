@@ -1,5 +1,5 @@
 //! How close two genres are: Wikidata's genre tree (CC0, built by tools/genre-tree) as the starting point, then the
-//! library (genres sharing artists or songs) and listening (genres heard back to back) take over as evidence grows.
+//! library (genres sharing artists or songs) takes over as evidence grows.
 //! The listener's own file (`dj-genres.json`) has the last word.
 
 use crate::dj::index::Index;
@@ -147,7 +147,6 @@ pub struct Genres {
     apart: HashSet<(String, String)>,
     facts: HashMap<String, Facts>,                // by canonical name: the library's genres
     together: HashMap<(String, String), f32>,     // songs tagged with both
-    heard: HashMap<(String, String), f32>,        // heard back to back (faded count)
     names: HashMap<String, Vec<String>>,          // canonical → the library's own spellings
     neighbors: HashMap<String, Vec<(String, f32)>>, // by canonical name; every library spelling of each neighbor
 }
@@ -165,7 +164,7 @@ fn tokens(n: &str) -> impl Iterator<Item = &str> {
 }
 
 impl Genres {
-    pub fn build(index: &Index, pairs: &[(String, String, f32)], user: &UserGenres) -> Genres {
+    pub fn build(index: &Index, user: &UserGenres) -> Genres {
         let t = tree();
         let canon = |n: &str| user.canon(n);
         let mut g = Genres {
@@ -174,7 +173,6 @@ impl Genres {
             apart: user.apart.iter().map(|(a, b)| key(&canon(a), &canon(b))).collect(),
             facts: HashMap::new(),
             together: HashMap::new(),
-            heard: HashMap::new(),
             names: HashMap::new(),
             neighbors: HashMap::new(),
         };
@@ -202,11 +200,8 @@ impl Genres {
         for (n, f) in &mut g.facts {
             f.nodes = t.by_name.get(n).cloned().unwrap_or_default();
         }
-        for (a, b, n) in pairs {
-            *g.heard.entry(key(&canon(a), &canon(b))).or_default() += n;
-        }
 
-        // Candidate pairs: sharing an artist, a song, a tree ancestor, an influence, a word, a listening or a user link.
+        // Candidate pairs: sharing an artist, a song, a tree ancestor, an influence, a word or a user link.
         let mut cand: HashSet<(String, String)> = HashSet::new();
         let mut by_artist: HashMap<u32, Vec<&String>> = HashMap::new();
         let mut by_up: HashMap<u32, Vec<(&String, u8)>> = HashMap::new();
@@ -274,7 +269,6 @@ impl Genres {
             }
         }
         cand.extend(g.together.keys().cloned());
-        cand.extend(g.heard.keys().cloned());
         cand.extend(g.link.iter().cloned());
 
         let mut lists: HashMap<String, Vec<(String, f32)>> = HashMap::new();
@@ -330,12 +324,10 @@ impl Genres {
         let jaccard = if xa.is_empty() || xb.is_empty() { 0.0 } else { xa.intersection(xb).count() as f32 / xa.union(xb).count() as f32 };
         let c = self.together.get(&k).copied().unwrap_or(0.0);
         let lib = jaccard.max(c / (c + 3.0));
-        let n = self.heard.get(&k).copied().unwrap_or(0.0);
-        let listen = n / (n + 3.0);
-        let evidence = xa.len().min(xb.len()) as f32 + n;
+        let evidence = xa.len().min(xb.len()) as f32;
         let w1 = 0.6 - 0.4 * (evidence / 20.0).min(1.0);
-        let w = (1.0 - w1) / 2.0;
-        let mut s = w1 * tree_s + w * lib + w * listen;
+        let w = (1.0 - w1) / 2.0; // the other half was listening, no longer kept: the library alone stays as strong as before
+        let mut s = w1 * tree_s + w * lib;
         if tree_s == 0.0 && tokens(a).any(|x| tokens(b).any(|y| x == y)) {
             s += 0.3;
         }
@@ -377,7 +369,7 @@ mod tests {
 
     #[test]
     fn tree_knows_metal() {
-        let g = Genres::build(&index(&[]), &[], &UserGenres::default());
+        let g = Genres::build(&index(&[]), &UserGenres::default());
         assert!(g.sim("Heavy Metal", "Hard Rock") > 0.0);
         assert_eq!(g.sim("Heavy Metal", "heavy  metal"), 1.0);
     }
@@ -396,14 +388,14 @@ mod tests {
     fn library_links_unknown() {
         let ix = index(&[("A1", "", &["Zeuhl X"]), ("A1", "", &["Prog Y"]), ("A2", "", &["Zeuhl X"]), ("A2", "", &["Prog Y"]),
             ("A3", "", &["Zeuhl X"]), ("A3", "", &["Prog Y"])]);
-        let g = Genres::build(&ix, &[], &UserGenres::default());
+        let g = Genres::build(&ix, &UserGenres::default());
         assert!(g.sim("Zeuhl X", "Prog Y") > 0.0);
         assert_eq!(g.neighbors("Zeuhl X")[0].0, "Prog Y");
     }
 
     #[test]
     fn token_overlap() {
-        let g = Genres::build(&index(&[]), &[], &UserGenres::default());
+        let g = Genres::build(&index(&[]), &UserGenres::default());
         let s = g.sim("Fooqx Metalzz", "Barqx Metalzz");
         assert!(s > 0.0 && s <= 0.3, "{s}");
     }
@@ -412,8 +404,7 @@ mod tests {
     #[test]
     fn spellings_are_one_genre() {
         let ix = index(&[("A1", "", &["Hip-Hop"]), ("A2", "", &["hip hop"]), ("A3", "", &["Qqa"])]);
-        let pairs = [("Hip-Hop".into(), "hip hop".into(), 5.0)];
-        let g = Genres::build(&ix, &pairs, &user(json!({"link": {"Qqa": ["hip hop"]}})));
+        let g = Genres::build(&ix, &user(json!({"link": {"Qqa": ["hip hop"]}})));
         for sp in ["Hip-Hop", "hip hop"] {
             let n = g.neighbors(sp);
             assert!(n.iter().any(|(x, _)| x == "Qqa"), "{sp}: {n:?}");
@@ -426,7 +417,7 @@ mod tests {
     #[test]
     fn unknown_meets_known_by_word_not_by_various_artists() {
         let ix = index(&[("A1", "", &["Jazz"]), ("A2", "", &["Qqx Jazz"]), ("Various Artists", "", &["Qqa"]), ("Various Artists", "", &["Qqb"])]);
-        let g = Genres::build(&ix, &[], &UserGenres::default());
+        let g = Genres::build(&ix, &UserGenres::default());
         assert!(g.neighbors("Qqx Jazz").iter().any(|(x, _)| x == "Jazz"), "{:?}", g.neighbors("Qqx Jazz"));
         assert!(g.neighbors("Qqa").is_empty(), "{:?}", g.neighbors("Qqa"));
     }
@@ -437,7 +428,7 @@ mod tests {
         let gs: Vec<Value> = (0..60).map(|i| json!({"name": format!("Qq{i} Xa{i}")})).collect();
         let mut ix = index(&[]);
         ix.upsert(&json!({"id": "s", "genres": gs}), 1);
-        let g = Genres::build(&ix, &[], &UserGenres::default());
+        let g = Genres::build(&ix, &UserGenres::default());
         assert!(g.neighbors("Qq0 Xa0").is_empty(), "{:?}", g.neighbors("Qq0 Xa0"));
     }
 
@@ -450,7 +441,7 @@ mod tests {
         for (i, n) in names.iter().enumerate() {
             ix.upsert(&json!({"id": format!("z{i}"), "artist": format!("A{i}"), "genre": n}), 1);
         }
-        let g = Genres::build(&ix, &[], &UserGenres::default());
+        let g = Genres::build(&ix, &UserGenres::default());
         assert!(g.neighbors("Qq0 Zork").is_empty(), "{:?}", g.neighbors("Qq0 Zork"));
     }
 
@@ -468,16 +459,8 @@ mod tests {
             ix.upsert(&json!({"id": format!("w{i}"), "artist": artist, "genre": n}), 1);
         }
         let start = std::time::Instant::now();
-        let g = Genres::build(&ix, &[], &UserGenres::default());
+        let g = Genres::build(&ix, &UserGenres::default());
         println!("{} genres: build {:?}, {} with neighbors", names.len(), start.elapsed(), g.neighbors.len());
-    }
-
-    #[test]
-    fn listening_link() {
-        let ix = index(&[("A1", "", &["Qqa"]), ("A2", "", &["Qqb"])]);
-        let g = Genres::build(&ix, &[("Qqa".into(), "Qqb".into(), 10.0)], &UserGenres::default());
-        assert!(g.sim("Qqa", "Qqb") > 0.0);
-        assert!(g.neighbors("Qqb").iter().any(|(n, _)| n == "Qqa"));
     }
 
     #[test]
@@ -485,7 +468,7 @@ mod tests {
         let ix = index(&[("A1", "", &["Qqa"]), ("A2", "", &["Qqb"]), ("A3", "", &["Heavy Metal"]), ("A4", "", &["Hard Rock"])]);
         let u = user(json!({"alias": {"Türkçe Rock": "Anatolian rock"}, "link": {"Qqa": ["Qqb"]},
             "apart": {"Heavy Metal": ["Hard Rock"]}}));
-        let g = Genres::build(&ix, &[], &u);
+        let g = Genres::build(&ix, &u);
         assert_eq!(g.sim("Qqa", "Qqb"), 0.8);
         assert_eq!(g.sim("Hard Rock", "Heavy Metal"), 0.0);
         assert!(g.neighbors("Heavy Metal").iter().all(|(n, _)| n != "Hard Rock"));
@@ -503,7 +486,7 @@ mod tests {
     #[test]
     fn multi_genre_song() {
         let ix = index(&[("A1", "", &["Qqa", "Qqb", "Qqc"])]);
-        let g = Genres::build(&ix, &[], &UserGenres::default());
+        let g = Genres::build(&ix, &UserGenres::default());
         assert!(g.sim("Qqa", "Qqc") > 0.0 && g.sim("Qqb", "Qqc") > 0.0);
     }
 }

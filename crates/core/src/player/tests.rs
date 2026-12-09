@@ -1529,29 +1529,12 @@ fn dj_picks_from_pool(t: &mut T) {
 }
 
 #[test]
-fn dj_state_answers_offline() {
+fn dj_picks_carry_why_and_keep_no_state_page() {
     let mut t = T::new("dj-state");
-    assert!(t.c.request(7, "djState", Map::new(), false));
-    assert_eq!(t.c.take_replies(), [(7, Some(json!({})), true)], "nothing picked yet");
     dj_picks_from_pool(&mut t);
     let q = t.c.snapshot().queue;
     assert!(q[1..].iter().all(|s| !s["djWhy"].as_str().unwrap_or("").is_empty()), "{q:?}");
-    t.c.online = false;
-    assert!(t.c.request(8, "djState", Map::new(), false));
-    let r = t.c.take_replies();
-    let rows = r[0].1.as_ref().unwrap()["rows"].as_array().unwrap().clone();
-    assert_eq!(rows.len(), 30);
-    assert_eq!(rows.iter().filter(|r| !r["picked"].is_null()).count(), 5);
-    assert!(rows.windows(2).all(|w| w[0]["total"].as_f64() >= w[1]["total"].as_f64()), "by score");
-}
-
-#[test]
-fn dj_state_cleared_on_logout() {
-    let mut t = T::new("dj-state-logout");
-    dj_picks_from_pool(&mut t);
-    t.c.logout();
-    t.c.request(9, "djState", Map::new(), false);
-    assert_eq!(t.c.take_replies(), [(9, Some(json!({})), true)]);
+    assert!(!t.c.request(7, "djState", Map::new(), false), "the DJ state page is gone");
 }
 
 #[test]

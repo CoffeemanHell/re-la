@@ -1219,11 +1219,6 @@ impl PlayerCore {
         crate::disk::hashed(&format!("{}\n{}", self.login.server, self.login.user))
     }
 
-    /// The signed-in account's brain if it is open (nothing is opened for a look).
-    pub(super) fn dj_open(&self) -> Option<&Brain> {
-        self.brain.as_ref().filter(|(k, _)| *k == self.brain_key()).map(|(_, b)| b)
-    }
-
     /// The DJ's brain for the signed-in account; another account's is saved and closed first.
     pub(super) fn dj_brain(&mut self) -> &mut Brain {
         let key = self.brain_key();
