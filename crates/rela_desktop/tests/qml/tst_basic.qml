@@ -32,6 +32,7 @@ Item {
     }
     Component { id: mainWindow; Main {} }
     Component { id: nowPlaying; NowPlayingPage {} }
+    Component { id: coverRate; CoverRate { item: ({ id: "s1", title: "T", userRating: 0 }) } }
     property var pages: ["HomePage", "AlbumsPage", "AlbumPage", "ArtistsPage", "ArtistPage", "GenresPage", "GenrePage",
                          "FavoritesPage", "PlaylistsPage", "PlaylistPage", "TracksPage", "RadioPage", "SearchPage", "NowPlayingPage"]
 
@@ -115,6 +116,30 @@ Item {
             compare(String(m.coverTint.source), "image://cover/c1")
             Player.current = { id: "s2", title: "U" } // no cover: no source, the user's accent stays
             compare(String(m.coverTint.source), "")
+        }
+        // ------------------------------------------------------------ heart and stars on the cover
+        function test_stars_hidden_until_hover() {
+            const r = make(coverRate, {})
+            r.width = r.implicitWidth; r.height = r.implicitHeight; waitForRendering(r)
+            const stars = named(r, "coverStars"), heart = named(r, "coverHeart")
+            mouseMove(host, host.width - 1, host.height - 1) // the pointer may still sit where the last test left it
+            tryVerify(() => !stars.enabled && stars.opacity === 0)
+            verify(!stars.enabled && stars.opacity === 0, "enabled " + stars.enabled + " opacity " + stars.opacity)
+            mouseMove(heart, heart.width / 2, heart.height / 2)
+            tryVerify(() => stars.enabled && stars.opacity === 1)
+            mouseMove(host, 1, 1)
+            tryVerify(() => !stars.enabled && stars.opacity === 0)
+        }
+        function test_star_click_rates() {
+            const r = make(coverRate, {})
+            r.width = r.implicitWidth; r.height = r.implicitHeight; waitForRendering(r)
+            mouseMove(named(r, "coverHeart"), 5, 5)
+            const st = named(r, "star4")
+            tryVerify(() => named(r, "coverStars").opacity === 1)
+            mouseClick(st)
+            const c = Player.called("set", "setRating")
+            compare(c.length, 1)
+            compare(c[0][2].rating, 4)
         }
     }
 }
