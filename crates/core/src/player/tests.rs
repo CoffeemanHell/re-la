@@ -1831,6 +1831,22 @@ fn android_look_options_survive_a_restart() {
     assert_eq!(o["coverQuality"], json!("low"));
 }
 
+#[test]
+fn basic_theme_options_survive_a_restart() {
+    let t = T::new("basic-look");
+    let mut c = t.c;
+    c.set_option("themeBg", "#f4f1ea".into());
+    c.set_option("themeAccent", "#e0607e".into());
+    c.set_option("accentFromCover", true.into());
+    c.set_option("queuePinned", true.into());
+    let again = T::with("basic-look", t.dir.clone(), t.settings.clone());
+    let o = again.c.snapshot().options;
+    assert_eq!(o["themeBg"], json!("#f4f1ea"));
+    assert_eq!(o["themeAccent"], json!("#e0607e"));
+    assert_eq!(o["accentFromCover"], json!(true));
+    assert_eq!(o["queuePinned"], json!(true));
+}
+
 // ---------------------------------------------------------------- the song cache, offline, transcodes
 
 /// Online with a cache of 1 GB; nothing on disk yet.

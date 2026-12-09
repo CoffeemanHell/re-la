@@ -263,6 +263,11 @@ pub(crate) fn default_options() -> Map<String, Value> {
         "loudness": true,         // loudness normalization by re-with's gains: an album's own when it plays in a row
         "moodbar": true,          // the waveform in the song's colours (re-with's), not the theme's
         "sourceCheck": true,      // a lossless file whose spectrum is cut (re-with's cutoff) says so by its format
+        // the desktop's Basic theme: its two colors (empty: the theme's own), the accent from the cover, the queue pinned
+        "themeBg": "",
+        "themeAccent": "",
+        "accentFromCover": false,
+        "queuePinned": false,
     })
     .as_object()
     .cloned()
