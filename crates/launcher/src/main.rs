@@ -1,7 +1,7 @@
 //! The portable re-la.exe: one file that carries the app's folder (re-la.exe, Qt, KDE's style, libmpv) as a zstd tar.
-//! The first start of a build unpacks it once to %LOCALAPPDATA%\re-la\app\<id> (id: the payload's hash) and removes
-//! older builds there; every start then runs the app from that folder, with the same arguments, and returns its exit
-//! code. Settings and caches live elsewhere (%APPDATA%) and are not touched.
+//! The first start of a build unpacks it once to %LOCALAPPDATA%\re-la\app\<id> (id: the payload's hash); every start
+//! removes the other builds there that are not in use and runs the app from that folder, with the same arguments, and
+//! returns its exit code. Settings and caches live elsewhere (%APPDATA%) and are not touched.
 #![cfg_attr(windows, windows_subsystem = "windows")] // no console window
 
 use std::path::{Path, PathBuf};
@@ -31,8 +31,7 @@ fn unpack(base: &Path) -> io::Result<PathBuf> {
         return Ok(dir);
     }
     fs::create_dir_all(base)?;
-    let mine = format!(".{ID}-");
-    let tmp = base.join(format!("{mine}{}", process::id()));
+    let tmp = base.join(format!(".{ID}-{}", process::id()));
     let _ = fs::remove_dir_all(&tmp);
     let done = tar::Archive::new(zstd::Decoder::new(PAYLOAD)?)
         .unpack(&tmp)
@@ -44,15 +43,43 @@ fn unpack(base: &Path) -> io::Result<PathBuf> {
         done?;
         return Err(io::Error::other(format!("{APP} is not in the payload")));
     }
-    // older builds, and what a start that crashed mid-unpack left; a build still running keeps its files (Windows
-    // will not delete them) and goes at a later start
-    for e in fs::read_dir(base)?.flatten() {
-        let name = e.file_name().to_string_lossy().into_owned();
-        if name != ID && !name.starts_with(&mine) {
-            let _ = fs::remove_dir_all(e.path());
-        }
-    }
     Ok(dir)
+}
+
+/// Removes the other builds under base, and what a start that crashed mid-unpack left. Each is first renamed aside and
+/// only then deleted: Windows refuses to rename a folder while a file in it is open, so a build that is running (or
+/// being unpacked) keeps every file and goes at a later start, instead of losing the ones that happen not to be open.
+fn clean(base: &Path) {
+    let Ok(entries) = fs::read_dir(base) else {
+        return;
+    };
+    let mine = format!(".{ID}-");
+    for (n, e) in entries.flatten().enumerate() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if name == ID || name.starts_with(&mine) {
+            continue;
+        }
+        let gone = if name.starts_with(".trash-") {
+            e.path() // set aside by an earlier start, then not deleted
+        } else {
+            let aside = base.join(format!(".trash-{}-{n}", process::id()));
+            if fs::rename(e.path(), &aside).is_err() {
+                continue; // in use
+            }
+            aside
+        };
+        let _ = fs::remove_dir_all(gone);
+    }
+}
+
+/// This build's folder, then the app from it. Another build's start can set the folder aside between the two (it is
+/// not in use yet); the caller then tries once more, and it is unpacked again.
+fn start(base: &Path) -> io::Result<i32> {
+    let dir = unpack(base)?;
+    let status = process::Command::new(dir.join(APP))
+        .args(std::env::args_os().skip(1))
+        .status()?;
+    Ok(status.code().unwrap_or(1))
 }
 
 fn run() -> io::Result<i32> {
@@ -62,11 +89,8 @@ fn run() -> io::Result<i32> {
         ));
     }
     let base = base().ok_or_else(|| io::Error::other("LOCALAPPDATA is not set"))?;
-    let dir = unpack(&base)?;
-    let status = process::Command::new(dir.join(APP))
-        .args(std::env::args_os().skip(1))
-        .status()?;
-    Ok(status.code().unwrap_or(1))
+    clean(&base);
+    start(&base).or_else(|_| start(&base))
 }
 
 fn main() {

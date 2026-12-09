@@ -106,7 +106,8 @@ or at the `relayUrl` option when it is set.
 
 The same app, built in MSYS2 UCRT64 (Qt 6, MinGW, Rust's `x86_64-pc-windows-gnu`) and shipped as one portable exe
 (`crates/rela_desktop/extras/windows/package.sh`): `crates/launcher` carries the app's folder as a zstd tar, unpacks it
-on a version's first start to `%LOCALAPPDATA%\re-la\app\<hash>` (removing older ones) and runs it from there. The icon
+on a version's first start to `%LOCALAPPDATA%\re-la\app\<hash>` and runs it from there; each start removes the other
+versions that are not in use (renamed aside first, so a running one keeps all its files). The icon
 (`extras/windows/re-la.rc`, `IDI_ICON1`) is in both exes: Explorer shows it, and Qt gives it to the window and the taskbar. What differs from Linux: one instance through a named pipe; media
 keys and the media flyout through SMTC (`smtc.rs`) instead of MPRIS; the Fluent style and the system's icon font (`Util.icon`);
 settings in `%APPDATA%\re-la\re-la.ini`, brought over once from the C++ app's registry key

@@ -189,7 +189,10 @@ jobs:
           $p = Start-Process C:/smoke/re-la.exe -ArgumentList '--demo' -PassThru -RedirectStandardError C:/smoke/err.txt
           Start-Sleep 15
           if ($p.HasExited) { Get-Content C:/smoke/err.txt; throw "re-la.exe ended by itself (exit $($p.ExitCode))" }
+          # the app itself, from the unpacked folder (the launcher alone also stays up, behind its error box)
+          $running = @(Get-Process re-la | Where-Object { $_.Path -like 'C:\smoke\local\re-la\app\*' })
           Get-Process re-la | Stop-Process # the launcher and the app it started
+          if ($running.Count -ne 1) { Get-Content C:/smoke/err.txt; throw "the app did not start from the unpacked folder" }
           Get-Content C:/smoke/err.txt
           $app = @(Get-ChildItem C:/smoke/local/re-la/app -Directory)
           if ($app.Count -ne 1) { throw "expected one unpacked build under LOCALAPPDATA, found $($app.Count)" }

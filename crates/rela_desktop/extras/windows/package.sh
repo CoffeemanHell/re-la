@@ -55,7 +55,7 @@ printf '[Paths]\nPrefix = .\nPlugins = .\nQmlImports = qml\n' > "$out/qt.conf"
 
 # the folder into one exe: the launcher carries it as a zstd tar (its build.rs reads RELA_PAYLOAD)
 tar -C "$out" -cf - . | zstd -q -19 -T0 -o dist/re-la.tar.zst
-RELA_PAYLOAD="$(cygpath -w dist/re-la.tar.zst)" cargo build --release --locked -p rela-launcher
+RELA_PAYLOAD="$(cygpath -aw dist/re-la.tar.zst)" # absolute: build.rs runs in crates/launcher cargo build --release --locked -p rela-launcher
 cp target/release/re-la-launcher.exe dist/re-la.exe
 # it runs before anything is unpacked: nothing but Windows' own DLLs
 if ldd dist/re-la.exe | grep -i ucrt64; then echo "dist/re-la.exe loads MSYS2 DLLs (above)"; exit 1; fi
