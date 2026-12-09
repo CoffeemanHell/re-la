@@ -600,6 +600,14 @@ Item {
             m.openSettings("Hakkında")
             tryVerify(() => F.text(m.settingsDialog.contentItem, "Yapı tarihi: 01.02.2026"))
         }
+        function test_settings_show_the_version() {
+            App.version = "0.0.17-alpha"
+            const m = createTemporaryObject(mainWindow, null)
+            m.openSettings("Hakkında")
+            tryVerify(() => F.text(m.settingsDialog.contentItem, "Sürüm: 0.0.17-alpha"))
+            App.version = "" // a local build
+            tryVerify(() => F.text(m.settingsDialog.contentItem, "Sürüm: geliştirme"))
+        }
         function test_favorites_empty() {
             Player.replies = { getStarred2: { starred2: {} } }
             make(favoritesPage, { args: {} })

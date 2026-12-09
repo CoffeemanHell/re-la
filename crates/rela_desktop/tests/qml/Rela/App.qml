@@ -15,6 +15,7 @@ QtObject {
     property var themeTitles: ({ default: "Default", nothing: "Nothing" })
     property bool trayAvailable: false
     property string buildDate: "01.02.2026"
+    property string version: ""
     // Shell.qml: a theme's Main.qml by folder; "broken" (and anything in `broken`) gives a file that does not exist
     property var broken: []
     property var loaded: []

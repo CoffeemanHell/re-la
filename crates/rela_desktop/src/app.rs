@@ -184,6 +184,7 @@ pub mod ffi {
         #[qproperty(QMap_QString_QVariant, theme_titles, cxx_name = "themeTitles", READ, CONSTANT)] // folder -> its "name"
         #[qproperty(bool, tray_available, cxx_name = "trayAvailable", READ, WRITE, NOTIFY = tray_changed)] // set by Shell.qml
         #[qproperty(QString, build_date, cxx_name = "buildDate", READ, CONSTANT)] // "12.11.2026 14:05", UTC
+        #[qproperty(QString, version, READ, CONSTANT)] // "0.0.17-alpha"; empty in a local build
         type App = super::AppRust;
     }
 
@@ -210,6 +211,7 @@ pub struct AppRust {
     theme_titles: QMap<QMapPair_QString_QVariant>,
     tray_available: bool,
     build_date: QString,
+    version: QString,
 }
 
 impl Default for AppRust {
@@ -225,6 +227,7 @@ impl Default for AppRust {
             theme_titles: to_qvariant_map(&Value::Object(titles)),
             tray_available: false,
             build_date: QString::from(env!("RELA_BUILD_DATE")),
+            version: QString::from(env!("RELA_VERSION")),
         }
     }
 }

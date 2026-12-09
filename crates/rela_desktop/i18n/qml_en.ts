@@ -2361,6 +2361,16 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>Scrobble plays</translation>
     </message>
     <message>
+        <location filename="../themes/default/SettingsDialog.qml" line="383"/>
+        <source>Sürüm: %1</source>
+        <translation>Version: %1</translation>
+    </message>
+    <message>
+        <location filename="../themes/default/SettingsDialog.qml" line="383"/>
+        <source>geliştirme</source>
+        <translation>development</translation>
+    </message>
+    <message>
         <location filename="../themes/default/SettingsDialog.qml" line="310"/>
         <source>Diskte: %1</source>
         <translation>On disk: %1</translation>
@@ -2583,6 +2593,16 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>DEFAULT</translation>
     </message>
     <message>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="359"/>
+        <source>SÜRÜM: %1</source>
+        <translation>VERSION: %1</translation>
+    </message>
+    <message>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="359"/>
+        <source>GELİŞTİRME</source>
+        <translation>DEVELOPMENT</translation>
+    </message>
+    <message>
         <location filename="../themes/default/SettingsDialog.qml" line="249"/>
         <source>Ses kartını uygulamaya ayırır, Windows mikseri atlanır: bit-perfect.</source>
         <translation>Gives the sound card to the app alone, skipping the Windows mixer: bit-perfect.</translation>
@@ -2663,12 +2683,12 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>How the app looks.</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="359"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="360"/>
         <source>YAPI TARİHİ: %1</source>
         <translation>BUILT: %1</translation>
     </message>
     <message>
-        <location filename="../themes/default/SettingsDialog.qml" line="383"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="384"/>
         <source>Yapı tarihi: %1</source>
         <translation>Built: %1</translation>
     </message>
