@@ -60,7 +60,9 @@ Dialog {
                                 Layout.fillWidth: true; spacing: 2
                                 Plain {
                                     Layout.fillWidth: true; elide: Text.ElideRight
-                                    text: userRow.modelData.user + (userRow.mine ? qsTr("  →  seni dinliyor") : userRow.modelData.following ? "  →  " + userRow.modelData.following : "")
+                                    text: userRow.mine ? qsTr("%1  →  seni dinliyor").arg(userRow.modelData.user)
+                                        : userRow.modelData.following ? qsTr("%1  →  %2").arg(userRow.modelData.user).arg(userRow.modelData.following)
+                                        : userRow.modelData.user
                                     font.weight: userRow.mine ? Font.DemiBold : Font.Normal
                                     color: userRow.mine ? palette.highlight : palette.windowText
                                 }
