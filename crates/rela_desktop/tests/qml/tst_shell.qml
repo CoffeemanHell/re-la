@@ -24,6 +24,18 @@ Item {
             compare(Player.theme, "broken") // the saved choice is not changed
             s.win.destroy()
         }
+        function test_failed_switch_keeps_the_window_and_its_theme() {
+            const s = createTemporaryObject(shellComp, null)
+            const first = s.win
+            Player.theme = "broken"; App.broken = ["broken"]
+            ignoreWarning(/^Theme failed to load: .*no-such-theme.*: \S/)
+            s.load()
+            compare(s.win, first) // the window stays
+            compare(App.loaded, ["default", "broken", "default"]) // and App's tokens are its theme's again
+            compare(Player.theme, "default") // as is the choice, so the picker shows what is open
+            compare(Player.called("setStatus").length, 1) // the failure is told
+            s.win.destroy()
+        }
         function test_basic_theme_loads() {
             Player.theme = "basic"
             const s = createTemporaryObject(shellComp, null)

@@ -3340,47 +3340,47 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
 <context>
     <name>Shell</name>
     <message>
-        <location filename="../qml/Shell.qml" line="95"/>
+        <location filename="../qml/Shell.qml" line="105"/>
         <source>Arka planda çalmaya devam ediyor. Çıkmak için tepsi simgesine sağ tıkla → Çıkış.</source>
         <translation>Still playing in the background. To quit, right-click the tray icon → Quit.</translation>
     </message>
     <message>
-        <location filename="../qml/Shell.qml" line="65"/>
+        <location filename="../qml/Shell.qml" line="72"/>
         <source>Duraklat</source>
         <translation>Pause</translation>
     </message>
     <message>
-        <location filename="../qml/Shell.qml" line="19"/>
+        <location filename="../qml/Shell.qml" line="21"/>
         <source>Tema yüklenemedi: %1 (%2)</source>
         <translation>Could not load the theme: %1 (%2)</translation>
     </message>
     <message>
-        <location filename="../qml/Shell.qml" line="40"/>
+        <location filename="../qml/Shell.qml" line="47"/>
         <source>Pencere oluşturulamadı</source>
         <translation>The window could not be created</translation>
     </message>
     <message>
-        <location filename="../qml/Shell.qml" line="65"/>
+        <location filename="../qml/Shell.qml" line="72"/>
         <source>Oynat</source>
         <translation>Play</translation>
     </message>
     <message>
-        <location filename="../qml/Shell.qml" line="69"/>
+        <location filename="../qml/Shell.qml" line="76"/>
         <source>Pencereyi göster</source>
         <translation>Show window</translation>
     </message>
     <message>
-        <location filename="../qml/Shell.qml" line="66"/>
+        <location filename="../qml/Shell.qml" line="73"/>
         <source>Sonraki</source>
         <translation>Next</translation>
     </message>
     <message>
-        <location filename="../qml/Shell.qml" line="70"/>
+        <location filename="../qml/Shell.qml" line="77"/>
         <source>Çıkış</source>
         <translation>Quit</translation>
     </message>
     <message>
-        <location filename="../qml/Shell.qml" line="67"/>
+        <location filename="../qml/Shell.qml" line="74"/>
         <source>Önceki</source>
         <translation>Previous</translation>
     </message>

@@ -114,11 +114,25 @@ pub struct Song {
     pub lang_hint: u32, // a weak clue (common words): a vote for the artist's language
     pub starred: bool,
     pub rating: u8,
+    /// No play counts are kept: always 0, written only because re-la before they were dropped requires the field, so
+    /// going back to one keeps this file (and re-with's sounds in it, which package.json says are held).
+    #[serde(default, skip_deserializing, rename = "play_count")]
+    pub(crate) older: NoCount,
     /// the day Navidrome says it was last played (OpenSubsonic `played`); 0 never or unknown
     #[serde(default)]
     pub played_day: u32,
     #[serde(default)]
     pub sound: Option<Sound>,
+}
+
+/// Song::older: a 0 on disk, nothing in memory.
+#[derive(Default, Clone, Copy, Debug)]
+pub(crate) struct NoCount;
+
+impl Serialize for NoCount {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_u32(0)
+    }
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -274,6 +288,7 @@ impl Index {
             starred: !song["starred"].is_null(),
             rating: num("userRating").min(5) as u8,
             played_day: day_of(text(&song["played"])).unwrap_or(0),
+            older: NoCount,
             sound: self.get(id).and_then(|s| s.sound), // re-with's, not in the Subsonic JSON
         };
         self.put(s);
@@ -452,6 +467,18 @@ mod tests {
         ix.upsert(&song("e", "Şarkı", "Band", "Pop"), 1);
         ix.upsert(&song("e", "Şarkı", "Band", "Pop"), 1);
         assert_eq!(ix.artist_lang[&ix.word_id("Band").unwrap()][&ix.word_id("tr").unwrap()], 4, "3 for e, 1 for c");
+    }
+
+    #[test]
+    fn an_older_re_la_can_read_the_file() {
+        // before play counts were dropped, re-la required `play_count` in every song: without it, going back to such a
+        // version threw the whole index away, re-with's sounds with it, while package.json still said they were held
+        let mut ix = Index::open(tmp("older"));
+        let mut s = song("a", "T", "X", "Pop");
+        s["playCount"] = 9.into();
+        ix.upsert(&s, 1);
+        let saved = serde_json::to_value(ix.get("a").unwrap()).unwrap();
+        assert_eq!(saved["play_count"], 0); // there, never the count
     }
 
     #[test]
