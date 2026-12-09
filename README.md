@@ -6,7 +6,7 @@ A small native music player for [Navidrome](https://www.navidrome.org/) that let
 
 Get the latest build from [Releases](../../releases). re-la was called Nsync: on the first start it takes over Nsync's login, settings and queue.
 
-- **Windows:** `re-la-*-windows-x64.zip`. Unpack it anywhere and run `re-la.exe` from the folder; nothing to install. Your login and settings from the older single-exe versions come over on the first start.
+- **Windows:** `re-la-*-windows-x64.exe`. Put it anywhere and run it; nothing to install. The first start of each version unpacks the app once to `%LOCALAPPDATA%\re-la\app` (a few seconds); each start removes the older versions there that are not running. Your login and settings from the older single-exe versions come over on the first start.
 - **Linux (Fedora):** `re-la-*-fedoraNN-x86_64.rpm`, built for that Fedora release. Install with `sudo dnf install ./re-la-*.rpm`; it uses the system Qt and libmpv, so it follows your desktop theme. Other distros: build from source (below).
 - **Android:** `re-la-*-android-arm64.apk`, for Android 15 or newer on 64-bit ARM.
 
@@ -28,7 +28,7 @@ In the MSYS2 UCRT64 shell, with the packages and libmpv listed at the top of
 LIBMPV=/c/libmpv bash crates/rela_desktop/extras/windows/package.sh
 ```
 
-The folder is `dist/re-la/`, the zip next to it.
+The portable exe is `dist/re-la.exe`; the folder it carries is `dist/re-la/`.
 
 ## Android
 
@@ -57,4 +57,4 @@ re-la and re-with are free software under the [GNU AGPL 3.0](LICENSE) (`AGPL-3.0
 - The Android icons (`android/app/src/main/res/drawable/`, all but `ic_launcher_*`) are Google's [Material Symbols](https://github.com/google/material-design-icons), without their tint; `pause_to_play.xml` animates two of them: [Apache-2.0](LICENSES/Apache-2.0.txt).
 - The fonts Doto and Space Mono (`crates/rela_desktop/themes/nothing/fonts/`): SIL Open Font License, its text next to them.
 
-libmpv and FFmpeg are [GPL](LICENSES/GPL-3.0.txt)/LGPL, and Qt is [LGPL-3.0](LICENSES/LGPL-3.0.txt); the Windows zip includes them. Their sources: [mpv](https://github.com/mpv-player/mpv), [FFmpeg](https://ffmpeg.org/), [the libmpv build](https://github.com/shinchiro/mpv-winbuild-cmake), [Qt and the other DLLs, as MSYS2 builds them](https://github.com/msys2/MINGW-packages).
+libmpv and FFmpeg are [GPL](LICENSES/GPL-3.0.txt)/LGPL, and Qt is [LGPL-3.0](LICENSES/LGPL-3.0.txt); the Windows exe includes them (they are in the folder it unpacks). Their sources: [mpv](https://github.com/mpv-player/mpv), [FFmpeg](https://ffmpeg.org/), [the libmpv build](https://github.com/shinchiro/mpv-winbuild-cmake), [Qt and the other DLLs, as MSYS2 builds them](https://github.com/msys2/MINGW-packages).

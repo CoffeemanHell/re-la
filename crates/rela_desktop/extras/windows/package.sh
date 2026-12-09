@@ -1,7 +1,8 @@
 #!/bin/bash
-# The Windows zip: dist/re-la-windows-x64.zip, a folder with re-la.exe, the Qt and MinGW DLLs it loads and libmpv-2.dll.
+# The portable Windows build: dist/re-la.exe, one file that carries the app's folder (dist/re-la: re-la.exe, the Qt and
+# MinGW DLLs it loads, KDE's style and libmpv-2.dll) and unpacks it on the first start (crates/launcher).
 # Run from the MSYS2 UCRT64 shell at the repo root. Needs:
-#   pacman -S zip mingw-w64-ucrt-x86_64-{toolchain,lld,rust,cmake,nasm,qt6-base,qt6-declarative,qt6-svg,qt6-imageformats,qt6-tools,kirigami,qqc2-desktop-style,breeze,breeze-icons}
+#   pacman -S zstd mingw-w64-ucrt-x86_64-{toolchain,lld,rust,cmake,nasm,qt6-base,qt6-declarative,qt6-svg,qt6-imageformats,qt6-tools,kirigami,qqc2-desktop-style,breeze,breeze-icons}
 #   libmpv (https://github.com/shinchiro/mpv-winbuild-cmake/releases, mpv-dev-x86_64-*.7z) unpacked to $LIBMPV
 set -euo pipefail
 LIBMPV=${LIBMPV:-/c/libmpv}
@@ -20,7 +21,7 @@ done
 cargo build --release --locked -p rela_desktop
 
 out=dist/re-la
-rm -rf dist/re-la dist/re-la-windows-x64.zip
+rm -rf dist/re-la dist/re-la.tar.zst dist/re-la.exe
 mkdir -p "$out"
 cp target/release/re-la.exe "$LIBMPV/libmpv-2.dll" "$out/"
 cp -r LICENSE LICENSES README.md crates/rela_desktop/themes/nothing/fonts/OFL-*.txt "$out/"
@@ -51,5 +52,12 @@ find "$out" -name '*.dll' -o -name '*.exe' | while read -r f; do ldd "$f"; done 
     | awk '$3 ~ /^\/ucrt64\// {print $3}' | sort -u | while read -r d; do cp -n "$d" "$out/"; done
 # MSYS2's Qt looks for its plugins and QML under its own prefix (share/qt6/...): here they sit next to the exe
 printf '[Paths]\nPrefix = .\nPlugins = .\nQmlImports = qml\n' > "$out/qt.conf"
-(cd dist && zip -qr re-la-windows-x64.zip re-la)
-ls -l dist/re-la-windows-x64.zip
+
+# the folder into one exe: the launcher carries it as a zstd tar (its build.rs reads RELA_PAYLOAD, as an absolute path:
+# build.rs runs in crates/launcher)
+tar -C "$out" -cf - . | zstd -q -19 -T0 -o dist/re-la.tar.zst
+RELA_PAYLOAD="$(cygpath -aw dist/re-la.tar.zst)" cargo build --release --locked -p rela-launcher
+cp target/release/re-la-launcher.exe dist/re-la.exe
+# it runs before anything is unpacked: nothing but Windows' own DLLs
+if ldd dist/re-la.exe | grep -i ucrt64; then echo "dist/re-la.exe loads MSYS2 DLLs (above)"; exit 1; fi
+ls -l dist/re-la.exe

@@ -1,4 +1,4 @@
-# Builds re-la for Linux (Fedora .rpm), Windows (.zip) and Android (.apk, android.yml) when the app changes and runs the
+# Builds re-la for Linux (Fedora .rpm), Windows (one portable .exe) and Android (.apk, android.yml) when the app changes and runs the
 # tests: all of them and clippy on Linux, the crates with Windows code on Windows (relay: relay.yml).
 # The binaries are attached to the run as artifacts (Actions → the run → Artifacts).
 # Every push to main that changes the app also publishes a GitHub Release with the three:
@@ -137,7 +137,7 @@ jobs:
           msystem: UCRT64
           update: true
           install: >-
-            zip
+            zstd
             mingw-w64-ucrt-x86_64-toolchain
             mingw-w64-ucrt-x86_64-lld
             mingw-w64-ucrt-x86_64-rust
@@ -178,29 +178,37 @@ jobs:
           export QT_QUICK_CONTROLS_STYLE=org.kde.desktop
           "$(qmake6 -query QT_INSTALL_BINS)/qmltestrunner" -input crates/rela_desktop/tests/qml \
             -import crates/rela_desktop/tests/qml -import crates/rela_desktop/themes
-      # The zip on its own, with no MSYS2 on PATH: a missing DLL or a QML error ends the app; running 8 s passes.
-      - name: Smoke test the zip
+      # The exe on its own, with no MSYS2 on PATH: it unpacks the app under LOCALAPPDATA and runs it (and waits for it).
+      # A missing DLL or a QML error ends the app, and so the exe; running 15 s passes.
+      - name: Smoke test the exe
         shell: pwsh
         run: |
-          Expand-Archive dist/re-la-windows-x64.zip -DestinationPath C:/smoke
+          New-Item -ItemType Directory C:/smoke | Out-Null
+          Copy-Item dist/re-la.exe C:/smoke/
           $env:PATH = "C:\Windows\system32;C:\Windows"
           $env:RELA_AO = "null"; $env:APPDATA = "C:\smoke\appdata"; $env:LOCALAPPDATA = "C:\smoke\local"
           $env:QT_FORCE_STDERR_LOGGING = "1"
           $env:QT_DEBUG_PLUGINS = "1" # a plugin that cannot load says so: the Breeze style and Kirigami's platform plugin are checked below
-          $p = Start-Process C:/smoke/re-la/re-la.exe -ArgumentList '--demo' -PassThru -RedirectStandardError C:/smoke/err.txt
-          Start-Sleep 8
+          $p = Start-Process C:/smoke/re-la.exe -ArgumentList '--demo' -PassThru -RedirectStandardError C:/smoke/err.txt
+          Start-Sleep 15
           if ($p.HasExited) { Get-Content C:/smoke/err.txt; throw "re-la.exe ended by itself (exit $($p.ExitCode))" }
-          Stop-Process $p
+          # the app itself, from the unpacked folder (the launcher alone also stays up, behind its error box)
+          $running = @(Get-Process re-la | Where-Object { $_.Path -like 'C:\smoke\local\re-la\app\*' })
+          Get-Process re-la | Stop-Process # the launcher and the app it started
+          if ($running.Count -ne 1) { Get-Content C:/smoke/err.txt; throw "the app did not start from the unpacked folder" }
           Get-Content C:/smoke/err.txt
+          $app = @(Get-ChildItem C:/smoke/local/re-la/app -Directory)
+          if ($app.Count -ne 1) { throw "expected one unpacked build under LOCALAPPDATA, found $($app.Count)" }
+          $app = $app[0].FullName
           # a theme that fails falls back to Default and keeps running: catch a missing KDE module here
-          if (Select-String -Path C:/smoke/err.txt -Pattern 'is not installed|plugin .* not found|Theme failed to load') { throw "a theme cannot load from the zip: a QML module or plugin is missing (Shell.qml prints why)" }
-          if (!(Test-Path C:/smoke/re-la/styles/*breeze*.dll) -or !(Test-Path C:/smoke/re-la/kf6/kirigami/platform/*.dll)) { throw "Breeze or Kirigami's platform plugin is missing from the zip" }
-          if (Select-String -Path C:/smoke/err.txt -Pattern 'Cannot load library.*(breeze|kirigami)') { throw "a KDE plugin in the zip cannot load (a DLL it needs is missing)" }
-          if (Select-String -Path C:/smoke/err.txt -Pattern 'Breeze icons not found') { throw "the Breeze icon .rcc is missing from the zip or cannot be mounted" }
+          if (Select-String -Path C:/smoke/err.txt -Pattern 'is not installed|plugin .* not found|Theme failed to load') { throw "a theme cannot load from the exe: a QML module or plugin is missing (Shell.qml prints why)" }
+          if (!(Test-Path $app/styles/*breeze*.dll) -or !(Test-Path $app/kf6/kirigami/platform/*.dll)) { throw "Breeze or Kirigami's platform plugin is missing from the exe" }
+          if (Select-String -Path C:/smoke/err.txt -Pattern 'Cannot load library.*(breeze|kirigami)') { throw "a KDE plugin in the exe cannot load (a DLL it needs is missing)" }
+          if (Select-String -Path C:/smoke/err.txt -Pattern 'Breeze icons not found') { throw "the Breeze icon .rcc is missing from the exe or cannot be mounted" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: re-la-windows-x64
-          path: dist/re-la-windows-x64.zip
+          path: dist/re-la.exe
 
   android:
     needs: version
@@ -229,7 +237,7 @@ jobs:
         run: |
           rpm=$(ls dl/re-la-linux-x86_64/*.rpm); fc=${rpm##*.fc}; fc=${fc%%.*} # ...-1.fc45.x86_64.rpm -> 45
           cp "$rpm" "re-la-$TAG-fedora$fc-x86_64.rpm"
-          cp dl/re-la-windows-x64/re-la-windows-x64.zip "re-la-$TAG-windows-x64.zip"
+          cp dl/re-la-windows-x64/re-la.exe "re-la-$TAG-windows-x64.exe"
           apk=
           if [ -d dl/rela-android ]; then # signed with the release key; a throwaway key's APK could never be updated
             apk="re-la-$TAG-android-arm64.apk"
@@ -238,4 +246,4 @@ jobs:
           v=${TAG#v}; name="${v%%-*}"; stage="${v#*-}"
           [ "$stage" != "$v" ] && title="${stage^} $name" pre=--prerelease || title="$name" pre=
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "re-la $title" --generate-notes $pre \
-            "re-la-$TAG-fedora$fc-x86_64.rpm" "re-la-$TAG-windows-x64.zip" ${apk:+"$apk"}
+            "re-la-$TAG-fedora$fc-x86_64.rpm" "re-la-$TAG-windows-x64.exe" ${apk:+"$apk"}
