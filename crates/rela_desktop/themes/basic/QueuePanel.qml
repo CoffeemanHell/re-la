@@ -52,7 +52,10 @@ Pane {
                 text: checked ? qsTr("Sabitlemeyi kaldır") : qsTr("Açık tut")
                 display: AbstractButton.IconOnly
                 ToolTip.visible: hovered; ToolTip.text: text; ToolTip.delay: 500
-                onToggled: Player.setOption("queuePinned", checked)
+                onToggled: {
+                    if (!checked) root.w.queueHovered = true // unpinned under the pointer: it stays until the pointer leaves
+                    Player.setOption("queuePinned", checked)
+                }
             }
         }
         Item {

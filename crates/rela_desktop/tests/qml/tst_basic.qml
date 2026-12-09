@@ -311,5 +311,31 @@ Item {
             verify(navs.length >= 8)
             for (const b of navs) compare(b.display, AbstractButton.IconOnly)
         }
+        function test_queue_unpin_stays_until_leave() {
+            Player.options = { queuePinned: true }
+            const m = shell()
+            const panel = named(m.contentItem, "queuePanel")
+            tryVerify(() => panel.x === m.contentItem.width - panel.width)
+            const pin = named(m.contentItem, "queuePin")
+            mouseMove(pin, pin.width / 2, pin.height / 2)
+            tryVerify(() => panel.pointerIn)
+            mouseClick(pin)
+            compare(lastOption("queuePinned"), false)
+            wait(500)
+            verify(m.queueOpen, "the pointer is still on it")
+            mouseMove(m.contentItem, 10, 300)
+            tryVerify(() => !m.queueOpen, 1000)
+        }
+        function test_queue_station_drops_hover() {
+            const m = shell()
+            hoverEdge(m)
+            tryVerify(() => m.queueOpen, 500)
+            live() // a SUB/WAVE station: the panel goes
+            verify(!m.queueOpen)
+            mouseMove(m.contentItem, 10, 300)
+            Player.station = {}; Subwave.active = false
+            wait(500)
+            verify(!m.queueOpen, "no pointer at the edge: it stays shut")
+        }
     }
 }
