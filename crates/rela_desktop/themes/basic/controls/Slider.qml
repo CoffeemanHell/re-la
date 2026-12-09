@@ -20,7 +20,7 @@ B.Slider {
         }
     }
     handle: Rectangle {
-        readonly property real size: c.pressed || c.hovered ? 16 : 12
+        readonly property real size: c.pressed || c.hovered || c.visualFocus ? 16 : 12
         x: c.leftPadding + (c.horizontal ? c.visualPosition * (c.availableWidth - width) : (c.availableWidth - width) / 2)
         y: c.topPadding + (c.horizontal ? (c.availableHeight - height) / 2 : c.visualPosition * (c.availableHeight - height))
         implicitWidth: size; implicitHeight: size
