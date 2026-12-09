@@ -63,7 +63,6 @@ import app.rela.ui.library.Album
 import app.rela.ui.library.Albums
 import app.rela.ui.library.Artist
 import app.rela.ui.library.Artists
-import app.rela.ui.library.DjState
 import app.rela.ui.library.Favorites
 import app.rela.ui.library.Genre
 import app.rela.ui.library.Genres
@@ -86,7 +85,6 @@ sealed interface Screen {
     data object Settings : Screen
     /** A settings category: look, player, bar, playback, data, account. */
     data class SettingsPage(val page: String) : Screen
-    data object DjState : Screen
     data object NowPlaying : Screen
     /** [type]: a getAlbumList2 order; null = the one last picked on the Albümler tab. */
     data class Albums(val type: String? = null) : Screen
@@ -252,7 +250,6 @@ private fun Shell(nav: SnapshotStateList<Screen>) {
                     entry<Screen.Together> { Together() }
                     entry<Screen.Settings> { Settings() }
                     entry<Screen.SettingsPage> { SettingsPage(it.page) }
-                    entry<Screen.DjState> { DjState() }
                     entry<Screen.Radio> { Radio() }
                     entry<Screen.NowPlaying>(
                         metadata = NavDisplay.transitionSpec {

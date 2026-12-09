@@ -1,9 +1,9 @@
 module shared
 AlbumData 1.0 AlbumData.qml
 AlbumsData 1.0 AlbumsData.qml
-DjData 1.0 DjData.qml
 ArtistData 1.0 ArtistData.qml
 ArtistsData 1.0 ArtistsData.qml
+CoverColor 1.0 CoverColor.qml
 Favorite 1.0 Favorite.qml
 FavoritesData 1.0 FavoritesData.qml
 GenreData 1.0 GenreData.qml
@@ -19,9 +19,9 @@ PlaylistsData 1.0 PlaylistsData.qml
 RadioData 1.0 RadioData.qml
 Rating 1.0 Rating.qml
 SearchData 1.0 SearchData.qml
-SimilarSongs 1.0 SimilarSongs.qml
 SongInfo 1.0 SongInfo.qml
 TrackColumns 1.0 TrackColumns.qml
+ThemeColors 1.0 ThemeColors.qml
 TracksData 1.0 TracksData.qml
 singleton Columns 1.0 Columns.qml
 singleton DjKnobs 1.0 DjKnobs.qml

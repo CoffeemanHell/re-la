@@ -1,4 +1,4 @@
-// Now playing: big square cover and the title in dot-matrix type; queue and similar songs on the right.
+// Now playing: big square cover and the title in dot-matrix type; queue and lyrics on the right.
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
@@ -63,7 +63,8 @@ NowPlayingData {
             Mono {
                 Layout.maximumWidth: parent.width
                 visible: root.live && !!root.sw.dj; color: App.theme.muted
-                text: root.w.up(qsTr("DJ %1").arg(root.sw.dj) + (root.sw.show ? " · " + root.sw.show : "")) + " · " + qsTr("%n DİNLEYİCİ", "", root.sw.listeners || 0)
+                text: root.sw.show ? qsTr("DJ %1 · %2 · %n DİNLEYİCİ", "", root.sw.listeners || 0).arg(root.w.up(root.sw.dj)).arg(root.w.up(root.sw.show))
+                                    : qsTr("DJ %1 · %n DİNLEYİCİ", "", root.sw.listeners || 0).arg(root.w.up(root.sw.dj))
             }
             Mono { visible: root.live && !Subwave.online; text: qsTr("BAĞLANTI YOK"); color: App.theme.accent }
             Mono { // why the DJ picked it
@@ -82,7 +83,7 @@ NowPlayingData {
 
         Item {
             Layout.fillWidth: true; Layout.fillHeight: true
-            // one surface under all three tabs
+            // one surface under all the tabs
             Rectangle { anchors.fill: parent; color: App.theme.surface; opacity: 0.7; border.width: 1; border.color: App.theme.line }
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: 16
@@ -90,13 +91,12 @@ NowPlayingData {
                 RowLayout {
                     id: tabs
                     property int current: 0
-                    property int liveCurrent: 0 // SUB/WAVE: no queue and no similar songs, the DJ picks
+                    property int liveCurrent: 0 // SUB/WAVE: no queue, the DJ picks
                     spacing: 8
                     Pill { visible: root.live; text: qsTr("SÖZLER"); on: tabs.liveCurrent === 0; onClicked: tabs.liveCurrent = 0 }
                     Pill { visible: root.live; text: qsTr("İSTEK"); on: tabs.liveCurrent === 1; onClicked: tabs.liveCurrent = 1 }
                     Pill { visible: !root.live; text: qsTr("SIRA %1").arg(String(Player.queueLength).padStart(2, "0")); on: tabs.current === 0; onClicked: tabs.current = 0 }
-                    Pill { visible: !root.live; text: qsTr("BENZER"); on: tabs.current === 1; onClicked: tabs.current = 1 }
-                    Pill { visible: !root.live; text: qsTr("SÖZLER"); on: tabs.current === 2; onClicked: tabs.current = 2 }
+                    Pill { visible: !root.live; text: qsTr("SÖZLER"); on: tabs.current === 1; onClicked: tabs.current = 1 }
                     Item { Layout.fillWidth: true }
                     Pill {
                         text: "⤓"; visible: !root.live && tabs.current === 0 && Player.queueLength > 0
@@ -141,26 +141,7 @@ NowPlayingData {
                             text: qsTr("KUYRUK BOŞ\nALBÜMLERDEN YA DA ARAMADAN ŞARKI EKLE")
                         }
                     }
-                    // songs like the current one (getSimilarSongs), fetched when the tab is shown or the song changes
-                    SimilarSongs {
-                        id: similar
-                        songId: root.cur.id || ""
-                        shown: tabs.current === 1
-                        ListView {
-                            anchors.fill: parent
-                            clip: true
-                            model: similar.songs
-                            delegate: SongRow { required property var modelData; song: modelData }
-                            ScrollBar.vertical: Scroll {}
-                        }
-                        Mono {
-                            anchors.centerIn: parent
-                            visible: !similar.loading && !similar.failed && similar.songs.length === 0
-                            text: qsTr("BENZER ŞARKI BULUNAMADI"); color: App.theme.muted
-                        }
-                        Loading { loading: similar.loading; failed: similar.failed; onRetry: { similar.forId = ""; similar.load() } }
-                    }
-                    Lyrics { song: root.cur; active: !root.live && tabs.current === 2 }
+                    Lyrics { song: root.cur; active: !root.live && tabs.current === 1 }
                 }
             }
         }

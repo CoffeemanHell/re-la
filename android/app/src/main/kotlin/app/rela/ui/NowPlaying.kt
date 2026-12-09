@@ -54,11 +54,9 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -105,11 +103,7 @@ import app.rela.plural
 import app.rela.str
 import app.rela.ui.library.Fav
 import app.rela.ui.library.ItemMenu
-import app.rela.ui.library.Listing
-import app.rela.ui.library.SongRow
-import app.rela.ui.library.add
 import app.rela.ui.library.canControl
-import app.rela.ui.library.getList
 import app.rela.ui.library.load
 import app.rela.ui.library.rememberFav
 import kotlin.math.abs
@@ -546,18 +540,14 @@ private fun LyricLines(ly: Lyrics, position: Double, seek: Boolean) {
     } }
 }
 
-/** The queue (tap to jump, drag the handle to move, ✕ to remove, clear upcoming) and songs like the current one. */
+/** The queue: tap to jump, drag the handle to move, ✕ to remove, clear upcoming. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QueueSheet(s: PlayerState, queue: List<Song>, onDismiss: () -> Unit) {
-    var tab by remember { mutableIntStateOf(0) }
     // full height: near the queue's end the list can't put the current song on top, half a sheet would hide it
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        PrimaryTabRow(tab) {
-            Tab(tab == 0, { tab = 0 }, text = { Text(str(R.string.queue_count, queue.size)) })
-            Tab(tab == 1, { tab = 1 }, text = { Text(str(R.string.similar)) })
-        }
-        if (tab == 0) QueueList(s, queue) else Similar(queue.getOrNull(s.index.toInt())?.id ?: "")
+        Text(str(R.string.queue_count, queue.size), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
+        QueueList(s, queue)
     }
 }
 
@@ -614,11 +604,3 @@ private fun QueueList(s: PlayerState, queue: List<Song>) {
     }
 }
 
-@Composable
-private fun Similar(songId: String) {
-    val l = load(songId) { getList("getSimilarSongs", mapOf("id" to songId, "count" to 30), "similarSongs", "song")?.map(::Song) }
-    val songs = l.value ?: emptyList()
-    Listing(songs.size, l.loading, l.failed, str(R.string.no_similar), l.refresh) {
-        LazyColumn { items(songs) { SongRow(it, { add(listOf(it), 0) }) } }
-    }
-}

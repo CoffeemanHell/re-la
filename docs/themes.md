@@ -1,8 +1,8 @@
 # Themes
 
-Two themes are built in: **Default** (the one a new install starts with: the system's Qt Quick Controls look with the pages in a top bar) and **Nothing** (black and white, dot-matrix font, red accent).
+Three themes are built in: **Default** (the one a new install starts with: the system's Qt Quick Controls look with the pages in a top bar), **Nothing** (black and white, dot-matrix font, red accent) and **Basic** (the same on every platform: Qt's Basic style, its own font and icons, the background and accent picked in the settings or taken from the system's colors, the queue at the window's right edge and the playing song on the left while browsing). Basic rounds Qt's Basic controls with its own copies in `basic/controls/`: each Basic file imports that folder after `QtQuick.Controls.Basic`, so its `Button`, `Slider` and the rest win.
 
-On Windows every theme draws with KDE's Breeze: the app sets the `org.kde.desktop` style, the Breeze widget style and the Breeze icon theme, all shipped in the zip. On Linux the system's style and icons are used, as before. If a theme cannot load, re-la opens Default instead and says why at the bottom.
+On Windows every theme draws with KDE's Breeze: the app sets the `org.kde.desktop` style, the Breeze widget style and the Breeze icon theme, all shipped in the exe. On Linux the system's style and icons are used, as before. If a theme cannot load, re-la opens Default instead and says why at the bottom.
 
 ## Your own theme
 
@@ -28,7 +28,7 @@ For new colors and fonts, a `theme.json` is enough. Default takes its colors fro
 
 `fonts` paths are relative to the theme folder.
 
-To change the layout, copy a built-in theme folder (`crates/rela_desktop/themes/default/` or `crates/rela_desktop/themes/nothing/`). A theme may `import org.kde.kirigami` when KDE's Kirigami is installed. `Main.qml` draws the window and each page is its own file (`HomePage.qml`, `AlbumPage.qml`, `NowPlayingPage.qml`, ...).
+To change the layout, copy a built-in theme folder (`crates/rela_desktop/themes/default/`, `nothing/` or `basic/`). A theme may `import org.kde.kirigami` when KDE's Kirigami is installed. `Main.qml` draws the window and each page is its own file (`HomePage.qml`, `AlbumPage.qml`, `NowPlayingPage.qml`, ...).
 
 A theme only draws. What a page loads and does lives once, in `crates/rela_desktop/themes/shared/`, and is built into the app, so a copied theme finds it from any folder with `import shared`:
 
@@ -42,12 +42,13 @@ ArtistData {          // artist, topSongs, similar, load(), radio() ... come fro
 }
 ```
 
-- `…Data` (`AlbumData`, `PlaylistData`, `SearchData`, ...): one per page. `LyricsData` and `SimilarSongs` are the same for parts of Now Playing.
+- `…Data` (`AlbumData`, `PlaylistData`, `SearchData`, ...): one per page. `LyricsData` is the same for the lyrics of Now Playing.
 - `Navigation`: the page history behind the window's `go`, `back`, `forward`.
 - `ItemActions`, `Favorite`, `Rating`: what a menu, a heart and the stars do.
+- `ThemeColors`: two colors (background, accent) into a readable set (text, muted, surfaces, lines, the accent in use and the text on it); Basic fills its window palette from it.
 - `Shortcuts` (the keyboard shortcuts, the user's or the standard ones: `Shortcut { sequences: Shortcuts.sequences("keyNext") }`) and `KeyCapture` (takes new keys for one).
 - `Columns` (the track table's columns) and `Util` (`shuffled`, `fileName`, `icon`).
-- Write icons as `icon.name: Util.icon("radio")` (it gives the name back as it is). On Linux the name comes from the system's icon theme, on Windows from the Breeze icons in the zip.
+- Write icons as `icon.name: Util.icon("radio")` (it gives the name back as it is). On Linux the name comes from the system's icon theme, on Windows from the Breeze icons in the exe.
 
 A new feature goes into `shared/` first; each theme then adds only how it looks.
 

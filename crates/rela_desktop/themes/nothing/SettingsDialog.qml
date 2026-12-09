@@ -105,10 +105,6 @@ Dialog {
         spacing: 16
     }
 
-    property alias stateDialog: stateDialog
-    readonly property DjData dj: DjData { parent: d.contentItem } // a parent: Player.get answers only such owners
-    DjStateDialog { id: stateDialog; w: d.w }
-
     objectName: "settings"
     onAboutToShow: { Player.refreshAudioDevices() } // not opened: that waits for the style's opening animation
     anchors.centerIn: Overlay.overlay
@@ -213,7 +209,7 @@ Dialog {
                     }
                     SwitchRow {
                         visible: Qt.platform.os === "windows"
-                        label: "WASAPI EXCLUSIVE"
+                        label: qsTr("WASAPI EXCLUSIVE")
                         hint: qsTr("SES KARTINI UYGULAMAYA AYIRIR, WINDOWS MİKSERİ ATLANIR: BIT-PERFECT.")
                         checked: Player.exclusive; danger: true
                         onToggled: on => Player.exclusive = on
@@ -245,11 +241,6 @@ Dialog {
                         Item { Layout.fillWidth: true }
                         Pill { text: qsTr("VARSAYILANLARA DÖN"); onClicked: Player.resetDjSettings() }
                     }
-                    Hint { text: qsTr("DJ'NİN SON SEÇİMDE TARTTIĞI ŞARKILAR VE PUANLARI."); Layout.topMargin: 8 }
-                    RowLayout {
-                        Item { Layout.fillWidth: true }
-                        Pill { text: qsTr("DJ DURUMU"); onClicked: stateDialog.show() }
-                    }
                 }
 
                 Page {
@@ -268,7 +259,7 @@ Dialog {
                             Pill {
                                 required property int modelData
                                 objectName: "cache_" + modelData
-                                text: modelData ? modelData + " GB" : qsTr("KAPALI")
+                                text: modelData ? qsTr("%1 GB").arg(modelData) : qsTr("KAPALI")
                                 on: (Player.options.offlineGb || 0) === modelData
                                 onClicked: Player.setOption("offlineGb", modelData)
                             }
@@ -349,13 +340,14 @@ Dialog {
 
                 Page {
                     name: "Hesap"
-                    Mono { text: d.w.up(Player.user) + " @ " + Player.setting("url"); color: App.theme.muted; Layout.fillWidth: true; elide: Text.ElideMiddle }
+                    Mono { text: qsTr("%1 @ %2").arg(d.w.up(Player.user)).arg(Player.setting("url")); color: App.theme.muted; Layout.fillWidth: true; elide: Text.ElideMiddle }
                     Pill { text: qsTr("ÇIKIŞ YAP"); onClicked: { d.close(); Player.logout() } }
                 }
 
                 Page {
                     name: "Hakkında"
                     Dots { text: "NSYNC"; font.pixelSize: 24 }
+                    Mono { text: qsTr("SÜRÜM: %1").arg(App.version || qsTr("GELİŞTİRME")); color: App.theme.muted }
                     Mono { text: qsTr("YAPI TARİHİ: %1").arg(App.buildDate); color: App.theme.muted }
                 }
             }

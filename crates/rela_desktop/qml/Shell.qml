@@ -12,24 +12,38 @@ QtObject {
     property Window win: null
     property WheelBoost wheel: WheelBoost {} // KDE button-scrolling, on the whole app
 
+    property string shown // win's theme: App's tokens are its
     function load() {
-        const url = App.load(Player.theme)
+        let made = Player.theme
+        const url = App.load(made)
         let w = make(url)
         if (!w) {
             Player.setStatus(qsTr("Tema yüklenemedi: %1 (%2)").arg(url).arg(why))
-            // a broken or missing theme must not end the app: Default needs only Qt. The saved choice stays.
-            if (!win && Player.theme !== "default")
-                w = make(App.load("default"))
+            if (win) { // a switch: the window stays, and so do its theme's tokens and the choice
+                App.load(shown)
+                Player.theme = shown
+                return
+            }
+            // at the start a broken or missing theme must not end the app: Default needs only Qt. The saved choice stays.
+            if (made !== "default")
+                w = make(App.load(made = "default"))
             if (!w) {
-                if (!win)
-                    Qt.exit(1)
+                Qt.exit(1)
                 return
             }
         }
         const old = win
         win = w
+        shown = made
         if (old)
             old.destroy() // the new window is up first
+    }
+
+    // Player.theme, once the window being made (if any) is up: the latest choice wins. Nothing when it is the open theme
+    // (load's own way back after a failed switch).
+    function follow() {
+        if (Player.theme !== shown)
+            load()
     }
 
     property string why // make()'s last failure: the status says it too
@@ -81,7 +95,7 @@ QtObject {
 
     property Connections player: Connections {
         target: Player
-        function onThemeChanged() { Qt.callLater(shell.load) } // not inside a window's own setup (a theme may switch there)
+        function onThemeChanged() { Qt.callLater(shell.follow) } // not inside a window's own setup (a theme may switch there)
         function onRaiseRequested() { shell.show() }
     }
 

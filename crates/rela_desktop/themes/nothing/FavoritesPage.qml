@@ -16,9 +16,9 @@ FavoritesData {
         PageTitle { text: qsTr("FAVORİLER") }
         Row {
             spacing: 8
-            Pill { text: qsTr("ŞARKILAR %1").arg(root.songs.length); on: root.tab === 0; onClicked: root.tab = 0 }
-            Pill { text: qsTr("ALBÜMLER %1").arg(root.albums.length); on: root.tab === 1; onClicked: root.tab = 1 }
-            Pill { text: qsTr("SANATÇILAR %1").arg(root.artists.length); on: root.tab === 2; onClicked: root.tab = 2 }
+            Pill { text: qsTr("ŞARKILAR %n", "", root.songs.length); on: root.tab === 0; onClicked: root.tab = 0 }
+            Pill { text: qsTr("ALBÜMLER %n", "", root.albums.length); on: root.tab === 1; onClicked: root.tab = 1 }
+            Pill { text: qsTr("SANATÇILAR %n", "", root.artists.length); on: root.tab === 2; onClicked: root.tab = 2 }
         }
         StackLayout {
             currentIndex: root.tab

@@ -24,7 +24,9 @@ PlaylistsData {
                 required property var modelData
                 showArt: true; art: modelData.coverArt || ""
                 title: modelData.name
-                detail: qsTr("%n ŞARKI", "", modelData.songCount) + " · " + root.w.fmt(modelData.duration) + (modelData.owner !== Player.user ? " · " + modelData.owner.toUpperCase() : "")
+                detail: modelData.owner !== Player.user // someone else's: their name too
+                        ? qsTr("%n ŞARKI · %1 · %2", "", modelData.songCount).arg(root.w.fmt(modelData.duration)).arg(modelData.owner.toUpperCase())
+                        : qsTr("%n ŞARKI · %1", "", modelData.songCount).arg(root.w.fmt(modelData.duration))
                 onClicked: root.w.go("playlist", { id: modelData.id })
                 onMenuRequested: root.w.menu("playlist", modelData)
 

@@ -112,14 +112,27 @@ pub struct Song {
     pub lang: u32, // a strong clue from this song alone; Index::lang adds the artist's
     #[serde(default)]
     pub lang_hint: u32, // a weak clue (common words): a vote for the artist's language
-    pub play_count: u32,
     pub starred: bool,
     pub rating: u8,
+    /// No play counts are kept: always 0, written only because re-la before they were dropped requires the field, so
+    /// going back to one keeps this file (and re-with's sounds in it, which package.json says are held).
+    #[serde(default, skip_deserializing, rename = "play_count")]
+    pub(crate) older: NoCount,
     /// the day Navidrome says it was last played (OpenSubsonic `played`); 0 never or unknown
     #[serde(default)]
     pub played_day: u32,
     #[serde(default)]
     pub sound: Option<Sound>,
+}
+
+/// Song::older: a 0 on disk, nothing in memory.
+#[derive(Default, Clone, Copy, Debug)]
+pub(crate) struct NoCount;
+
+impl Serialize for NoCount {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_u32(0)
+    }
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -272,10 +285,10 @@ impl Index {
             created_day: day_of(text(&song["created"])).unwrap_or(today),
             lang: if strong { self.intern(&lang) } else { 0 },
             lang_hint: if strong { 0 } else { self.intern(&lang) },
-            play_count: num("playCount").min(u32::MAX as u64) as u32,
             starred: !song["starred"].is_null(),
             rating: num("userRating").min(5) as u8,
             played_day: day_of(text(&song["played"])).unwrap_or(0),
+            older: NoCount,
             sound: self.get(id).and_then(|s| s.sound), // re-with's, not in the Subsonic JSON
         };
         self.put(s);
@@ -384,7 +397,7 @@ mod tests {
         ix.upsert(
             &json!({"id": "s1", "title": "T", "artists": [{"id": "a", "name": "Iron"}], "artist": "Iron", "albumId": "al9",
                 "genres": [{"name": "Heavy Metal"}, {"name": "Hard Rock"}], "genre": "Heavy Metal", "moods": ["dark"],
-                "bpm": 120, "year": 1982, "created": "2026-11-01T10:00:00Z", "playCount": 3, "starred": "2026-01-01T00:00:00Z",
+                "bpm": 120, "year": 1982, "created": "2026-11-01T10:00:00Z", "starred": "2026-01-01T00:00:00Z",
                 "userRating": 4}),
             20_000,
         );
@@ -393,7 +406,7 @@ mod tests {
         assert_eq!(names(&s.genres), ["Heavy Metal", "Hard Rock"]);
         assert_eq!(names(&s.artists), ["Iron"]);
         assert_eq!(names(&s.moods), ["dark"]);
-        assert_eq!((s.bpm, s.year, s.play_count, s.starred, s.rating), (120, 1982, 3, true, 4));
+        assert_eq!((s.bpm, s.year, s.starred, s.rating), (120, 1982, true, 4));
         assert_eq!(s.created_day, 20_758); // 2026-11-01
         assert!(ix.has_album("al9") && !ix.has_album("al1"));
     }
@@ -412,12 +425,12 @@ mod tests {
     fn upsert_updates() {
         let mut ix = Index::open(tmp("upd"));
         let mut s = song("a", "T", "X", "Pop");
-        s["playCount"] = 1.into();
+        s["userRating"] = 2.into();
         ix.upsert(&s, 1);
-        s["playCount"] = 5.into();
+        s["userRating"] = 5.into();
         ix.upsert(&s, 1);
         assert_eq!(ix.songs.len(), 1);
-        assert_eq!(ix.get("a").unwrap().play_count, 5);
+        assert_eq!(ix.get("a").unwrap().rating, 5);
     }
 
     // a Latin-letter song of an artist who sings in Turkish elsewhere is Turkish too, whichever came first
@@ -454,6 +467,18 @@ mod tests {
         ix.upsert(&song("e", "Şarkı", "Band", "Pop"), 1);
         ix.upsert(&song("e", "Şarkı", "Band", "Pop"), 1);
         assert_eq!(ix.artist_lang[&ix.word_id("Band").unwrap()][&ix.word_id("tr").unwrap()], 4, "3 for e, 1 for c");
+    }
+
+    #[test]
+    fn an_older_re_la_can_read_the_file() {
+        // before play counts were dropped, re-la required `play_count` in every song: without it, going back to such a
+        // version threw the whole index away, re-with's sounds with it, while package.json still said they were held
+        let mut ix = Index::open(tmp("older"));
+        let mut s = song("a", "T", "X", "Pop");
+        s["playCount"] = 9.into();
+        ix.upsert(&s, 1);
+        let saved = serde_json::to_value(ix.get("a").unwrap()).unwrap();
+        assert_eq!(saved["play_count"], 0); // there, never the count
     }
 
     #[test]

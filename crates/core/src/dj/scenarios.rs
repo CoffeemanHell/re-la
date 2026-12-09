@@ -678,8 +678,8 @@ fn server_library() {
                 pool.extend(random_genre(by_id[queue.last().unwrap()["id"].as_str().unwrap()], &mut rng));
                 pool.extend(extra_ids(&b, &queue[..=idx], &queue[idx + 1..], k, DAY, &mut rng).into_iter().map(|id| json!({ "id": id })));
                 let (h, u) = queue.split_at(idx + 1);
-                let picked = pick(&mut b, &pool, h, u, &ids, &lib_seed, k, false, DAY, &mut rng);
-                let rows = &b.last_pick.as_ref().unwrap().rows;
+                let (picked, weighed) = super::pick_weighed(&mut b, &pool, h, u, &ids, &lib_seed, k, false, DAY, &mut rng);
+                let rows = &weighed.rows;
                 let parts: HashMap<&str, String> = rows
                     .iter()
                     .map(|r| (r.id.as_str(), format!("total {:.2} = similar {:.2} fit {:.2} genre {:.2} lang {:.2} flow {:.2}", r.total, r.similar, r.fit, r.genre, r.lang, r.flow)))

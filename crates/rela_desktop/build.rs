@@ -93,6 +93,13 @@ fn resources(src: &Path) -> std::path::PathBuf {
 }
 
 /// "12.11.2026 14:05" (UTC): SOURCE_DATE_EPOCH when set, so the same source builds byte for byte the same.
+/// The release's version from CI (RELA_VERSION: the tag, "v0.0.17-alpha" -> "0.0.17-alpha"); empty for a local build.
+fn version() {
+    println!("cargo::rerun-if-env-changed=RELA_VERSION");
+    let v = std::env::var("RELA_VERSION").unwrap_or_default();
+    println!("cargo::rustc-env=RELA_VERSION={}", v.trim().trim_start_matches('v'));
+}
+
 fn build_date() {
     println!("cargo::rerun-if-env-changed=SOURCE_DATE_EPOCH");
     let secs = std::env::var("SOURCE_DATE_EPOCH").ok().and_then(|s| s.parse::<i64>().ok()).unwrap_or_else(|| {
@@ -102,10 +109,27 @@ fn build_date() {
     println!("cargo::rustc-env=RELA_BUILD_DATE={:02}.{:02}.{} {:02}:{:02}", t.day(), u8::from(t.month()), t.year(), t.hour(), t.minute());
 }
 
+/// Windows (MinGW): the icon in extras/windows/re-la.rc into the exe's resources, where Explorer reads it and Qt takes
+/// it (IDI_ICON1) for its windows and the taskbar. windres makes an object the linker takes with the binary.
+fn windows_icon(rc: &Path) {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
+    println!("cargo:rerun-if-changed={}", rc.display());
+    println!("cargo:rerun-if-changed={}", rc.with_extension("ico").display());
+    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("re-la-icon.o");
+    let windres = std::env::var("WINDRES").unwrap_or_else(|_| "windres".into());
+    let ok = std::process::Command::new(&windres).arg(rc).args(["-O", "coff", "-o"]).arg(&out).status().is_ok_and(|s| s.success());
+    assert!(ok, "{windres} could not compile {} (MSYS2: the mingw-w64 toolchain has it)", rc.display());
+    println!("cargo:rustc-link-arg-bins={}", out.display());
+}
+
 fn main() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    windows_icon(&root.join("extras/windows/re-la.rc"));
     builtin_themes(&root.join("themes"));
     build_date();
+    version();
     let qrc = resources(root);
     // re-la: Player (qml/Player.qml over the Rust PlayerCore), Sync, Subwave and App as singletons; Shell.qml is what
     // main loads first

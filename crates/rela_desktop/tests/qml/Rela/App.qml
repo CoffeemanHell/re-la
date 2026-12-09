@@ -15,11 +15,14 @@ QtObject {
     property var themeTitles: ({ default: "Default", nothing: "Nothing" })
     property bool trayAvailable: false
     property string buildDate: "01.02.2026"
+    property string version: ""
     // Shell.qml: a theme's Main.qml by folder; "broken" (and anything in `broken`) gives a file that does not exist
     property var broken: []
     property var loaded: []
+    property var during: null // run inside load, before Shell has its new window: as a theme setting Player.theme in its setup
     function load(name) {
         loaded = loaded.concat([name])
+        if (during) { const f = during; during = null; f(name) }
         return Qt.resolvedUrl("../../../themes/" + (broken.indexOf(name) >= 0 ? "no-such-theme" : name) + "/Main.qml")
     }
     function addCoverProvider() {}

@@ -48,11 +48,9 @@
     <string name="ok">OK</string>
     <string name="lyrics_failed">Could not load the lyrics</string>
     <string name="queue_count">Queue (%1$d)</string>
-    <string name="similar">Similar</string>
     <string name="clear_upcoming">Clear upcoming</string>
     <string name="remove_from_queue">Remove from queue</string>
     <string name="move">Move</string>
-    <string name="no_similar">No similar songs found</string>
     <string name="action_failed">Action failed</string>
     <string name="removed_favorite">Removed from favorites</string>
     <string name="added_favorite">Added to favorites</string>
@@ -222,7 +220,7 @@
         <item quantity="one">%d s</item>
         <item quantity="other">%d s</item>
     </plurals>
-    <string name="dj_sub">Rules, what it weighed, your feedback</string>
+    <string name="dj_sub">Mode, smooth transitions, songs added</string>
     <string name="dj_language_hint">How strongly to stay in the playing song\'s language. High: Turkish songs follow a Turkish song. 0: Navidrome\'s mix as it comes.</string>
     <string name="dj_page_pick">Selection</string>
     <string name="dj_page_pick_hint">Language, smooth transitions</string>
@@ -238,15 +236,6 @@
     <string name="dj_defaults">DJ settings</string>
     <string name="dj_defaults_hint">Puts the DJ settings back as they came.</string>
     <string name="dj_defaults_button">Defaults</string>
-    <string name="dj_state">DJ state</string>
-    <string name="dj_state_hint">The songs the DJ weighed for its last pick, with their scores.</string>
-    <string name="dj_state_empty">The DJ has not picked anything yet</string>
-    <string name="dj_searching">Looking around: skips do not count against songs, and the DJ explores more.</string>
-    <string name="dj_seed">Starting from: %1$s</string>
-    <string name="dj_session">This sitting: %1$s</string>
-    <string name="dj_part_fit">Fit: %1$s</string>
-    <string name="dj_part_similar">Similar: %1$s</string>
-    <string name="dj_part_recent">Repeat: %1$s</string>
     <plurals name="n_days">
         <item quantity="one">%d day</item>
         <item quantity="other">%d days</item>
@@ -259,16 +248,6 @@
     <string name="dj_smooth_hint">How little tempo and energy may jump from one song to the next. High: a loud song after a calm one gets much less likely.</string>
     <string name="dj_batch">Added each time</string>
     <string name="dj_batch_hint">How many songs the DJ adds when the queue runs low. Each batch follows on from the last song queued; fewer keeps the queue closer to what you hear.</string>
-    <string name="dj_part_genre">Genre: %1$s</string>
-    <string name="dj_part_lang">Language: %1$s</string>
-    <string name="dj_part_flow">Flow: %1$s</string>
-    <string name="dj_part_feel">Feel: %1$s</string>
-    <string name="dj_bpm">%1$d BPM</string>
-    <string name="dj_energy">Energy %1$s</string>
-    <plurals name="dj_played_days_ago">
-        <item quantity="one">Played %d day ago</item>
-        <item quantity="other">Played %d days ago</item>
-    </plurals>
     <string name="source_upsampled">Nothing over %1$s kHz: possibly upsampled</string>
     <string name="source_lossy">Nothing over %1$s kHz: possibly a lossy source</string>
     <string name="moodbar">Coloured waveform</string>

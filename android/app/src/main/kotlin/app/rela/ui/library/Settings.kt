@@ -232,14 +232,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.djPage(dj: Boolean, n
             trailingContent = { OutlinedButton({ Rela.core?.resetDjSettings() }) { Text(str(R.string.dj_defaults_button)) } },
         )
     }
-    item {
-        val nav = LocalNav.current
-        ListItem(
-            headlineContent = { Text(str(R.string.dj_state)) },
-            supportingContent = { Text(str(R.string.dj_state_hint)) },
-            modifier = Modifier.clickable { nav.open(Screen.DjState) },
-        )
-    }
 }
 
 /**

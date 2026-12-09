@@ -519,11 +519,11 @@ Item {
         }
         function test_normal_tabs_for_songs_and_plain_stations() {
             make(nowPlaying, { args: {} })
-            compare(visibleTabs(), ["Sıra  0", "Benzer", "Sözler"])
+            compare(visibleTabs(), ["Sıra  0", "Sözler"])
             cleanup()
             Player.station = { id: "1", name: "Plain" } // not SUB/WAVE: subwave is inactive
             make(nowPlaying, { args: {} })
-            compare(visibleTabs(), ["Sıra  0", "Benzer", "Sözler"])
+            compare(visibleTabs(), ["Sıra  0", "Sözler"])
         }
         function reqField() { return F.all(page, it => it.objectName === "reqText" && it.visible)[0] }
         function test_live_request_form() {
@@ -567,9 +567,9 @@ Item {
             mouseClick(tab("İstek"))
             tryVerify(() => reqField())
             Subwave.active = false // the station stops being SUB/WAVE while the request tab is open
-            tryVerify(() => visibleTabs().length === 3)
-            mouseClick(tab("Benzer"))
-            tryVerify(() => F.text(page, "Benzer şarkı bulunamadı."))
+            tryVerify(() => visibleTabs().length === 2)
+            mouseClick(tab("Sıra  0"))
+            tryVerify(() => F.text(page, "Kuyruk boş.\nAlbümlerden ya da aramadan şarkı ekle; Radyo açıksa gerisi kendiliğinden gelir."))
         }
         function test_not_live_hides_subwave_controls() {
             Player.station = { id: "1", name: "Plain" }
@@ -599,6 +599,14 @@ Item {
             const m = createTemporaryObject(mainWindow, null)
             m.openSettings("Hakkında")
             tryVerify(() => F.text(m.settingsDialog.contentItem, "Yapı tarihi: 01.02.2026"))
+        }
+        function test_settings_show_the_version() {
+            App.version = "0.0.17-alpha"
+            const m = createTemporaryObject(mainWindow, null)
+            m.openSettings("Hakkında")
+            tryVerify(() => F.text(m.settingsDialog.contentItem, "Sürüm: 0.0.17-alpha"))
+            App.version = "" // a local build
+            tryVerify(() => F.text(m.settingsDialog.contentItem, "Sürüm: geliştirme"))
         }
         function test_favorites_empty() {
             Player.replies = { getStarred2: { starred2: {} } }
@@ -980,19 +988,6 @@ Item {
             const s = djSettings()
             F.text(s.contentItem, "Varsayılanlara dön").clicked()
             compare(Player.called("resetDjSettings").length, 1)
-        }
-        function test_dj_state_dialog_rows() {
-            Player.replies = { djState: { searching: false, seed: { title: "S", artist: "A" }, session: [{ tag: "Rock", weight: 1.2 }], rows: [
-                { id: "a", title: "Picked One", artist: "A", total: 2.1, similar: 0.8, fit: 0.5, genre: 0.8, lang: 0.96, flow: -0.1, taste: 0, recent: 0, bpm: 120, energy: 0.6, lastPlayedDays: null, why: "S şarkısına benzer", picked: 1 },
-                { id: "b", title: "Other", artist: "B", total: -0.4, similar: 0, fit: 0.2, genre: -0.4, lang: 0, flow: -0.2, taste: 0, recent: 0, bpm: 0, energy: -1, lastPlayedDays: 3, why: null, picked: null }] } }
-            const s = djSettings()
-            F.text(s.contentItem, "DJ durumu").clicked()
-            const sd = s.stateDialog
-            tryVerify(() => F.text(sd.contentItem, "Picked One") !== null && F.text(sd.contentItem, "Other") !== null)
-            verify(named(sd.contentItem, "djRow_a").picked && !named(sd.contentItem, "djRow_b").picked)
-            Player.replies = { djState: {} }
-            sd.refresh()
-            tryVerify(() => F.text(sd.contentItem, "DJ henüz seçim yapmadı") !== null)
         }
         function test_dj_knob_table() {
             const k = DjKnobs.knobs.filter(e => e.key === "djSmooth")[0]

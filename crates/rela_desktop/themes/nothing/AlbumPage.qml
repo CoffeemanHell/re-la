@@ -46,7 +46,7 @@ AlbumData {
                     }
                     Flow { // year · genres (each opens its genre) · songs · length
                         Layout.fillWidth: true
-                        Mono { color: App.theme.muted; text: root.album && root.album.year ? root.album.year + "  ·  " : "" }
+                        Mono { color: App.theme.muted; text: root.album && root.album.year ? qsTr("%1  ·  ").arg(root.album.year) : "" }
                         Repeater {
                             model: root.genres
                             Link {
@@ -57,7 +57,8 @@ AlbumData {
                         }
                         Mono {
                             color: App.theme.muted
-                            text: !root.album ? "" : (root.genres.length ? " ·  " : "") + qsTr("%n ŞARKI", "", root.songs.length) + "  ·  " + root.w.up(root.length(root.album.duration || 0))
+                            text: !root.album ? "" : (root.genres.length ? qsTr(" ·  %n ŞARKI  ·  %1", "", root.songs.length) // after the genre links
+                                                                          : qsTr("%n ŞARKI  ·  %1", "", root.songs.length)).arg(root.w.up(root.length(root.album.duration || 0)))
                         }
                     }
                     RowLayout {

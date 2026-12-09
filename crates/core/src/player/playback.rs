@@ -521,10 +521,6 @@ impl PlayerCore {
                         {
                             let mut d = done.lock().unwrap();
                             if let Some(song) = r.map(|r| r["song"].clone()).filter(Value::is_object) {
-                                let row = c.brain.as_mut().and_then(|b| b.1.last_pick.as_mut()).into_iter().flat_map(|w| &mut w.rows);
-                                for row in row.filter(|row| row.id == id) {
-                                    (row.title, row.artist) = (text(&song["title"]).to_string(), text(&song["artist"]).to_string());
-                                }
                                 let why = d.0[i]["djWhy"].clone();
                                 d.0[i] = song;
                                 d.0[i]["djWhy"] = why;

@@ -1,0 +1,2 @@
+// The icon Explorer shows for re-la.exe and Qt gives its windows (taskbar, Alt+Tab): Qt looks it up as IDI_ICON1.
+IDI_ICON1 ICON "re-la.ico"
