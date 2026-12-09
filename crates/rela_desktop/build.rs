@@ -102,8 +102,24 @@ fn build_date() {
     println!("cargo::rustc-env=RELA_BUILD_DATE={:02}.{:02}.{} {:02}:{:02}", t.day(), u8::from(t.month()), t.year(), t.hour(), t.minute());
 }
 
+/// Windows (MinGW): the icon in extras/windows/re-la.rc into the exe's resources, where Explorer reads it and Qt takes
+/// it (IDI_ICON1) for its windows and the taskbar. windres makes an object the linker takes with the binary.
+fn windows_icon(rc: &Path) {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
+    println!("cargo:rerun-if-changed={}", rc.display());
+    println!("cargo:rerun-if-changed={}", rc.with_extension("ico").display());
+    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("re-la-icon.o");
+    let windres = std::env::var("WINDRES").unwrap_or_else(|_| "windres".into());
+    let ok = std::process::Command::new(&windres).arg(rc).args(["-O", "coff", "-o"]).arg(&out).status().is_ok_and(|s| s.success());
+    assert!(ok, "{windres} could not compile {} (MSYS2: the mingw-w64 toolchain has it)", rc.display());
+    println!("cargo:rustc-link-arg-bins={}", out.display());
+}
+
 fn main() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    windows_icon(&root.join("extras/windows/re-la.rc"));
     builtin_themes(&root.join("themes"));
     build_date();
     let qrc = resources(root);

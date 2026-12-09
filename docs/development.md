@@ -12,7 +12,7 @@ re-la (Qt/QML + Rust core) ──wss──▶ Caddy /re-with ──▶ re-with (
 |---|---|
 | `crates/rela_desktop/themes/` | QML themes, built into the binary as a Qt resource at `:/themes/<folder>/` (`shared` is the `import shared` module) |
 | `crates/rela_desktop/tests/qml/` | QML tests against fake singletons (`Rela/`) |
-| `crates/rela_desktop/extras/` | The Linux desktop file, icon and rpm spec; `windows/package.sh` builds the Windows zip |
+| `crates/rela_desktop/extras/` | The Linux desktop file, icon and rpm spec; `windows/package.sh` builds the portable Windows exe; `windows/re-la.ico` is the exe's icon |
 | `crates/proto` | Relay protocol v1 message types, shared by the relay and the core |
 | `crates/core` | The Rust core (no Qt): `sync` is the relay connection (online list, following, clock, commands), as a socket-free `SyncMachine` and the `SyncClient` that drives it; `subwave` is the SUB/WAVE listener API (parsing, and the client that detects, polls, fetches lyrics and hearts, follows requests); `player` is playback: `PlayerCore` decides everything (queue, two decks, crossfade, gapless, drift while listening together, reports and scrobbles, the DJ, stations, the saved queue) and is tested against a fake deck, `Player` runs it on its own thread with the relay and SUB/WAVE clients; plus the Subsonic client, settings (the desktop keeps them in QSettings, `crates/rela_desktop/src/settings.rs`), the disk caches (covers, waveforms, songs; `player/offline.rs` fills the song cache and plays from it without the server) and the queue/DJ helpers |
 | `crates/mpv` | The desktop deck: one libmpv (libmpv2) per deck |
@@ -104,8 +104,10 @@ or at the `relayUrl` option when it is set.
 
 ## Windows
 
-The same app, built in MSYS2 UCRT64 (Qt 6, MinGW, Rust's `x86_64-pc-windows-gnu`) and shipped as a folder in a zip
-(`crates/rela_desktop/extras/windows/package.sh`). What differs from Linux: one instance through a named pipe; media
+The same app, built in MSYS2 UCRT64 (Qt 6, MinGW, Rust's `x86_64-pc-windows-gnu`) and shipped as one portable exe
+(`crates/rela_desktop/extras/windows/package.sh`): `crates/launcher` carries the app's folder as a zstd tar, unpacks it
+on a version's first start to `%LOCALAPPDATA%\re-la\app\<hash>` (removing older ones) and runs it from there. The icon
+(`extras/windows/re-la.rc`, `IDI_ICON1`) is in both exes: Explorer shows it, and Qt gives it to the window and the taskbar. What differs from Linux: one instance through a named pipe; media
 keys and the media flyout through SMTC (`smtc.rs`) instead of MPRIS; the Fluent style and the system's icon font (`Util.icon`);
 settings in `%APPDATA%\re-la\re-la.ini`, brought over once from the C++ app's registry key
 (`HKCU\Software\nsync\nsync`); the cache in `%LOCALAPPDATA%\re-la\re-la\cache`. The Windows tests run in CI only.
@@ -115,7 +117,7 @@ settings in `%APPDATA%\re-la\re-la.ini`, brought over once from the C++ app's re
 
 ## CI and releases
 
-- A change in `crates/` or `android/` builds Linux, Windows and Android and runs the tests on all three; the Windows zip
+- A change in `crates/` or `android/` builds Linux, Windows and Android and runs the tests on all three; the Windows exe
   is the run's `re-la-windows-x64` artifact. A change in `relay/` or `crates/proto` runs the relay tests.
 - Android is built by `android.yml`, which `build.yml` calls (a pull request runs it by itself): both APKs, the unit tests
   and lint, where a warning fails. The APKs are the run's `rela-android` (release; `rela-android-temporary-key` without
