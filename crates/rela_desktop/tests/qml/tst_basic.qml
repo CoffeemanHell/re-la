@@ -141,5 +141,90 @@ Item {
             compare(c.length, 1)
             compare(c[0][2].rating, 4)
         }
+        // ------------------------------------------------------------ the queue at the right edge
+        function shell(w) {
+            const m = createTemporaryObject(mainWindow, null, { width: w || 1400, height: 800 })
+            m.show(); tryVerify(() => m.visible); waitForRendering(m.contentItem)
+            mouseMove(m.contentItem, 10, 300) // away from the edge
+            return m
+        }
+        function edge(m) { return named(m.contentItem, "queueEdge") }
+        function hoverEdge(m) { const e = edge(m); mouseMove(e, e.width / 2, e.height / 2) }
+        function test_queue_hidden_at_start() {
+            const m = shell()
+            verify(!m.queueOpen)
+            compare(m.queueSpace, 0)
+        }
+        function test_queue_edge_opens_after_delay() {
+            const m = shell()
+            hoverEdge(m)
+            verify(!m.queueOpen)
+            tryVerify(() => m.queueOpen, 500)
+        }
+        function test_queue_leaving_closes() {
+            const m = shell()
+            hoverEdge(m)
+            tryVerify(() => m.queueOpen, 500)
+            mouseMove(m.contentItem, 10, 300)
+            tryVerify(() => !m.queueOpen, 1000)
+        }
+        function test_queue_pin_keeps_open_and_saves() {
+            const m = shell()
+            hoverEdge(m)
+            tryVerify(() => m.queueOpen, 500)
+            const panel = named(m.contentItem, "queuePanel")
+            tryVerify(() => panel.x === m.contentItem.width - panel.width) // slid in: the pin is where it will stay
+            mouseClick(named(m.contentItem, "queuePin"))
+            compare(lastOption("queuePinned"), true)
+            mouseMove(m.contentItem, 10, 300)
+            wait(500)
+            verify(m.queueOpen)
+        }
+        function test_queue_pinned_at_start() {
+            Player.options = { queuePinned: true }
+            const m = shell()
+            verify(m.queueOpen)
+            compare(m.queueSpace, 320)
+        }
+        function test_queue_hover_covers_browse_pages() {
+            const m = shell()
+            m.go("genres")
+            hoverEdge(m)
+            tryVerify(() => m.queueOpen, 500)
+            compare(m.queueSpace, 0)
+            m.go("nowplaying")
+            compare(m.queueSpace, 320)
+        }
+        function test_queue_not_under_popup() {
+            const m = shell()
+            m.openSettings("Genel")
+            tryVerify(() => m.settingsDialog.opened)
+            hoverEdge(m)
+            wait(400)
+            verify(!m.queueOpen)
+        }
+        function test_queue_empty_text() {
+            Player.options = { queuePinned: true }
+            const m = shell()
+            const panel = named(m.contentItem, "queuePanel")
+            verify(F.text(panel, "Kuyruk boş.\nAlbümlerden ya da aramadan şarkı ekle; Radyo açıksa gerisi kendiliğinden gelir."))
+            verify(!named(panel, "queueSave").visible && !named(panel, "queueClear").visible)
+        }
+        function test_queue_lists_songs() {
+            Player.options = { queuePinned: true }
+            Player.queue = [{ id: "a", title: "One" }, { id: "b", title: "Two" }]
+            Player.index = 0
+            const m = shell()
+            const panel = named(m.contentItem, "queuePanel")
+            tryVerify(() => F.text(panel, "Two"))
+            verify(named(panel, "queueSave").visible && named(panel, "queueClear").visible)
+        }
+        function test_queue_hidden_when_not_usable() {
+            Player.options = { queuePinned: true }
+            Player.online = false
+            const m = shell()
+            verify(!m.queueOpen)
+            verify(!named(m.contentItem, "queuePanel").visible)
+        }
     }
 }

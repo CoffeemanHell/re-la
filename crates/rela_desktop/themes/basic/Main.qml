@@ -55,6 +55,21 @@ ApplicationWindow {
     readonly property bool usable: Player.online || Player.offline // offline: no server, but songs on disk
     readonly property bool hasSong: Player.current.id !== undefined
     readonly property bool live: !!Player.station.id && Subwave.active // a SUB/WAVE station is playing
+
+    // ---------------------------------------------------------------- the queue at the right edge
+    // Opens while the pointer rests at the edge and closes when it leaves the panel; pinned, it stays (and is saved).
+    // Pinned, or on Now Playing, it takes its width from the pages; over the other pages it lies on top of them.
+    // A SUB/WAVE station has no queue: the DJ picks.
+    property bool queueHovered: false
+    readonly property bool queueOpen: usable && !live && (Player.options.queuePinned === true || queueHovered)
+    readonly property bool queuePushes: queueOpen && (Player.options.queuePinned === true || page === "nowplaying")
+    readonly property real queueSpace: queuePushes ? 320 : 0
+    // a popup open (dialog, menu): the edge opens nothing, and the panel stays while a menu from it is up
+    function popupUp() {
+        const kids = Overlay.overlay ? Overlay.overlay.children : []
+        for (let i = 0; i < kids.length; i++) if (kids[i].visible) return true
+        return false
+    }
     function fmt(t) { t = Math.max(0, Math.floor(t || 0)); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0") }
     function tag(s) {
         if (!s || !s.suffix) return ""
@@ -377,6 +392,7 @@ ApplicationWindow {
         anchors.fill: parent
         color: palette.window
         visible: win.usable
+        anchors.rightMargin: win.queueSpace
         Loader {
             id: view
             anchors.fill: parent
@@ -385,6 +401,40 @@ ApplicationWindow {
         TapHandler {
             acceptedButtons: Qt.BackButton | Qt.ForwardButton
             onTapped: (point, button) => button === Qt.BackButton ? win.back() : win.forward()
+        }
+    }
+
+    Item {
+        objectName: "queueEdge"
+        anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+        width: 8
+        visible: win.usable && !win.live && !win.queueOpen
+        HoverHandler { id: edgeHover; onHoveredChanged: hovered ? edgeTimer.restart() : edgeTimer.stop() }
+        Timer {
+            id: edgeTimer
+            interval: 150
+            // a held button: dragging a scroll bar along the edge, not asking for the queue
+            onTriggered: if (edgeHover.hovered && edgeHover.point.pressedButtons === Qt.NoButton && !win.popupUp()) win.queueHovered = true
+        }
+    }
+    QueuePanel {
+        id: queuePanel
+        w: win
+        width: 320; height: parent.height
+        x: win.queueOpen ? parent.width - width : parent.width
+        Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+        visible: x < parent.width
+        z: 2
+        onPointerInChanged: pointerIn ? queueCloser.stop() : queueCloser.restart()
+    }
+    onQueueHoveredChanged: if (queueHovered && !queuePanel.pointerIn) queueCloser.restart() // opened, the pointer may never come in
+    Timer {
+        id: queueCloser
+        interval: 300
+        onTriggered: {
+            if (queuePanel.pointerIn) return
+            if (win.popupUp()) restart()
+            else win.queueHovered = false
         }
     }
 
