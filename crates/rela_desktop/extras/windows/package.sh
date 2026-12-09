@@ -53,9 +53,10 @@ find "$out" -name '*.dll' -o -name '*.exe' | while read -r f; do ldd "$f"; done 
 # MSYS2's Qt looks for its plugins and QML under its own prefix (share/qt6/...): here they sit next to the exe
 printf '[Paths]\nPrefix = .\nPlugins = .\nQmlImports = qml\n' > "$out/qt.conf"
 
-# the folder into one exe: the launcher carries it as a zstd tar (its build.rs reads RELA_PAYLOAD)
+# the folder into one exe: the launcher carries it as a zstd tar (its build.rs reads RELA_PAYLOAD, as an absolute path:
+# build.rs runs in crates/launcher)
 tar -C "$out" -cf - . | zstd -q -19 -T0 -o dist/re-la.tar.zst
-RELA_PAYLOAD="$(cygpath -aw dist/re-la.tar.zst)" # absolute: build.rs runs in crates/launcher cargo build --release --locked -p rela-launcher
+RELA_PAYLOAD="$(cygpath -aw dist/re-la.tar.zst)" cargo build --release --locked -p rela-launcher
 cp target/release/re-la-launcher.exe dist/re-la.exe
 # it runs before anything is unpacked: nothing but Windows' own DLLs
 if ldd dist/re-la.exe | grep -i ucrt64; then echo "dist/re-la.exe loads MSYS2 DLLs (above)"; exit 1; fi

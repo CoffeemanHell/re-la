@@ -1,6 +1,6 @@
 //! The portable re-la.exe: one file that carries the app's folder (re-la.exe, Qt, KDE's style, libmpv) as a zstd tar.
 //! The first start of a build unpacks it once to %LOCALAPPDATA%\re-la\app\<id> (id: the payload's hash); every start
-//! removes the other builds there that are not in use and runs the app from that folder, with the same arguments, and
+//! removes the other builds there that are not running and runs the app from that folder, with the same arguments, and
 //! returns its exit code. Settings and caches live elsewhere (%APPDATA%) and are not touched.
 #![cfg_attr(windows, windows_subsystem = "windows")] // no console window
 
@@ -23,8 +23,8 @@ fn base() -> Option<PathBuf> {
     Some(root.join("re-la").join("app"))
 }
 
-/// This build's folder under base, unpacked if it is not there yet. It appears whole or not at all: unpacked beside it
-/// under a name of its own, then renamed. Two first starts at once both unpack; the second rename loses and is dropped.
+/// This build's folder under base, unpacked if it is not there yet (under lock()). It appears whole or not at all:
+/// unpacked beside it under a name of its own, then renamed, so a start that dies midway leaves only that aside.
 fn unpack(base: &Path) -> io::Result<PathBuf> {
     let dir = base.join(ID);
     if dir.join(APP).is_file() {
@@ -46,17 +46,31 @@ fn unpack(base: &Path) -> io::Result<PathBuf> {
     Ok(dir)
 }
 
+/// Holds base/.lock, which every start takes while it cleans and while it unpacks and starts the app: one start cannot
+/// set aside another's folder between that one's unpack and its app's start. Once the app runs, its open files keep
+/// its folder where it is (Windows will not rename a folder while a file in it is open). Released when dropped, or
+/// by the system if the launcher dies.
+fn lock(base: &Path) -> io::Result<fs::File> {
+    fs::create_dir_all(base)?;
+    let f = fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(base.join(".lock"))?;
+    f.lock()?;
+    Ok(f)
+}
+
 /// Removes the other builds under base, and what a start that crashed mid-unpack left. Each is first renamed aside and
-/// only then deleted: Windows refuses to rename a folder while a file in it is open, so a build that is running (or
-/// being unpacked) keeps every file and goes at a later start, instead of losing the ones that happen not to be open.
+/// only then deleted: a build that is running keeps every file and goes at a later start, instead of losing the ones
+/// that happen not to be open. Under lock().
 fn clean(base: &Path) {
     let Ok(entries) = fs::read_dir(base) else {
         return;
     };
-    let mine = format!(".{ID}-");
     for (n, e) in entries.flatten().enumerate() {
         let name = e.file_name().to_string_lossy().into_owned();
-        if name == ID || name.starts_with(&mine) {
+        if name == ID || name == ".lock" {
             continue;
         }
         let gone = if name.starts_with(".trash-") {
@@ -72,16 +86,6 @@ fn clean(base: &Path) {
     }
 }
 
-/// This build's folder, then the app from it. Another build's start can set the folder aside between the two (it is
-/// not in use yet); the caller then tries once more, and it is unpacked again.
-fn start(base: &Path) -> io::Result<i32> {
-    let dir = unpack(base)?;
-    let status = process::Command::new(dir.join(APP))
-        .args(std::env::args_os().skip(1))
-        .status()?;
-    Ok(status.code().unwrap_or(1))
-}
-
 fn run() -> io::Result<i32> {
     if PAYLOAD.is_empty() {
         return Err(io::Error::other(
@@ -89,8 +93,14 @@ fn run() -> io::Result<i32> {
         ));
     }
     let base = base().ok_or_else(|| io::Error::other("LOCALAPPDATA is not set"))?;
+    let held = lock(&base)?;
     clean(&base);
-    start(&base).or_else(|_| start(&base))
+    let dir = unpack(&base)?;
+    let mut app = process::Command::new(dir.join(APP))
+        .args(std::env::args_os().skip(1))
+        .spawn()?;
+    drop(held); // the app runs: its folder is safe now
+    Ok(app.wait()?.code().unwrap_or(1))
 }
 
 fn main() {
