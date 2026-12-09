@@ -24,6 +24,14 @@ Item {
             compare(Player.theme, "broken") // the saved choice is not changed
             s.win.destroy()
         }
+        function test_basic_theme_loads() {
+            Player.theme = "basic"
+            const s = createTemporaryObject(shellComp, null)
+            verify(s.win !== null)
+            compare(App.loaded, ["basic"])
+            compare(Player.called("setStatus").length, 0)
+            s.win.destroy()
+        }
         function test_switch_theme_and_back() {
             const s = createTemporaryObject(shellComp, null)
             const first = s.win

@@ -1,0 +1,17 @@
+{
+  "name": "Basic",
+  "bg": "#111317",
+  "surface": "#1a1c20",
+  "surface2": "#222429",
+  "fg": "#eceef2",
+  "muted": "#8b909a",
+  "line": "#2b2e33",
+  "grid": "#1a1c20",
+  "accent": "#4fd1c5",
+  "accentFg": "#000000",
+  "radius": 10,
+  "font": "Inter",
+  "displayFont": "",
+  "fontSize": 13,
+  "fonts": ["fonts/Inter-Regular.ttf", "fonts/Inter-SemiBold.ttf"]
+}
