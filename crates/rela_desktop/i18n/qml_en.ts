@@ -652,9 +652,8 @@
 <context>
     <name>FavoritesPage</name>
     <message>
-        <location filename="../themes/nothing/FavoritesPage.qml" line="20"/>
         <source>ALBÜMLER %1</source>
-        <translation>ALBUMS %1</translation>
+        <translation type="vanished">ALBUMS %1</translation>
     </message>
     <message>
         <source>Albümler (%1)</source>
@@ -664,6 +663,30 @@
         <location filename="../themes/nothing/FavoritesPage.qml" line="16"/>
         <source>FAVORİLER</source>
         <translation>FAVORITES</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../themes/nothing/FavoritesPage.qml" line="19"/>
+        <source>ŞARKILAR %n</source>
+        <translation>
+            <numerusform>SONGS %n</numerusform>
+            <numerusform>SONGS %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../themes/nothing/FavoritesPage.qml" line="20"/>
+        <source>ALBÜMLER %n</source>
+        <translation>
+            <numerusform>ALBUMS %n</numerusform>
+            <numerusform>ALBUMS %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../themes/nothing/FavoritesPage.qml" line="21"/>
+        <source>SANATÇILAR %n</source>
+        <translation>
+            <numerusform>ARTISTS %n</numerusform>
+            <numerusform>ARTISTS %n</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../themes/basic/FavoritesPage.qml" line="17"/>
@@ -710,18 +733,16 @@
         <translation>No favorites yet</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/FavoritesPage.qml" line="21"/>
         <source>SANATÇILAR %1</source>
-        <translation>ARTISTS %1</translation>
+        <translation type="vanished">ARTISTS %1</translation>
     </message>
     <message>
         <source>Sanatçılar (%1)</source>
         <translation type="vanished">Artists (%1)</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/FavoritesPage.qml" line="19"/>
         <source>ŞARKILAR %1</source>
-        <translation>SONGS %1</translation>
+        <translation type="vanished">SONGS %1</translation>
     </message>
     <message>
         <source>Şarkılar (%1)</source>
@@ -775,6 +796,7 @@
     <message>
         <location filename="../themes/basic/GenresPage.qml" line="34"/>
         <location filename="../themes/default/GenresPage.qml" line="33"/>
+        <location filename="../themes/nothing/GenresPage.qml" line="24"/>
         <source>%1 · %2</source>
         <translation>%1 · %2</translation>
     </message>
@@ -1844,9 +1866,8 @@
 <context>
     <name>NowPlayingPage</name>
     <message numerus="yes">
-        <location filename="../themes/nothing/NowPlayingPage.qml" line="66"/>
         <source>%n DİNLEYİCİ</source>
-        <translation>
+        <translation type="vanished">
             <numerusform>%n LISTENER</numerusform>
             <numerusform>%n LISTENERS</numerusform>
         </translation>
@@ -1859,7 +1880,7 @@
         </translation>
     </message>
     <message>
-        <location filename="../themes/nothing/NowPlayingPage.qml" line="68"/>
+        <location filename="../themes/nothing/NowPlayingPage.qml" line="69"/>
         <source>BAĞLANTI YOK</source>
         <translation>NO CONNECTION</translation>
     </message>
@@ -1904,12 +1925,11 @@
         <translation type="vanished">No similar songs found.</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/NowPlayingPage.qml" line="66"/>
         <source>DJ %1</source>
-        <translation>DJ %1</translation>
+        <translation type="vanished">DJ %1</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/NowPlayingPage.qml" line="140"/>
+        <location filename="../themes/nothing/NowPlayingPage.qml" line="141"/>
         <source>KUYRUK BOŞ
 ALBÜMLERDEN YA DA ARAMADAN ŞARKI EKLE</source>
         <translation>THE QUEUE IS EMPTY
@@ -1925,8 +1945,8 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
     <message>
         <location filename="../themes/default/NowPlayingPage.qml" line="137"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="140"/>
-        <location filename="../themes/nothing/NowPlayingPage.qml" line="102"/>
         <location filename="../themes/nothing/NowPlayingPage.qml" line="103"/>
+        <location filename="../themes/nothing/NowPlayingPage.qml" line="104"/>
         <source>Kuyruğu playlist olarak kaydet</source>
         <translation>Save queue as playlist</translation>
     </message>
@@ -1940,7 +1960,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
     </message>
     <message>
         <location filename="../themes/default/NowPlayingPage.qml" line="142"/>
-        <location filename="../themes/nothing/NowPlayingPage.qml" line="105"/>
+        <location filename="../themes/nothing/NowPlayingPage.qml" line="106"/>
         <source>Playlist oluşturuldu: %1</source>
         <translation>Playlist created: %1</translation>
     </message>
@@ -1949,14 +1969,30 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <source>SESSİZLİK</source>
         <translation>SILENCE</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../themes/nothing/NowPlayingPage.qml" line="66"/>
+        <source>DJ %1 · %2 · %n DİNLEYİCİ</source>
+        <translation>
+            <numerusform>DJ %1 · %2 · %n LISTENER</numerusform>
+            <numerusform>DJ %1 · %2 · %n LISTENERS</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../themes/nothing/NowPlayingPage.qml" line="67"/>
+        <source>DJ %1 · %n DİNLEYİCİ</source>
+        <translation>
+            <numerusform>DJ %1 · %n LISTENER</numerusform>
+            <numerusform>DJ %1 · %n LISTENERS</numerusform>
+        </translation>
+    </message>
     <message>
-        <location filename="../themes/nothing/NowPlayingPage.qml" line="97"/>
+        <location filename="../themes/nothing/NowPlayingPage.qml" line="98"/>
         <source>SIRA %1</source>
         <translation>QUEUE %1</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/NowPlayingPage.qml" line="95"/>
-        <location filename="../themes/nothing/NowPlayingPage.qml" line="98"/>
+        <location filename="../themes/nothing/NowPlayingPage.qml" line="96"/>
+        <location filename="../themes/nothing/NowPlayingPage.qml" line="99"/>
         <source>SÖZLER</source>
         <translation>LYRICS</translation>
     </message>
@@ -1973,7 +2009,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
     </message>
     <message>
         <location filename="../themes/default/NowPlayingPage.qml" line="149"/>
-        <location filename="../themes/nothing/NowPlayingPage.qml" line="109"/>
+        <location filename="../themes/nothing/NowPlayingPage.qml" line="110"/>
         <source>Sıradakileri temizle</source>
         <translation>Clear upcoming</translation>
     </message>
@@ -1984,7 +2020,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>Nothing is playing</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/NowPlayingPage.qml" line="96"/>
+        <location filename="../themes/nothing/NowPlayingPage.qml" line="97"/>
         <source>İSTEK</source>
         <translation>REQUEST</translation>
     </message>
@@ -1996,7 +2032,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
     </message>
     <message>
         <location filename="../themes/default/NowPlayingPage.qml" line="142"/>
-        <location filename="../themes/nothing/NowPlayingPage.qml" line="105"/>
+        <location filename="../themes/nothing/NowPlayingPage.qml" line="106"/>
         <source>İşlem başarısız</source>
         <translation>Action failed</translation>
     </message>
@@ -2086,9 +2122,8 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
 <context>
     <name>PlaylistPage</name>
     <message numerus="yes">
-        <location filename="../themes/nothing/PlaylistPage.qml" line="25"/>
         <source>%n ŞARKI</source>
-        <translation>
+        <translation type="vanished">
             <numerusform>%n SONG</numerusform>
             <numerusform>%n SONGS</numerusform>
         </translation>
@@ -2098,6 +2133,14 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation type="vanished">
             <numerusform>%n song</numerusform>
             <numerusform>%n songs</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../themes/nothing/PlaylistPage.qml" line="25"/>
+        <source>%n ŞARKI · %1 · %2</source>
+        <translation>
+            <numerusform>%n SONG · %1 · %2</numerusform>
+            <numerusform>%n SONGS · %1 · %2</numerusform>
         </translation>
     </message>
     <message>
@@ -2181,9 +2224,8 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
 <context>
     <name>PlaylistsPage</name>
     <message numerus="yes">
-        <location filename="../themes/nothing/PlaylistsPage.qml" line="27"/>
         <source>%n ŞARKI</source>
-        <translation>
+        <translation type="vanished">
             <numerusform>%n SONG</numerusform>
             <numerusform>%n SONGS</numerusform>
         </translation>
@@ -2195,8 +2237,24 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
             <numerusform>%n songs</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <location filename="../themes/nothing/PlaylistsPage.qml" line="28"/>
+        <source>%n ŞARKI · %1 · %2</source>
+        <translation>
+            <numerusform>%n SONG · %1 · %2</numerusform>
+            <numerusform>%n SONGS · %1 · %2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../themes/nothing/PlaylistsPage.qml" line="29"/>
+        <source>%n ŞARKI · %1</source>
+        <translation>
+            <numerusform>%n SONG · %1</numerusform>
+            <numerusform>%n SONGS · %1</numerusform>
+        </translation>
+    </message>
     <message>
-        <location filename="../themes/nothing/PlaylistsPage.qml" line="35"/>
+        <location filename="../themes/nothing/PlaylistsPage.qml" line="37"/>
         <source>PLAYLIST YOK</source>
         <translation>NO PLAYLISTS</translation>
     </message>
@@ -2689,6 +2747,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
     <message>
         <location filename="../themes/basic/SettingsDialog.qml" line="376"/>
         <location filename="../themes/default/SettingsDialog.qml" line="289"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="262"/>
         <source>%1 GB</source>
         <translation>%1 GB</translation>
     </message>
@@ -2943,6 +3002,11 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <source>SES ÇIKIŞI</source>
         <translation>AUDIO OUTPUT</translation>
     </message>
+    <message>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="212"/>
+        <source>WASAPI EXCLUSIVE</source>
+        <translation>WASAPI EXCLUSIVE</translation>
+    </message>
     <message numerus="yes">
         <location filename="../themes/nothing/SettingsDialog.qml" line="285"/>
         <source>RE-WITH VERİLERİ: EŞİTLENDİ, %n ŞARKI.</source>
@@ -3081,6 +3145,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
     <message>
         <location filename="../themes/basic/SettingsDialog.qml" line="455"/>
         <location filename="../themes/default/SettingsDialog.qml" line="368"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="343"/>
         <source>%1 @ %2</source>
         <translation>%1 @ %2</translation>
     </message>

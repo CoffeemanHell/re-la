@@ -63,7 +63,8 @@ NowPlayingData {
             Mono {
                 Layout.maximumWidth: parent.width
                 visible: root.live && !!root.sw.dj; color: App.theme.muted
-                text: root.w.up(qsTr("DJ %1").arg(root.sw.dj) + (root.sw.show ? " · " + root.sw.show : "")) + " · " + qsTr("%n DİNLEYİCİ", "", root.sw.listeners || 0)
+                text: root.sw.show ? qsTr("DJ %1 · %2 · %n DİNLEYİCİ", "", root.sw.listeners || 0).arg(root.w.up(root.sw.dj)).arg(root.w.up(root.sw.show))
+                                    : qsTr("DJ %1 · %n DİNLEYİCİ", "", root.sw.listeners || 0).arg(root.w.up(root.sw.dj))
             }
             Mono { visible: root.live && !Subwave.online; text: qsTr("BAĞLANTI YOK"); color: App.theme.accent }
             Mono { // why the DJ picked it

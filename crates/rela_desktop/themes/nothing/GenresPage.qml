@@ -21,7 +21,7 @@ GenresData {
             model: root.genres || []
             delegate: ListRow {
                 required property var modelData
-                title: modelData.value; detail: qsTr("%n ALBÜM", "", modelData.albumCount) + " · " + qsTr("%n ŞARKI", "", modelData.songCount)
+                title: modelData.value; detail: qsTr("%1 · %2").arg(qsTr("%n ALBÜM", "", modelData.albumCount)).arg(qsTr("%n ŞARKI", "", modelData.songCount))
                 onClicked: root.w.go("genre", { name: modelData.value })
             }
             ScrollBar.vertical: Scroll {}

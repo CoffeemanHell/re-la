@@ -22,7 +22,7 @@ PlaylistData {
                 PageTitle { Layout.fillWidth: true; text: root.pl ? root.pl.name.toUpperCase() : "" }
                 Mono {
                     color: App.theme.muted
-                    text: root.pl ? qsTr("%n ŞARKI", "", root.songs.length) + " · " + root.w.fmt(root.pl.duration) + " · " + root.pl.owner.toUpperCase() : ""
+                    text: root.pl ? qsTr("%n ŞARKI · %1 · %2", "", root.songs.length).arg(root.w.fmt(root.pl.duration)).arg(root.pl.owner.toUpperCase()) : ""
                 }
                 RowLayout {
                     Layout.topMargin: 8; spacing: 8
