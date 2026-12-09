@@ -31,6 +31,12 @@ fn unpack(base: &Path) -> io::Result<PathBuf> {
         return Ok(dir);
     }
     fs::create_dir_all(base)?;
+    if dir.exists() {
+        // damaged: it was unpacked whole, so something removed the app since; set it aside and unpack again
+        let aside = base.join(format!(".trash-{}-damaged", process::id()));
+        fs::rename(&dir, &aside)?;
+        let _ = fs::remove_dir_all(aside);
+    }
     let tmp = base.join(format!(".{ID}-{}", process::id()));
     let _ = fs::remove_dir_all(&tmp);
     let done = tar::Archive::new(zstd::Decoder::new(PAYLOAD)?)
