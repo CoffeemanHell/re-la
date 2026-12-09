@@ -31,6 +31,7 @@ Item {
         Item { id: host; anchors.fill: parent }
     }
     Component { id: mainWindow; Main {} }
+    SystemPalette { id: sys }
     Component { id: nowPlaying; NowPlayingPage {} }
     Component { id: coverRate; CoverRate { item: ({ id: "s1", title: "T", userRating: 0 }) } }
     property var pages: ["HomePage", "AlbumsPage", "AlbumPage", "ArtistsPage", "ArtistPage", "GenresPage", "GenrePage",
@@ -336,6 +337,29 @@ Item {
             Player.station = {}; Subwave.active = false
             wait(500)
             verify(!m.queueOpen, "no pointer at the edge: it stays shut")
+        }
+        // ------------------------------------------------------------ the system's colors
+        function test_system_colors_follow_the_system() {
+            Player.options = { systemColors: true, themeBg: "#f4f1ea", themeAccent: "#ff0000" }
+            const m = createTemporaryObject(mainWindow, null)
+            compare(String(m.colors.window), String(sys.window))
+            const want = m.colors.contrast(sys.highlight, m.colors.window) >= 3 ? String(sys.highlight) : ""
+            if (want) compare(String(m.colors.acc), want)
+        }
+        function test_system_colors_switch() {
+            const m = look()
+            const row = named(m.settingsDialog.contentItem, "systemColors")
+            mouseClick(F.all(row, it => it.checkable === true)[0])
+            compare(lastOption("systemColors"), true)
+            Player.options = { systemColors: true }
+            verify(!named(m.settingsDialog.contentItem, "bgPick").enabled)
+            verify(!named(m.settingsDialog.contentItem, "accentPick").enabled)
+        }
+        function test_defaults_turn_system_colors_off() {
+            Player.options = { systemColors: true }
+            const m = look()
+            mouseClick(named(m.settingsDialog.contentItem, "lookDefaults"))
+            compare(lastOption("systemColors"), false)
         }
     }
 }

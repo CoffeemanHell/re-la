@@ -268,6 +268,7 @@ pub(crate) fn default_options() -> Map<String, Value> {
         "themeAccent": "",
         "accentFromCover": false,
         "queuePinned": false,
+        "systemColors": false, // the system's window and accent colors in place of those two
     })
     .as_object()
     .cloned()

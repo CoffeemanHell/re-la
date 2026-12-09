@@ -27,9 +27,12 @@ ApplicationWindow {
     font.family: App.theme.font || Qt.application.font.family
 
     // ---------------------------------------------------------------- colors: the user's background and accent
+    // with systemColors, the system's window and accent colors in place of the user's two (and following them live)
+    readonly property bool systemColors: Player.options.systemColors === true
+    SystemPalette { id: systemPalette }
     readonly property ThemeColors colors: ThemeColors {
-        bg: Player.options.themeBg
-        accent: Player.options.themeAccent
+        bg: win.systemColors ? String(systemPalette.window) : Player.options.themeBg
+        accent: win.systemColors ? String(systemPalette.highlight) : Player.options.themeAccent
         fromCover: Player.options.accentFromCover === true
         coverColor: coverTint.color
     }

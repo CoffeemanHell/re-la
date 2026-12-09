@@ -60,7 +60,7 @@ Dialog {
                 onClicked: Player.setOption(cr.key, modelData)
             }
         }
-        Button { objectName: cr.prefix + "Pick"; text: qsTr("Seç…"); onClicked: d.pickColor(cr.key, cr.current) }
+        Button { objectName: cr.prefix + "Pick"; text: qsTr("Seç…"); enabled: cr.enabled; onClicked: d.pickColor(cr.key, cr.current) }
     }
     property alias colorDialog: colorDlg
     function pickColor(key, c) { colorDlg.key = key; colorDlg.selectedColor = c; colorDlg.open() }
@@ -262,12 +262,21 @@ Dialog {
                         Layout.fillWidth: true
                         text: qsTr("Zemin ve vurgu rengini seç. Yazı, yüzey ve çizgi renkleri bunlardan hesaplanır ve her seçimde okunur kalır.")
                     }
+                    SwitchRow {
+                        objectName: "systemColors"
+                        label: qsTr("Sistem renklerini kullan")
+                        hint: qsTr("Zemin ve vurgu sistem temasından gelir; sistem teması değişince uygulama da değişir.")
+                        checked: Player.options.systemColors === true
+                        onToggled: on => Player.setOption("systemColors", on)
+                    }
                     ColorRow {
+                        enabled: Player.options.systemColors !== true
                         label: qsTr("Zemin"); key: "themeBg"; prefix: "bg"
                         current: d.w.colors.window
                         presets: ["#111317", "#15110e", "#1a1020", "#0f1a14", "#f4f1ea"]
                     }
                     ColorRow {
+                        enabled: Player.options.systemColors !== true
                         label: qsTr("Vurgu"); key: "themeAccent"; prefix: "accent"
                         current: Player.options.themeAccent || d.w.colors.defaultAccent
                         presets: ["#4fd1c5", "#f0a04b", "#e0607e", "#7aa2ff", "#9bd35a"]
@@ -288,6 +297,7 @@ Dialog {
                                 Player.setOption("themeBg", String(d.w.colors.defaultBg))
                                 Player.setOption("themeAccent", String(d.w.colors.defaultAccent))
                                 Player.setOption("accentFromCover", false)
+                                Player.setOption("systemColors", false)
                             }
                         }
                     }

@@ -1839,12 +1839,14 @@ fn basic_theme_options_survive_a_restart() {
     c.set_option("themeAccent", "#e0607e".into());
     c.set_option("accentFromCover", true.into());
     c.set_option("queuePinned", true.into());
+    c.set_option("systemColors", true.into());
     let again = T::with("basic-look", t.dir.clone(), t.settings.clone());
     let o = again.c.snapshot().options;
     assert_eq!(o["themeBg"], json!("#f4f1ea"));
     assert_eq!(o["themeAccent"], json!("#e0607e"));
     assert_eq!(o["accentFromCover"], json!(true));
     assert_eq!(o["queuePinned"], json!(true));
+    assert_eq!(o["systemColors"], json!(true));
 }
 
 // ---------------------------------------------------------------- the song cache, offline, transcodes

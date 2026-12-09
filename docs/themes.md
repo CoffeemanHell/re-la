@@ -1,6 +1,6 @@
 # Themes
 
-Three themes are built in: **Default** (the one a new install starts with: the system's Qt Quick Controls look with the pages in a top bar), **Nothing** (black and white, dot-matrix font, red accent) and **Basic** (the same on every platform: Qt's Basic style, its own font and icons, the background and accent picked in the settings, the queue at the window's right edge and the playing song on the left while browsing).
+Three themes are built in: **Default** (the one a new install starts with: the system's Qt Quick Controls look with the pages in a top bar), **Nothing** (black and white, dot-matrix font, red accent) and **Basic** (the same on every platform: Qt's Basic style, its own font and icons, the background and accent picked in the settings or taken from the system's colors, the queue at the window's right edge and the playing song on the left while browsing).
 
 On Windows every theme draws with KDE's Breeze: the app sets the `org.kde.desktop` style, the Breeze widget style and the Breeze icon theme, all shipped in the zip. On Linux the system's style and icons are used, as before. If a theme cannot load, re-la opens Default instead and says why at the bottom.
 
