@@ -2,6 +2,7 @@
 // artist: a getArtists / search3 / getStarred2 artist entry.
 import QtQuick
 import QtQuick.Controls.Basic
+import "controls"
 import QtQuick.Layouts
 import Rela
 

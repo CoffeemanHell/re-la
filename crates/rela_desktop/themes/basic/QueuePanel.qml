@@ -3,6 +3,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
+import "controls"
 import QtQuick.Layouts
 import Rela
 
@@ -11,10 +12,14 @@ Pane {
     objectName: "queuePanel"
     property var w // the window
     readonly property bool pointerIn: hover.hovered
-    padding: 8
+    // a card, 8 px in from the window's edges; a line around it when it lies over a page
+    topInset: 8; bottomInset: 8; rightInset: 8
+    padding: 8; topPadding: 16; bottomPadding: 16; rightPadding: 16
     background: Rectangle {
-        color: root.palette.window
-        Rectangle { width: 1; height: parent.height; color: root.palette.mid }
+        radius: 12
+        color: root.palette.base
+        border.width: root.w && !root.w.queuePushes ? 1 : 0
+        border.color: root.palette.mid
     }
     HoverHandler { id: hover }
 

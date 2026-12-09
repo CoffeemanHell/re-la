@@ -2,6 +2,7 @@
 // the window's own panel at the right edge (Main), and narrows the lyrics while it is open.
 import QtQuick
 import QtQuick.Controls.Basic
+import "controls"
 import QtQuick.Layouts
 import QtQuick.Effects
 import shared
@@ -111,7 +112,7 @@ NowPlayingData {
         Frame {
             Layout.fillWidth: true; Layout.fillHeight: true
             // one surface under all the tabs
-            background: Rectangle { color: Qt.rgba(palette.base.r, palette.base.g, palette.base.b, 0.55); radius: 8 }
+            background: Rectangle { color: Qt.rgba(palette.base.r, palette.base.g, palette.base.b, 0.55); radius: 12 }
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 6

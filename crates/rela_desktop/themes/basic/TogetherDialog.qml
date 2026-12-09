@@ -1,6 +1,7 @@
 // Listening together: who is online and whom they follow (those listening to me first), and the relay switches.
 import QtQuick
 import QtQuick.Controls.Basic
+import "controls"
 import QtQuick.Layouts
 import Rela
 

@@ -1,6 +1,7 @@
 // Internet radio stations (getInternetRadioStations). Click plays the stream; the queue waits.
 import QtQuick
 import QtQuick.Controls.Basic
+import "controls"
 import QtQuick.Layouts
 import shared
 import Rela

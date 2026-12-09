@@ -5,6 +5,7 @@
 // Everything comes from the re-la singletons (Player, Sync, Subwave, App). Pages reach the window as ApplicationWindow.window.
 import QtQuick
 import QtQuick.Controls.Basic
+import "controls"
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import QtCore
@@ -243,6 +244,7 @@ ApplicationWindow {
                 spacing: 10
                 Cover {
                     Layout.preferredWidth: 56; Layout.preferredHeight: 56
+                    radius: 8
                     art: Player.station.id ? "" : Player.current.coverArt || ""
                     url: win.live ? Subwave.coverUrl : ""
                     TapHandler { onTapped: win.go("nowplaying") }
@@ -405,7 +407,7 @@ ApplicationWindow {
         }
         Loader {
             id: view
-            anchors { left: nowPanel.right; right: parent.right; top: parent.top; bottom: parent.bottom }
+            anchors { left: nowPanel.right; leftMargin: nowPanel.visible ? 8 : 0; right: parent.right; top: parent.top; bottom: parent.bottom }
             NumberAnimation on opacity { id: fade; from: 0; to: 1; duration: 120; running: false }
         }
         TapHandler {

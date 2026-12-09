@@ -1,0 +1,19 @@
+// A rounded button: a soft fill, the accent when highlighted; flat ones show a fill only under the pointer.
+import QtQuick
+import QtQuick.Controls.Basic as B
+
+B.Button {
+    id: c
+    horizontalPadding: 14
+    palette.brightText: c.highlighted ? c.palette.highlightedText : c.palette.buttonText // text on a checked or highlighted one
+    background: Rectangle {
+        implicitWidth: 64; implicitHeight: 36
+        radius: 8
+        readonly property color fg: c.palette.buttonText
+        visible: !c.flat || c.down || c.checked || c.highlighted || c.hovered
+        color: c.highlighted ? (c.down ? Qt.darker(c.palette.highlight, 1.15) : c.hovered ? Qt.lighter(c.palette.highlight, 1.08) : c.palette.highlight)
+             : Qt.tint(c.flat ? "transparent" : c.palette.button,
+                       Qt.rgba(fg.r, fg.g, fg.b, c.down ? 0.16 : c.hovered || c.checked ? 0.08 : 0))
+        opacity: c.enabled ? 1 : 0.5
+    }
+}

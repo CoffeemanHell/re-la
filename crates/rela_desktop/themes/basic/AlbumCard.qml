@@ -3,6 +3,7 @@
 // album: a getAlbumList2 / getArtist entry (or a ListModel row with the same roles).
 import QtQuick
 import QtQuick.Controls.Basic
+import "controls"
 import QtQuick.Layouts
 import shared
 import Rela

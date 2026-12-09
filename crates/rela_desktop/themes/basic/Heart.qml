@@ -2,6 +2,7 @@
 // item: a song, album or artist object (its `starred` is the starting state); kind picks the id parameter.
 import QtQuick
 import QtQuick.Controls.Basic
+import "controls"
 import shared
 
 ToolButton {

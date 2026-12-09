@@ -2,5 +2,6 @@
 // a tag in one as HTML (an <img> there fetches from anywhere).
 import QtQuick
 import QtQuick.Controls.Basic
+import "controls"
 
 Label { textFormat: Text.PlainText }

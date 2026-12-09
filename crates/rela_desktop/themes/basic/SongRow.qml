@@ -2,6 +2,7 @@
 // Right click or ⋮ opens the song menu. list: the songs this row belongs to: double click plays the list from this row.
 import QtQuick
 import QtQuick.Controls.Basic
+import "controls"
 import QtQuick.Layouts
 import Rela
 

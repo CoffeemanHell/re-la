@@ -2,6 +2,7 @@
 // item: the song. The parent places it (anchors.right / anchors.bottom on the cover).
 import QtQuick
 import QtQuick.Controls.Basic
+import "controls"
 
 Rectangle {
     id: cr

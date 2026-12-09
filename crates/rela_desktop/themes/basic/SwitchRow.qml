@@ -1,6 +1,7 @@
 // A setting with a switch: label and hint on the left, the switch on the right.
 import QtQuick
 import QtQuick.Controls.Basic
+import "controls"
 import QtQuick.Layouts
 
 RowLayout {

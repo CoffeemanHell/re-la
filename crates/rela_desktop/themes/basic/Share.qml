@@ -1,6 +1,7 @@
 // Share link for a song or album (createShare), copied to the clipboard.
 import QtQuick
 import QtQuick.Controls.Basic
+import "controls"
 import shared
 import Rela
 

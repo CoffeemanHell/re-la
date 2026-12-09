@@ -1,6 +1,7 @@
 // Search (search3): artists, albums and songs. The toolbar field updates args while this page is open.
 import QtQuick
 import QtQuick.Controls.Basic
+import "controls"
 import QtQuick.Layouts
 import shared
 

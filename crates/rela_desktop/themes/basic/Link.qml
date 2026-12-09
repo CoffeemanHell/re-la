@@ -1,6 +1,7 @@
 // Text that opens a page when clicked (artist, album). Plain text when there is nowhere to go.
 import QtQuick
 import QtQuick.Controls.Basic
+import "controls"
 
 Plain {
     id: link

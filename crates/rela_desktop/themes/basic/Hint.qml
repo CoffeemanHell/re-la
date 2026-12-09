@@ -1,6 +1,7 @@
 // Small grey explanation under a setting; hidden while empty.
 import QtQuick
 import QtQuick.Controls.Basic
+import "controls"
 import QtQuick.Layouts
 
 Plain {

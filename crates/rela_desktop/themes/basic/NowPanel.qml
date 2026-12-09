@@ -2,6 +2,7 @@
 // the lyrics under them. A SUB/WAVE station shows its song and live lyrics; a plain station only its name.
 import QtQuick
 import QtQuick.Controls.Basic
+import "controls"
 import QtQuick.Layouts
 import shared
 import Rela
@@ -12,14 +13,15 @@ NowPlayingData {
     readonly property bool song: !Player.station.id && !!root.cur.id
     readonly property bool nothing: !Player.station.id && !root.cur.id
 
-    Rectangle {
-        anchors.fill: parent
-        color: palette.window
-        Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: palette.mid }
+    Rectangle { // a card, 8 px in from the window's edges
+        id: card
+        anchors { fill: parent; leftMargin: 8; topMargin: 8; bottomMargin: 8 }
+        radius: 12
+        color: palette.base
     }
 
     ColumnLayout {
-        anchors.fill: parent; anchors.margins: 16
+        anchors.fill: card; anchors.margins: 16
         spacing: 4
         Cover {
             objectName: "nowPanelCover"

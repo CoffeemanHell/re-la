@@ -2,6 +2,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
+import "controls"
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import shared
@@ -181,7 +182,7 @@ Dialog {
             id: catList
             Layout.preferredWidth: 190; Layout.fillHeight: true
             Layout.topMargin: 16
-            readonly property var icons: ({ "Genel": "configure", "Görünüm": "color-management", "Çalma": "audio-volume-high", "DJ": "media-playlist-shuffle",
+            readonly property var icons: ({ "Genel": "configure", "Görünüm": "color-picker", "Çalma": "audio-volume-high", "DJ": "media-playlist-shuffle",
                                             "Önbellek": "drive-harddisk", "Klavye": "input-keyboard",
                                             "Scrobble": "view-statistics", "Hesap": "user-identity", "Hakkında": "help-about" })
             // the DJ's four pages sit under "DJ", indented and without an icon

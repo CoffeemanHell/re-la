@@ -2,6 +2,7 @@
 // as the bar, and rows size themselves to ListView.view.width - rightMargin.
 import QtQuick
 import QtQuick.Controls.Basic
+import "controls"
 
 ScrollBar {
     onParentChanged: { const f = parent as Flickable; if (f && f.rightMargin === 0) f.rightMargin = Qt.binding(() => width) }

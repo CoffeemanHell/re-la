@@ -1,6 +1,7 @@
 // Page state overlay: a spinner while loading, "Yüklenemedi" with a retry button after a failure.
 import QtQuick
 import QtQuick.Controls.Basic
+import "controls"
 import QtQuick.Layouts
 
 Item {
