@@ -5,6 +5,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")] // no console window
 
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 use std::{fs, io, process};
 
 static PAYLOAD: &[u8] = include_bytes!(env!("RELA_PAYLOAD_FILE"));
@@ -121,9 +122,9 @@ fn run() -> io::Result<i32> {
         ));
     }
     let base = base().ok_or_else(|| io::Error::other("LOCALAPPDATA is not set"))?;
-    let code = launch(&base, false)?;
-    if code == NO_LIBRARY {
-        return launch(&base, true); // a library of this build is gone: unpacked again, once
+    let (code, made) = launch(&base, None)?;
+    if code == NO_LIBRARY && made.is_some() {
+        return Ok(launch(&base, made)?.0); // a library of this build is gone: unpacked again, once
     }
     Ok(code)
 }
@@ -135,19 +136,23 @@ const NO_LIBRARY: i32 = if cfg!(windows) {
     127
 };
 
-/// The app from this build's folder (unpacked first if it is not there, or `fresh`), and its exit code.
-fn launch(base: &Path, fresh: bool) -> io::Result<i32> {
+/// The app from this build's folder (unpacked first if it is not there), its exit code and when that folder was made.
+/// `broken`: the folder made then lacks a library; set aside if it is still that one. Another start may have removed
+/// it meanwhile (it was not in use) or put a new one there: then that is used, or it is unpacked anew.
+fn launch(base: &Path, broken: Option<SystemTime>) -> io::Result<(i32, Option<SystemTime>)> {
     let held = lock(base)?;
     clean(base);
-    if fresh {
+    let made = |dir: &Path| fs::metadata(dir).and_then(|m| m.created()).ok();
+    if broken.is_some() && made(&base.join(ID)) == broken {
         set_aside(base)?;
     }
     let dir = unpack(base)?;
+    let when = made(&dir); // the folder this start runs, before another start can replace it
     let mut app = process::Command::new(dir.join(APP))
         .args(std::env::args_os().skip(1))
         .spawn()?;
     drop(held); // the app runs: its folder is safe now
-    Ok(app.wait()?.code().unwrap_or(1))
+    Ok((app.wait()?.code().unwrap_or(1), when))
 }
 
 fn main() {
