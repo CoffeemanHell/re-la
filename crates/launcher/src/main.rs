@@ -70,13 +70,29 @@ fn lock(base: &Path) -> io::Result<fs::File> {
 /// Removes the other builds under base, and what a start that crashed mid-unpack left. Each is first renamed aside and
 /// only then deleted: a build that is running keeps every file and goes at a later start, instead of losing the ones
 /// that happen not to be open. Under lock().
+/// A build (its id), one being unpacked (".<id>-<pid>") or one set aside (".trash-..."): what clean() may remove. Anything
+/// else under base is not the launcher's, and stays.
+fn ours(name: &str) -> bool {
+    let id = |s: &str| {
+        s.len() == 16
+            && s.bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    };
+    id(name)
+        || name.starts_with(".trash-")
+        || name
+            .strip_prefix('.')
+            .and_then(|n| n.split_once('-'))
+            .is_some_and(|(i, pid)| id(i) && pid.parse::<u32>().is_ok())
+}
+
 fn clean(base: &Path) {
     let Ok(entries) = fs::read_dir(base) else {
         return;
     };
     for (n, e) in entries.flatten().enumerate() {
         let name = e.file_name().to_string_lossy().into_owned();
-        if name == ID || name == ".lock" {
+        if name == ID || !ours(&name) {
             continue;
         }
         let gone = if name.starts_with(".trash-") {
@@ -130,6 +146,30 @@ fn main() {
                 };
             }
             process::exit(1);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn cleans_only_its_own() {
+        for name in [
+            "0123456789abcdef",
+            ".0123456789abcdef-4242",
+            ".trash-4242-3",
+        ] {
+            assert!(super::ours(name), "{name}");
+        }
+        for name in [
+            ".lock",
+            "themes",
+            "notes.txt",
+            "0123456789ABCDEF",
+            "0123456789abcde",
+            ".0123456789abcdef-x",
+        ] {
+            assert!(!super::ours(name), "{name}");
         }
     }
 }
