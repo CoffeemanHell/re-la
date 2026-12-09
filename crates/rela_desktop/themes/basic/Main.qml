@@ -34,7 +34,7 @@ ApplicationWindow {
     readonly property ThemeColors colors: ThemeColors {
         bg: win.systemColors ? String(systemPalette.window) : Player.options.themeBg
         accent: win.systemColors ? String(systemPalette.highlight) : Player.options.themeAccent
-        fromCover: Player.options.accentFromCover === true
+        fromCover: !win.systemColors && Player.options.accentFromCover === true // the system's accent wins; the choice is kept
         coverColor: coverTint.color
     }
     // the playing cover's color, read only while the accent follows it; a station without SUB/WAVE has no cover

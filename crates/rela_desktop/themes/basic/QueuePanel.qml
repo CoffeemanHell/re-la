@@ -27,7 +27,7 @@ Pane {
         anchors.fill: parent
         spacing: 6
         RowLayout {
-            Plain { text: qsTr("Sıra  %1").arg(Player.queueLength); font.weight: Font.DemiBold; Layout.fillWidth: true; Layout.leftMargin: 4 }
+            Plain { text: qsTr("Sıra  %n", "", Player.queueLength); font.weight: Font.DemiBold; Layout.fillWidth: true; Layout.leftMargin: 4 }
             ToolButton {
                 objectName: "queueSave"
                 visible: Player.queueLength > 0

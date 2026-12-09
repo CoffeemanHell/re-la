@@ -266,7 +266,7 @@
         <translation>03 · SIMILAR ARTISTS</translation>
     </message>
     <message>
-        <location filename="../themes/basic/ArtistPage.qml" line="89"/>
+        <location filename="../themes/basic/ArtistPage.qml" line="96"/>
         <location filename="../themes/default/ArtistPage.qml" line="88"/>
         <source>Albümler</source>
         <translation>Albums</translation>
@@ -277,25 +277,25 @@
         <translation>SIMILAR ARTISTS:</translation>
     </message>
     <message>
-        <location filename="../themes/basic/ArtistPage.qml" line="99"/>
+        <location filename="../themes/basic/ArtistPage.qml" line="106"/>
         <location filename="../themes/default/ArtistPage.qml" line="98"/>
         <source>Benzer sanatçılar</source>
         <translation>Similar artists</translation>
     </message>
     <message>
-        <location filename="../themes/basic/ArtistPage.qml" line="62"/>
+        <location filename="../themes/basic/ArtistPage.qml" line="64"/>
         <location filename="../themes/default/ArtistPage.qml" line="61"/>
         <source>Benzer sanatçılar:</source>
         <translation>Similar artists:</translation>
     </message>
     <message>
-        <location filename="../themes/basic/ArtistPage.qml" line="72"/>
+        <location filename="../themes/basic/ArtistPage.qml" line="79"/>
         <location filename="../themes/default/ArtistPage.qml" line="71"/>
         <source>Diskografiyi çal</source>
         <translation>Play discography</translation>
     </message>
     <message>
-        <location filename="../themes/basic/ArtistPage.qml" line="74"/>
+        <location filename="../themes/basic/ArtistPage.qml" line="81"/>
         <location filename="../themes/default/ArtistPage.qml" line="73"/>
         <source>Diğer</source>
         <translation>More</translation>
@@ -306,7 +306,7 @@
         <translation>PLAY DISCOGRAPHY</translation>
     </message>
     <message>
-        <location filename="../themes/basic/ArtistPage.qml" line="83"/>
+        <location filename="../themes/basic/ArtistPage.qml" line="90"/>
         <location filename="../themes/default/ArtistPage.qml" line="82"/>
         <source>Popüler</source>
         <translation>Popular</translation>
@@ -317,7 +317,7 @@
         <translation>ARTIST RADIO</translation>
     </message>
     <message>
-        <location filename="../themes/basic/ArtistPage.qml" line="73"/>
+        <location filename="../themes/basic/ArtistPage.qml" line="80"/>
         <location filename="../themes/default/ArtistPage.qml" line="72"/>
         <source>Sanatçı radyosu</source>
         <translation>Artist radio</translation>
@@ -657,7 +657,6 @@
         <translation>ALBUMS %1</translation>
     </message>
     <message>
-        <location filename="../themes/basic/FavoritesPage.qml" line="22"/>
         <location filename="../themes/default/FavoritesPage.qml" line="21"/>
         <source>Albümler (%1)</source>
         <translation>Albums (%1)</translation>
@@ -672,6 +671,30 @@
         <location filename="../themes/default/FavoritesPage.qml" line="16"/>
         <source>Favoriler</source>
         <translation>Favorites</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../themes/basic/FavoritesPage.qml" line="21"/>
+        <source>Şarkılar (%n)</source>
+        <translation>
+            <numerusform>Songs (%n)</numerusform>
+            <numerusform>Songs (%n)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../themes/basic/FavoritesPage.qml" line="22"/>
+        <source>Albümler (%n)</source>
+        <translation>
+            <numerusform>Albums (%n)</numerusform>
+            <numerusform>Albums (%n)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../themes/basic/FavoritesPage.qml" line="23"/>
+        <source>Sanatçılar (%n)</source>
+        <translation>
+            <numerusform>Artists (%n)</numerusform>
+            <numerusform>Artists (%n)</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../themes/nothing/FavoritesPage.qml" line="54"/>
@@ -690,7 +713,6 @@
         <translation>ARTISTS %1</translation>
     </message>
     <message>
-        <location filename="../themes/basic/FavoritesPage.qml" line="23"/>
         <location filename="../themes/default/FavoritesPage.qml" line="22"/>
         <source>Sanatçılar (%1)</source>
         <translation>Artists (%1)</translation>
@@ -701,7 +723,6 @@
         <translation>SONGS %1</translation>
     </message>
     <message>
-        <location filename="../themes/basic/FavoritesPage.qml" line="21"/>
         <location filename="../themes/default/FavoritesPage.qml" line="20"/>
         <source>Şarkılar (%1)</source>
         <translation>Songs (%1)</translation>
@@ -750,6 +771,11 @@
             <numerusform>%n album</numerusform>
             <numerusform>%n albums</numerusform>
         </translation>
+    </message>
+    <message>
+        <location filename="../themes/basic/GenresPage.qml" line="34"/>
+        <source>%1 · %2</source>
+        <translation>%1 · %2</translation>
     </message>
     <message numerus="yes">
         <location filename="../themes/nothing/GenresPage.qml" line="24"/>
@@ -814,7 +840,7 @@
         <translation>THE LIBRARY IS EMPTY</translation>
     </message>
     <message>
-        <location filename="../themes/basic/HomePage.qml" line="68"/>
+        <location filename="../themes/basic/HomePage.qml" line="69"/>
         <location filename="../themes/default/HomePage.qml" line="67"/>
         <source>Kütüphane boş</source>
         <translation>The library is empty</translation>
@@ -825,7 +851,7 @@
         <translation>RANDOM</translation>
     </message>
     <message>
-        <location filename="../themes/basic/HomePage.qml" line="14"/>
+        <location filename="../themes/basic/HomePage.qml" line="15"/>
         <location filename="../themes/default/HomePage.qml" line="13"/>
         <source>Rastgele</source>
         <translation>Random</translation>
@@ -836,7 +862,7 @@
         <translation>RECENTLY PLAYED</translation>
     </message>
     <message>
-        <location filename="../themes/basic/HomePage.qml" line="13"/>
+        <location filename="../themes/basic/HomePage.qml" line="14"/>
         <location filename="../themes/default/HomePage.qml" line="12"/>
         <source>Son dinlenenler</source>
         <translation>Recently played</translation>
@@ -847,7 +873,7 @@
         <translation>ALL</translation>
     </message>
     <message>
-        <location filename="../themes/basic/HomePage.qml" line="41"/>
+        <location filename="../themes/basic/HomePage.qml" line="42"/>
         <location filename="../themes/default/HomePage.qml" line="40"/>
         <source>Tümü</source>
         <translation>All</translation>
@@ -858,7 +884,7 @@
         <translation>RECENTLY ADDED</translation>
     </message>
     <message>
-        <location filename="../themes/basic/HomePage.qml" line="13"/>
+        <location filename="../themes/basic/HomePage.qml" line="14"/>
         <location filename="../themes/default/HomePage.qml" line="12"/>
         <source>Yeni eklenenler</source>
         <translation>Recently added</translation>
@@ -869,7 +895,7 @@
         <translation>MOST PLAYED</translation>
     </message>
     <message>
-        <location filename="../themes/basic/HomePage.qml" line="14"/>
+        <location filename="../themes/basic/HomePage.qml" line="15"/>
         <location filename="../themes/default/HomePage.qml" line="13"/>
         <source>Çok dinlenenler</source>
         <translation>Most played</translation>
@@ -1825,7 +1851,6 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../themes/basic/NowPlayingPage.qml" line="88"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="79"/>
         <source>%n dinleyici</source>
         <translation>
@@ -1846,8 +1871,24 @@
         <source>BENZER ŞARKI BULUNAMADI</source>
         <translation type="vanished">NO SIMILAR SONGS FOUND</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../themes/basic/NowPlayingPage.qml" line="88"/>
+        <source>DJ %1 · %2 · %n dinleyici</source>
+        <translation>
+            <numerusform>DJ %1 · %2 · %n listener</numerusform>
+            <numerusform>DJ %1 · %2 · %n listeners</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../themes/basic/NowPlayingPage.qml" line="89"/>
+        <source>DJ %1 · %n dinleyici</source>
+        <translation>
+            <numerusform>DJ %1 · %n listener</numerusform>
+            <numerusform>DJ %1 · %n listeners</numerusform>
+        </translation>
+    </message>
     <message>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="90"/>
+        <location filename="../themes/basic/NowPlayingPage.qml" line="91"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="81"/>
         <source>Bağlantı yok</source>
         <translation>No connection</translation>
@@ -1861,7 +1902,6 @@
         <translation type="vanished">No similar songs found.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="88"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="79"/>
         <location filename="../themes/nothing/NowPlayingPage.qml" line="66"/>
         <source>DJ %1</source>
@@ -1912,7 +1952,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>LYRICS</translation>
     </message>
     <message>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="124"/>
+        <location filename="../themes/basic/NowPlayingPage.qml" line="125"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="122"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="129"/>
         <source>Sözler</source>
@@ -1941,7 +1981,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>REQUEST</translation>
     </message>
     <message>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="125"/>
+        <location filename="../themes/basic/NowPlayingPage.qml" line="126"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="123"/>
         <source>İstek</source>
         <translation>Request</translation>
@@ -2046,7 +2086,6 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../themes/basic/PlaylistPage.qml" line="26"/>
         <location filename="../themes/default/PlaylistPage.qml" line="25"/>
         <source>%n şarkı</source>
         <translation>
@@ -2069,6 +2108,14 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <location filename="../themes/nothing/PlaylistPage.qml" line="30"/>
         <source>KARIŞTIR</source>
         <translation>SHUFFLE</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../themes/basic/PlaylistPage.qml" line="26"/>
+        <source>%n şarkı · %1 · %2</source>
+        <translation>
+            <numerusform>%n song · %1 · %2</numerusform>
+            <numerusform>%n songs · %1 · %2</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../themes/basic/PlaylistPage.qml" line="31"/>
@@ -2134,7 +2181,6 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../themes/basic/PlaylistsPage.qml" line="43"/>
         <location filename="../themes/default/PlaylistsPage.qml" line="42"/>
         <source>%n şarkı</source>
         <translation>
@@ -2152,8 +2198,24 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <source>PLAYLIST&apos;LER</source>
         <translation>PLAYLISTS</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../themes/basic/PlaylistsPage.qml" line="44"/>
+        <source>%n şarkı · %1 · %2</source>
+        <translation>
+            <numerusform>%n song · %1 · %2</numerusform>
+            <numerusform>%n songs · %1 · %2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../themes/basic/PlaylistsPage.qml" line="45"/>
+        <source>%n şarkı · %1</source>
+        <translation>
+            <numerusform>%n song · %1</numerusform>
+            <numerusform>%n songs · %1</numerusform>
+        </translation>
+    </message>
     <message>
-        <location filename="../themes/basic/PlaylistsPage.qml" line="51"/>
+        <location filename="../themes/basic/PlaylistsPage.qml" line="53"/>
         <location filename="../themes/default/PlaylistsPage.qml" line="50"/>
         <source>Playlist yok</source>
         <translation>No playlists</translation>
@@ -2179,9 +2241,16 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
 <context>
     <name>QueuePanel</name>
     <message>
-        <location filename="../themes/basic/QueuePanel.qml" line="30"/>
         <source>Sıra  %1</source>
-        <translation>Queue  %1</translation>
+        <translation type="vanished">Queue  %1</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../themes/basic/QueuePanel.qml" line="30"/>
+        <source>Sıra  %n</source>
+        <translation>
+            <numerusform>Queue  %n</numerusform>
+            <numerusform>Queue  %n</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../themes/basic/QueuePanel.qml" line="35"/>
@@ -2423,7 +2492,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>%1 S</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="322"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="323"/>
         <location filename="../themes/default/SettingsDialog.qml" line="236"/>
         <source>%1 sn</source>
         <translation>%1 s</translation>
@@ -2437,7 +2506,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../themes/basic/SettingsDialog.qml" line="382"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="383"/>
         <location filename="../themes/default/SettingsDialog.qml" line="296"/>
         <source>%n şarkı</source>
         <translation>
@@ -2451,7 +2520,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>0 = GAPLESS AND BIT-PERFECT TRANSITION.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="323"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="324"/>
         <location filename="../themes/default/SettingsDialog.qml" line="237"/>
         <source>0 = boşluksuz (gapless) ve bit-perfect geçiş.</source>
         <translation>0 = gapless and bit-perfect transition.</translation>
@@ -2478,13 +2547,13 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>SIZE LIMIT</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="317"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="318"/>
         <location filename="../themes/default/SettingsDialog.qml" line="231"/>
         <source>Bağlı değil</source>
         <translation>Not connected</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="372"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="373"/>
         <location filename="../themes/default/SettingsDialog.qml" line="286"/>
         <source>Boyut sınırı</source>
         <translation>Size limit</translation>
@@ -2500,7 +2569,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>DJ MODE</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="352"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="353"/>
         <location filename="../themes/default/SettingsDialog.qml" line="266"/>
         <source>DJ modu</source>
         <translation>DJ mode</translation>
@@ -2511,19 +2580,19 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>WHEN FULL, THE SONG NOT PLAYED FOR THE LONGEST IS DELETED.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="404"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="405"/>
         <location filename="../themes/default/SettingsDialog.qml" line="318"/>
         <source>Değiştirmek için kısayola bas, sonra yeni tuşlara. Vazgeçmek: Esc.</source>
         <translation>To change one, click the shortcut, then press the new keys. To cancel: Esc.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="437"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="438"/>
         <location filename="../themes/default/SettingsDialog.qml" line="351"/>
         <source>Dinlediklerin Navidrome&apos;a (ve sunucuda bağlıysa Last.fm / ListenBrainz&apos;e) gider.</source>
         <translation>What you listen to goes to Navidrome (and to Last.fm / ListenBrainz if the server is linked to them).</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="370"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="371"/>
         <location filename="../themes/default/SettingsDialog.qml" line="284"/>
         <source>Dinlediğin ve sıradaki şarkılar diske iner. Sunucuya ulaşılamayınca uygulama son kuyrukla açılır, inen şarkılar çalar. Kendin atladığın bir şarkı bir kez çalarken, bir kez de önbellek için iner.</source>
         <translation>The songs you play and the upcoming ones are saved to disk. When the server can&apos;t be reached, the app opens with the last queue and plays the saved songs. A song you skip to yourself downloads twice: once to play, once for the cache.</translation>
@@ -2537,6 +2606,11 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <location filename="../themes/basic/SettingsDialog.qml" line="191"/>
         <source>Görünüm</source>
         <translation>Appearance</translation>
+    </message>
+    <message>
+        <location filename="../themes/basic/SettingsDialog.qml" line="241"/>
+        <source>%1 px</source>
+        <translation>%1 px</translation>
     </message>
     <message>
         <location filename="../themes/basic/SettingsDialog.qml" line="247"/>
@@ -2592,12 +2666,22 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>The accent color comes from the playing song&apos;s cover. With no cover, your accent is used.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="293"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="294"/>
         <source>Renkleri ilk hâline getirir.</source>
         <translation>Puts the colors back as they were.</translation>
     </message>
+    <message>
+        <location filename="../themes/basic/SettingsDialog.qml" line="331"/>
+        <source>WASAPI Exclusive</source>
+        <translation>WASAPI Exclusive</translation>
+    </message>
+    <message>
+        <location filename="../themes/basic/SettingsDialog.qml" line="376"/>
+        <source>%1 GB</source>
+        <translation>%1 GB</translation>
+    </message>
     <message numerus="yes">
-        <location filename="../themes/basic/SettingsDialog.qml" line="395"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="396"/>
         <location filename="../themes/default/SettingsDialog.qml" line="309"/>
         <source>re-with verileri: eşitlendi, %n şarkı.</source>
         <translation>
@@ -2606,7 +2690,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../themes/basic/SettingsDialog.qml" line="397"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="398"/>
         <location filename="../themes/default/SettingsDialog.qml" line="311"/>
         <source>re-with verileri: yarım kaldı, %n şarkı. Kalanı sonraki eşitlemede gelir.</source>
         <translation>
@@ -2615,25 +2699,25 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         </translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="399"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="400"/>
         <location filename="../themes/default/SettingsDialog.qml" line="313"/>
         <source>Ses analizi ve ses seviyeleri re-with&apos;ten iner ve diskte kalır. Dalga biçimlerinin en eskileri sınır dolunca silinir, şarkı çalınca yeniden iner. Şarkı önbelleğini temizlemek bunları silmez.</source>
         <translation>Sound analysis and loudness come from re-with and stay on disk. The oldest waveforms are deleted when the limit is reached and come back as a song plays. Clearing the song cache does not delete them.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="439"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="440"/>
         <location filename="../themes/default/SettingsDialog.qml" line="353"/>
         <source>Dinlenenleri gönder</source>
         <translation>Scrobble plays</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="388"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="389"/>
         <location filename="../themes/default/SettingsDialog.qml" line="302"/>
         <source>Diskte: %1</source>
         <translation>On disk: %1</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="373"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="374"/>
         <location filename="../themes/default/SettingsDialog.qml" line="287"/>
         <source>Dolunca en uzun süredir dinlenmeyen silinir.</source>
         <translation>When full, the song not played for the longest is deleted.</translation>
@@ -2677,7 +2761,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>OFF IN EXCLUSIVE MODE: ONLY ONE DECK CAN HOLD THE SOUND CARD.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="323"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="324"/>
         <location filename="../themes/default/SettingsDialog.qml" line="237"/>
         <source>Exclusive modda kapalı: ses kartını tek deck tutabilir.</source>
         <translation>Off in exclusive mode: only one deck can hold the sound card.</translation>
@@ -2758,13 +2842,13 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>HOW MANY UPCOMING SONGS IN THE QUEUE TO KEEP READY ON DISK.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="375"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="376"/>
         <location filename="../themes/default/SettingsDialog.qml" line="289"/>
         <source>Kapalı</source>
         <translation>Off</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="322"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="323"/>
         <location filename="../themes/default/SettingsDialog.qml" line="236"/>
         <source>Kapalı · gapless</source>
         <translation>Off · gapless</translation>
@@ -2782,19 +2866,19 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>When a lossless file&apos;s spectrum is cut as lossy encoding or upsampling leaves it, the playing song&apos;s details say so. It is a guess: a 320 kbps MP3 cannot be told from a CD, and some masters are cut on their own.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="343"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="344"/>
         <location filename="../themes/default/SettingsDialog.qml" line="257"/>
         <source>Kuyruk bitmeden benzer şarkılar eklenir. Nasıl seçileceğini DJ modu belirler.</source>
         <translation>Similar songs are added before the queue ends. DJ mode decides how they are picked.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="353"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="354"/>
         <location filename="../themes/default/SettingsDialog.qml" line="267"/>
         <source>Kapalıyken Navidrome&apos;un benzer şarkıları olduğu gibi eklenir. Açıkken Navidrome&apos;un benzerleri dil, tür ve geçişe göre yumuşakça yeniden sıralanır.</source>
         <translation>Off: Navidrome&apos;s similar songs are added as they come. On: Navidrome&apos;s similar songs are gently reordered by language, genre and transition.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="383"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="384"/>
         <location filename="../themes/default/SettingsDialog.qml" line="297"/>
         <source>Kuyrukta sıradaki kaç şarkı diskte hazır olsun.</source>
         <translation>How many upcoming songs in the queue to keep ready on disk.</translation>
@@ -2805,19 +2889,19 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>AUTO CONTINUE</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="342"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="343"/>
         <location filename="../themes/default/SettingsDialog.qml" line="256"/>
         <source>Otomatik devam</source>
         <translation>Auto continue</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="336"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="337"/>
         <location filename="../themes/default/SettingsDialog.qml" line="250"/>
         <source>Ses seviyesi eşitleme</source>
         <translation>Loudness normalization</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="337"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="338"/>
         <location filename="../themes/default/SettingsDialog.qml" line="251"/>
         <source>re-with&apos;in ölçtüğü loudness ile şarkılar -18 LUFS hedefine çekilir; tepe payı yetmezse daha az yükseltilir. Albüm sırayla çalarken tek bir albüm kazancı kullanılır, şarkılar arasındaki fark korunur. Limiter yok, tepe noktası kırpılmaz.</source>
         <translation>Songs are moved toward -18 LUFS by the loudness re-with measured, raised less when peak headroom runs out. An album played in order gets one gain for all its songs, so their differences stay. No limiter, peaks are never clipped.</translation>
@@ -2866,19 +2950,19 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>DEFAULT</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="331"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="332"/>
         <location filename="../themes/default/SettingsDialog.qml" line="245"/>
         <source>Ses kartını uygulamaya ayırır, Windows mikseri atlanır: bit-perfect.</source>
         <translation>Gives the sound card to the app alone, skipping the Windows mixer: bit-perfect.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="311"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="312"/>
         <location filename="../themes/default/SettingsDialog.qml" line="225"/>
         <source>Ses çıkışı</source>
         <translation>Audio output</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="312"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="313"/>
         <location filename="../themes/default/SettingsDialog.qml" line="226"/>
         <source>Sesin çalacağı aygıt.</source>
         <translation>The device that plays the sound.</translation>
@@ -2890,7 +2974,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>System tray</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="429"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="430"/>
         <location filename="../themes/default/SettingsDialog.qml" line="343"/>
         <source>Standart</source>
         <translation>Default</translation>
@@ -2932,7 +3016,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>Theme</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="389"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="390"/>
         <location filename="../themes/default/SettingsDialog.qml" line="303"/>
         <source>Temizle</source>
         <translation>Clear</translation>
@@ -2944,7 +3028,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>An icon stays in the tray; closing the window doesn&apos;t stop the music. To quit: right-click the icon. When off, closing the window quits the app.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="420"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="421"/>
         <location filename="../themes/default/SettingsDialog.qml" line="334"/>
         <source>Tuşlara bas…</source>
         <translation>Press keys…</translation>
@@ -2961,7 +3045,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>BUILT: %1</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="461"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="462"/>
         <location filename="../themes/default/SettingsDialog.qml" line="375"/>
         <source>Yapı tarihi: %1</source>
         <translation>Built: %1</translation>
@@ -2984,6 +3068,11 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
     </message>
     <message>
         <location filename="../themes/basic/SettingsDialog.qml" line="455"/>
+        <source>%1 @ %2</source>
+        <translation>%1 @ %2</translation>
+    </message>
+    <message>
+        <location filename="../themes/basic/SettingsDialog.qml" line="456"/>
         <location filename="../themes/default/SettingsDialog.qml" line="369"/>
         <source>Çıkış yap</source>
         <translation>Log out</translation>
@@ -3005,7 +3094,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>Cache</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="380"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="381"/>
         <location filename="../themes/default/SettingsDialog.qml" line="294"/>
         <source>Önden inen</source>
         <translation>Download ahead</translation>
@@ -3026,31 +3115,31 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>A PLAY COUNTS ONCE HALF OF THE SONG (AT MOST 4 MINUTES) HAS PLAYED.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="446"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="447"/>
         <location filename="../themes/default/SettingsDialog.qml" line="360"/>
         <source>Şarkı başlayınca sunucuya ne çaldığını bildirir.</source>
         <translation>Tells the server what is playing when a song starts.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="321"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="322"/>
         <location filename="../themes/default/SettingsDialog.qml" line="235"/>
         <source>Şarkı geçişi (crossfade)</source>
         <translation>Crossfade</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="396"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="397"/>
         <location filename="../themes/default/SettingsDialog.qml" line="310"/>
         <source>re-with verileri: henüz eşitlenmedi.</source>
         <translation>re-with data: not synced yet.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="440"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="441"/>
         <location filename="../themes/default/SettingsDialog.qml" line="354"/>
         <source>Şarkının yarısı (en fazla 4 dakikası) çalınca bir dinleme sayılır.</source>
         <translation>A play counts once half of the song (at most 4 minutes) has played.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="445"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="446"/>
         <location filename="../themes/default/SettingsDialog.qml" line="359"/>
         <source>Şimdi çalıyor bilgisini gönder</source>
         <translation>Send now playing</translation>
@@ -3061,13 +3150,13 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>SEND NOW PLAYING</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="358"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="359"/>
         <location filename="../themes/default/SettingsDialog.qml" line="272"/>
         <source>DJ ayarlarını ilk hâline getirir.</source>
         <translation>Puts the DJ settings back as they came.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="359"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="360"/>
         <location filename="../themes/default/SettingsDialog.qml" line="273"/>
         <source>Varsayılanlara dön</source>
         <translation>Back to defaults</translation>
@@ -3126,7 +3215,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
     </message>
     <message>
         <location filename="../themes/basic/SettingsDialog.qml" line="129"/>
-        <location filename="../themes/basic/SettingsDialog.qml" line="296"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="297"/>
         <location filename="../themes/default/SettingsDialog.qml" line="90"/>
         <source>Varsayılana dön</source>
         <translation>Reset to default</translation>
@@ -3244,137 +3333,137 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
 <context>
     <name>SongInfo</name>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="23"/>
+        <location filename="../themes/shared/SongInfo.qml" line="25"/>
         <source>Parça Adı</source>
         <translation>Track Name</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="24"/>
+        <location filename="../themes/shared/SongInfo.qml" line="26"/>
         <source>Albüm</source>
         <translation>Album</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="25"/>
+        <location filename="../themes/shared/SongInfo.qml" line="27"/>
         <source>Sanatçılar</source>
         <translation>Artists</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="26"/>
+        <location filename="../themes/shared/SongInfo.qml" line="28"/>
         <source>Albüm sanatçıları</source>
         <translation>Album artists</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="27"/>
+        <location filename="../themes/shared/SongInfo.qml" line="29"/>
         <source>Besteciler</source>
         <translation>Composers</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="28"/>
+        <location filename="../themes/shared/SongInfo.qml" line="30"/>
         <source>Türler</source>
         <translation>Genres</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="29"/>
+        <location filename="../themes/shared/SongInfo.qml" line="31"/>
         <source>Süre</source>
         <translation>Length</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="30"/>
+        <location filename="../themes/shared/SongInfo.qml" line="32"/>
         <source>Yorum</source>
         <translation>Comment</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="31"/>
+        <location filename="../themes/shared/SongInfo.qml" line="33"/>
         <source>Yıl</source>
         <translation>Year</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="32"/>
+        <location filename="../themes/shared/SongInfo.qml" line="34"/>
         <source>Parça numarası</source>
         <translation>Track number</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="33"/>
+        <location filename="../themes/shared/SongInfo.qml" line="35"/>
         <source>Disk numarası</source>
         <translation>Disc number</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="34"/>
+        <location filename="../themes/shared/SongInfo.qml" line="36"/>
         <source>Dosya yolu</source>
         <translation>File path</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="35"/>
+        <location filename="../themes/shared/SongInfo.qml" line="37"/>
         <source>İçerik türü</source>
         <translation>Content type</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="36"/>
+        <location filename="../themes/shared/SongInfo.qml" line="38"/>
         <source>Dosya tipi</source>
         <translation>File type</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="37"/>
+        <location filename="../themes/shared/SongInfo.qml" line="39"/>
         <source>Bit hızı</source>
         <translation>Bit rate</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="37"/>
+        <location filename="../themes/shared/SongInfo.qml" line="39"/>
         <source>%1 kbps</source>
         <translation>%1 kbps</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="38"/>
+        <location filename="../themes/shared/SongInfo.qml" line="40"/>
         <source>Örnekleme</source>
         <translation>Sample rate</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="38"/>
+        <location filename="../themes/shared/SongInfo.qml" line="40"/>
         <source>%1 kHz</source>
         <translation>%1 kHz</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="39"/>
+        <location filename="../themes/shared/SongInfo.qml" line="41"/>
         <source>Bit derinliği</source>
         <translation>Bit depth</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="39"/>
+        <location filename="../themes/shared/SongInfo.qml" line="41"/>
         <source>%1 bit</source>
         <translation>%1 bit</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="40"/>
+        <location filename="../themes/shared/SongInfo.qml" line="42"/>
         <source>Kanallar</source>
         <translation>Channels</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="41"/>
+        <location filename="../themes/shared/SongInfo.qml" line="43"/>
         <source>Boyut</source>
         <translation>Size</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="42"/>
+        <location filename="../themes/shared/SongInfo.qml" line="44"/>
         <source>Çalma sayısı</source>
         <translation>Play count</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="43"/>
+        <location filename="../themes/shared/SongInfo.qml" line="45"/>
         <source>Eklenme</source>
         <translation>Added</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="44"/>
+        <location filename="../themes/shared/SongInfo.qml" line="46"/>
         <source>ReplayGain</source>
         <translation>ReplayGain</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="45"/>
+        <location filename="../themes/shared/SongInfo.qml" line="47"/>
         <source>parça %1 dB</source>
         <translation>track %1 dB</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="45"/>
+        <location filename="../themes/shared/SongInfo.qml" line="47"/>
         <source>parça %1 dB, albüm %2 dB</source>
         <translation>track %1 dB, album %2 dB</translation>
     </message>
@@ -3449,7 +3538,6 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>  →  LISTENING TO YOU</translation>
     </message>
     <message>
-        <location filename="../themes/basic/TogetherDialog.qml" line="64"/>
         <location filename="../themes/default/TogetherDialog.qml" line="63"/>
         <source>  →  seni dinliyor</source>
         <translation>  →  listening to you</translation>
@@ -3505,6 +3593,16 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>When you start listening to someone, you hear what they play at the same second.</translation>
     </message>
     <message>
+        <location filename="../themes/basic/TogetherDialog.qml" line="64"/>
+        <source>%1  →  seni dinliyor</source>
+        <translation>%1  →  listening to you</translation>
+    </message>
+    <message>
+        <location filename="../themes/basic/TogetherDialog.qml" line="65"/>
+        <source>%1  →  %2</source>
+        <translation>%1  →  %2</translation>
+    </message>
+    <message>
         <location filename="../themes/basic/TogetherDialog.qml" line="20"/>
         <location filename="../themes/default/TogetherDialog.qml" line="19"/>
         <source>Birlikte dinle</source>
@@ -3516,13 +3614,13 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>WHEN YOU START LISTENING TO SOMEONE, YOU HEAR WHAT THEY PLAY AT THE SAME SECOND.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/TogetherDialog.qml" line="78"/>
+        <location filename="../themes/basic/TogetherDialog.qml" line="80"/>
         <location filename="../themes/default/TogetherDialog.qml" line="77"/>
         <source>Dinle</source>
         <translation>Listen</translation>
     </message>
     <message>
-        <location filename="../themes/basic/TogetherDialog.qml" line="78"/>
+        <location filename="../themes/basic/TogetherDialog.qml" line="80"/>
         <location filename="../themes/default/TogetherDialog.qml" line="77"/>
         <source>Dinliyorsun</source>
         <translation>Listening</translation>
@@ -3538,7 +3636,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>LISTENING</translation>
     </message>
     <message>
-        <location filename="../themes/basic/TogetherDialog.qml" line="95"/>
+        <location filename="../themes/basic/TogetherDialog.qml" line="97"/>
         <location filename="../themes/default/TogetherDialog.qml" line="94"/>
         <source>Gizli</source>
         <translation>Hidden</translation>
@@ -3554,7 +3652,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>LISTENERS CAN CONTROL</translation>
     </message>
     <message>
-        <location filename="../themes/basic/TogetherDialog.qml" line="89"/>
+        <location filename="../themes/basic/TogetherDialog.qml" line="91"/>
         <location filename="../themes/default/TogetherDialog.qml" line="88"/>
         <source>Katılanlar kontrol edebilir</source>
         <translation>Listeners can control</translation>
@@ -3581,7 +3679,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>YOUR LISTENERS CAN CHANGE THE SONG, PAUSE AND EDIT THE QUEUE.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/TogetherDialog.qml" line="90"/>
+        <location filename="../themes/basic/TogetherDialog.qml" line="92"/>
         <location filename="../themes/default/TogetherDialog.qml" line="89"/>
         <source>Seni dinleyenler şarkı değiştirebilir, duraklatabilir, kuyruğu düzenleyebilir.</source>
         <translation>Your listeners can change the song, pause and edit the queue.</translation>
@@ -3592,7 +3690,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>YOU DON&apos;T SHOW IN THE ONLINE LIST; NOBODY CAN START LISTENING TO YOU.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/TogetherDialog.qml" line="96"/>
+        <location filename="../themes/basic/TogetherDialog.qml" line="98"/>
         <location filename="../themes/default/TogetherDialog.qml" line="95"/>
         <source>Çevrimiçi listesinde görünmezsin, kimse seni dinlemeye başlayamaz.</source>
         <translation>You don&apos;t show in the online list; nobody can start listening to you.</translation>

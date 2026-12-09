@@ -9,10 +9,12 @@ QtObject {
     property var rows: []
     property bool failed: false
 
+    property int asked: 0 // the latest load: an older reply that comes in after it is dropped
     function load(id) {
         rows = []
         failed = false
-        Player.get(owner, "getSong", { id: id }, r => r ? rows = build(r.song) : failed = true)
+        const n = ++asked
+        Player.get(owner, "getSong", { id: id }, r => { if (n === asked) r ? rows = build(r.song) : failed = true })
     }
     function names(list) { return (list || []).map(a => a.name).filter(n => n).join(", ") }
     function clock(t) { t = Math.floor(t || 0); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0") }

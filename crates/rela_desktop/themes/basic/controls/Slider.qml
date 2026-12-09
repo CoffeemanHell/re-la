@@ -26,6 +26,8 @@ B.Slider {
         implicitWidth: size; implicitHeight: size
         radius: size / 2
         color: c.enabled ? c.palette.windowText : c.palette.mid
+        border.width: c.visualFocus ? 3 : 0 // keyboard focus: the accent around the knob
+        border.color: c.palette.highlight
         Behavior on implicitWidth { NumberAnimation { duration: 100 } }
     }
 }

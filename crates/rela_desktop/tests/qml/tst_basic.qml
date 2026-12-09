@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtTest
 import "../../themes/basic"
+import "../../themes/basic/controls" as BC
 import Rela
 import shared
 
@@ -34,6 +35,17 @@ Item {
     SystemPalette { id: sys }
     Component { id: nowPlaying; NowPlayingPage {} }
     Component { id: albumPage; AlbumPage {} }
+    Component { id: artistPage; ArtistPage {} }
+    Component { id: homePage; HomePage {} }
+    Component { id: link; Link { text: "Gone" } }
+    Component { id: songInfo; SongInfo {} }
+    Component { id: bcButton; BC.Button { text: "Go" } }
+    Component { id: bcFlat; BC.Button { text: "Go"; flat: true } }
+    Component { id: bcDelegate; BC.ItemDelegate { text: "Row"; width: 200 } }
+    Component { id: bcSwitch; BC.Switch {} }
+    Component { id: bcSlider; BC.Slider {} }
+    Component { id: bcMenuItem; BC.MenuItem { text: "Item"; width: 200 } }
+    ThemeColors { id: tc }
     Component { id: coverRate; CoverRate { item: ({ id: "s1", title: "T", userRating: 0 }) } }
     property var pages: ["HomePage", "AlbumsPage", "AlbumPage", "ArtistsPage", "ArtistPage", "GenresPage", "GenrePage",
                          "FavoritesPage", "PlaylistsPage", "PlaylistPage", "TracksPage", "RadioPage", "SearchPage", "NowPlayingPage"]
@@ -363,6 +375,103 @@ Item {
             const m = look()
             mouseClick(named(m.settingsDialog.contentItem, "lookDefaults"))
             compare(lastOption("systemColors"), false)
+        }
+        // ------------------------------------------------------------ keyboard focus shows on every control
+        // keyboard focus needs an active window that has drawn the item; the first focus after that can be lost
+        function focusable(it) {
+            win.requestActivate()
+            tryVerify(() => win.active, 5000, "active")
+            waitForRendering(it)
+        }
+        function test_controls_show_focus_data() {
+            return [{ tag: "button", comp: bcButton, part: "background" }, { tag: "flat", comp: bcFlat, part: "background" },
+                    { tag: "delegate", comp: bcDelegate, part: "background" }, { tag: "switch", comp: bcSwitch, part: "indicator" },
+                    { tag: "slider", comp: bcSlider, part: "handle" }]
+        }
+        function test_controls_show_focus(d) {
+            const c = createTemporaryObject(d.comp, host)
+            focusable(c)
+            const before = c[d.part].visible ? c[d.part].border.width : 0
+            // the window may hand focus back as it turns active: ask again until it holds
+            tryVerify(() => { if (!c.activeFocus) c.forceActiveFocus(Qt.TabFocusReason); return c.visualFocus }, 5000, "visualFocus " + c.activeFocus + " " + c.focusReason + " " + win.activeFocusItem)
+            verify(c[d.part].visible && c[d.part].border.width > before, d.tag + " border " + c[d.part].border.width)
+        }
+        function test_menu_item_highlight_readable() {
+            const m = createTemporaryObject(bcMenuItem, host)
+            m.highlighted = true
+            const b = m.background.color, w = m.palette.window
+            const under = Qt.rgba(w.r + (b.r - w.r) * b.a, w.g + (b.g - w.g) * b.a, w.b + (b.b - w.b) * b.a, 1)
+            verify(tc.contrast(m.contentItem.color, under) >= 4.5, "contrast " + tc.contrast(m.contentItem.color, under))
+        }
+        // ------------------------------------------------------------ links take the keyboard too
+        function test_link_keyboard() {
+            const l = createTemporaryObject(link, host)
+            focusable(l)
+            let n = 0
+            l.activated.connect(() => n++)
+            verify(l.activeFocusOnTab, "tab")
+            tryVerify(() => { if (!l.activeFocus) l.forceActiveFocus(Qt.TabFocusReason); return l.activeFocus })
+            keyClick(Qt.Key_Return)
+            keyClick(Qt.Key_Space)
+            compare(n, 2)
+            verify(l.font.underline, "focus shows")
+            l.active = false
+            verify(!l.activeFocusOnTab, "inactive tab")
+        }
+        // ------------------------------------------------------------ system colors win over the cover
+        function test_system_colors_suppress_cover() {
+            Player.options = { systemColors: true, accentFromCover: true }
+            const m = look()
+            verify(!m.colors.fromCover)
+            const sw = named(m.settingsDialog.contentItem, "fromCover")
+            tryVerify(() => sw !== null)
+            verify(!sw.enabled, "cover switch off while the system colors rule")
+            compare(Player.options.accentFromCover, true) // kept for later
+        }
+        // ------------------------------------------------------------ narrow artist page, big home cards
+        function test_artist_actions_fit_a_narrow_page() {
+            Player.replies = { getArtist: { artist: { id: "ar1", name: "The Stranglers", album: [] } } }
+            page = createTemporaryObject(artistPage, host, { args: { id: "ar1" }, width: 392, height: 600 })
+            tryVerify(() => F.all(page, it => it.objectName === "artistActions").length === 1)
+            const row = F.all(page, it => it.objectName === "artistActions")[0]
+            waitForRendering(page)
+            const kids = row.children.filter(k => k.visible && k.width > 0)
+            compare(kids.length, 4) // heart, play, radio, more
+            for (const k of kids) {
+                const p = k.mapToItem(page, 0, 0)
+                verify(p.x >= 0 && p.x + k.width <= page.width, (k.text || k.objectName) + " at " + p.x + "+" + k.width)
+            }
+        }
+        function test_home_strip_fits_big_cards() {
+            Player.options = { gridSize: 240 }
+            Player.replies = { getAlbumList2: { albumList2: { album: [{ id: "al1", name: "A", artist: "B" }] } } }
+            page = make(homePage, {})
+            const lists = () => F.all(page, it => it instanceof ListView && it.orientation === ListView.Horizontal)
+            tryVerify(() => lists().length > 0 && lists()[0].count > 0)
+            const l = lists()[0], card = l.itemAtIndex(0)
+            tryVerify(() => l.height > 0) // laid out
+            verify(l.height >= card.height, "strip " + l.height + " card " + card.height)
+        }
+        // ------------------------------------------------------------ a station without SUB/WAVE shows no song lyrics
+        function test_np_no_song_lyrics_on_station() {
+            Player.current = { id: "s1", title: "Queued" }
+            Player.station = { id: "st1", name: "Radio" }
+            page = make(nowPlaying, {})
+            const ly = named(page, "npLyrics")
+            verify(!ly.visible && !ly.active)
+        }
+        // ------------------------------------------------------------ song info: the last asked song wins
+        function test_song_info_late_reply_dropped() {
+            const i = createTemporaryObject(songInfo, host, { owner: host })
+            Player.hold = true
+            Player.replies = {}
+            i.load("a") // will fail, and late
+            Player.replies = { getSong: { song: { id: "b", title: "B" } } }
+            i.load("b")
+            const h = Player.held; Player.held = []; Player.hold = false
+            h.reverse().forEach(f => f())
+            compare(i.rows.find(r => r.key === "title").value, "B")
+            verify(!i.failed)
         }
         // ------------------------------------------------------------ narrow pages (1000 px, queue pinned: 392 px)
         function test_album_actions_fit_a_narrow_page() {

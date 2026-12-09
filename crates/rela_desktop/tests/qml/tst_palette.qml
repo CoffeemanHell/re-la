@@ -55,6 +55,22 @@ Item {
             wait(100)
             compare(c.color.a, 0)
         }
+        // ordinary buttons sit on surface2: their text must read there too, not only on the window (mid grays)
+        function test_surfaces_keep_text_readable_data() { return ["#757575", "#808080", "#6a6a6a", "#111317", "#f6efb0"].map(b => ({ tag: b, bg: b })) }
+        function test_surfaces_keep_text_readable(d) {
+            const p = make({ bg: d.bg })
+            for (const k of ["surface", "surface2"])
+                verify(p.contrast(p.fg, p[k]) >= 4.5, k + " " + p.contrast(p.fg, p[k]))
+        }
+        // the same cover again after it was dropped: Qt may answer from its own cache without imageLoaded
+        function test_same_cover_again() {
+            const c = createTemporaryObject(coverComp, parent, { source: Qt.resolvedUrl("red.png") })
+            tryVerify(() => c.color.a > 0, 3000)
+            c.source = ""
+            compare(c.color.a, 0)
+            c.source = Qt.resolvedUrl("red.png")
+            tryVerify(() => c.color.a > 0, 3000)
+        }
         function test_palette_falls_back_without_cover() {
             const p = make({ bg: "#111317", accent: "#4fd1c5", coverColor: "transparent", fromCover: true })
             compare(String(p.acc), "#4fd1c5")

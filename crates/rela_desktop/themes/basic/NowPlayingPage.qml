@@ -85,7 +85,8 @@ NowPlayingData {
             Plain {
                 Layout.alignment: Qt.AlignLeft; Layout.leftMargin: left.edge; Layout.maximumWidth: left.side; elide: Text.ElideRight
                 visible: root.live && !!root.sw.dj; color: palette.placeholderText
-                text: qsTr("DJ %1").arg(root.sw.dj) + (root.sw.show ? " · " + root.sw.show : "") + " · " + qsTr("%n dinleyici", "", root.sw.listeners || 0)
+                text: root.sw.show ? qsTr("DJ %1 · %2 · %n dinleyici", "", root.sw.listeners || 0).arg(root.sw.dj).arg(root.sw.show)
+                                    : qsTr("DJ %1 · %n dinleyici", "", root.sw.listeners || 0).arg(root.sw.dj)
             }
             Plain { Layout.alignment: Qt.AlignLeft; Layout.leftMargin: left.edge; visible: root.live && !Subwave.online; text: qsTr("Bağlantı yok"); color: "#e5484d" }
             Link {
@@ -134,8 +135,8 @@ NowPlayingData {
                 Lyrics {
                     objectName: "npLyrics"
                     Layout.fillWidth: true; Layout.fillHeight: true
-                    visible: !root.live
-                    song: root.cur; active: !root.live
+                    visible: !Player.station.id // a station without SUB/WAVE has no song lyrics; with it, the tabs above
+                    song: root.cur; active: !Player.station.id
                 }
             }
         }

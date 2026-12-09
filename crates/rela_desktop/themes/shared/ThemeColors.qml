@@ -38,9 +38,15 @@ QtObject {
         while (contrast(c, window) < 3 && t > 0) { t = Math.max(0, t - 0.05); c = mix(fg, window, t) }
         return c
     }
-    readonly property color surface: mix(window, fg, 0.04)
-    readonly property color surface2: mix(window, fg, 0.08)
-    readonly property color line: mix(window, fg, 0.12)
+    // a step from the window toward the text; where that would cost the text its 4.5:1 (mid grays), the step goes the
+    // other way, which only adds contrast
+    function step(t) {
+        const up = mix(window, fg, t)
+        return contrast(fg, up) >= 4.5 ? up : mix(window, Qt.color(dark ? "#000000" : "#ffffff"), t)
+    }
+    readonly property color surface: step(0.04)
+    readonly property color surface2: step(0.08)
+    readonly property color line: step(0.12)
     // the accent in use: the cover's or the user's, made lighter (dark background) or darker until it stands out
     readonly property color acc: {
         const cover = Qt.color(coverColor || "transparent")

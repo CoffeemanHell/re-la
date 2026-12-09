@@ -12,14 +12,17 @@ Item {
     opacity: 0
     enabled: false
 
+    property url _last // the cover asked for before this one: dropped even if it is still loading
     onSourceChanged: {
         _color = "transparent"
+        if (String(_last) !== "" && _last !== source)
+            canvas.unloadImage(_last)
+        _last = source
         if (String(source) === "")
             return
-        if (canvas.isImageLoaded(source))
-            canvas.requestPaint()
-        else
+        if (!canvas.isImageLoaded(source))
             canvas.loadImage(source)
+        canvas.requestPaint() // a cover Qt still holds may come back without imageLoaded; onPaint waits for the rest
     }
     Canvas {
         id: canvas

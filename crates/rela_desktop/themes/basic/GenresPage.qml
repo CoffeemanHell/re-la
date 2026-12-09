@@ -31,7 +31,7 @@ GenresData {
                 RowLayout {
                     anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10
                     Plain { Layout.fillWidth: true; elide: Text.ElideRight; text: row.modelData.value; font.weight: Font.Medium }
-                    Plain { text: qsTr("%n albüm", "", row.modelData.albumCount) + " · " + qsTr("%n şarkı", "", row.modelData.songCount); color: palette.placeholderText }
+                    Plain { text: qsTr("%1 · %2").arg(qsTr("%n albüm", "", row.modelData.albumCount)).arg(qsTr("%n şarkı", "", row.modelData.songCount)); color: palette.placeholderText }
                 }
             }
             ScrollBar.vertical: Scroll {}

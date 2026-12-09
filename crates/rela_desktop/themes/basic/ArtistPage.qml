@@ -26,11 +26,13 @@ ArtistData {
             id: col
             x: 24; y: 24; width: parent.width - 48
             spacing: 12
+            // narrow (a small window with the queue pinned): a smaller cover, the actions as icons that wrap
+            readonly property bool narrow: width < 640
 
             RowLayout {
                 spacing: 24
                 Cover {
-                    Layout.preferredWidth: 200; Layout.preferredHeight: 200; Layout.alignment: Qt.AlignTop
+                    Layout.preferredWidth: col.narrow ? 120 : 200; Layout.preferredHeight: Layout.preferredWidth; Layout.alignment: Qt.AlignTop
                     art: root.artist ? root.artist.coverArt || "" : ""; radius: 8
                 }
                 ColumnLayout {
@@ -65,12 +67,17 @@ ArtistData {
                             Link { required property var modelData; text: modelData.name; onActivated: root.w.go("artist", { id: modelData.id }) }
                         }
                     }
-                    RowLayout {
-                        Layout.topMargin: 8
+                    Flow {
+                        objectName: "artistActions"
+                        Layout.fillWidth: true; Layout.topMargin: 8
                         spacing: 8
+                        component Act: Button {
+                            display: col.narrow ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
+                            ToolTip.visible: hovered && col.narrow; ToolTip.text: text; ToolTip.delay: 500
+                        }
                         Heart { item: root.artist; kind: "artist" }
-                        Button { text: qsTr("Diskografiyi çal"); icon.source: "icons/media-playback-start.svg"; highlighted: true; enabled: Sync.canControl && root.artist !== null; onClicked: artistMenu.act.playAll(false) }
-                        Button { text: qsTr("Sanatçı radyosu"); icon.source: "icons/media-playlist-shuffle.svg"; enabled: Sync.canControl; onClicked: root.radio() }
+                        Act { text: qsTr("Diskografiyi çal"); icon.source: "icons/media-playback-start.svg"; highlighted: true; enabled: Sync.canControl && root.artist !== null; onClicked: artistMenu.act.playAll(false) }
+                        Act { text: qsTr("Sanatçı radyosu"); icon.source: "icons/media-playlist-shuffle.svg"; enabled: Sync.canControl; onClicked: root.radio() }
                         Button { text: "⋯"; implicitWidth: implicitHeight; enabled: root.artist !== null; onClicked: artistMenu.popup(); ToolTip.visible: hovered; ToolTip.text: qsTr("Diğer"); ToolTip.delay: 500 }
                     }
                 }
