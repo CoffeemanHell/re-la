@@ -347,6 +347,7 @@ Dialog {
                 Page {
                     name: "Hakkında"
                     Dots { text: "NSYNC"; font.pixelSize: 24 }
+                    Mono { text: qsTr("SÜRÜM: %1").arg(App.version || qsTr("GELİŞTİRME")); color: App.theme.muted }
                     Mono { text: qsTr("YAPI TARİHİ: %1").arg(App.buildDate); color: App.theme.muted }
                 }
             }

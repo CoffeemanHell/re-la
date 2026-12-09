@@ -2783,11 +2783,13 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
     </message>
     <message>
         <location filename="../themes/basic/SettingsDialog.qml" line="462"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="375"/>
         <source>Sürüm: %1</source>
         <translation>Version: %1</translation>
     </message>
     <message>
         <location filename="../themes/basic/SettingsDialog.qml" line="462"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="375"/>
         <source>geliştirme</source>
         <translation>development</translation>
     </message>
@@ -3036,6 +3038,16 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>DEFAULT</translation>
     </message>
     <message>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="350"/>
+        <source>SÜRÜM: %1</source>
+        <translation>VERSION: %1</translation>
+    </message>
+    <message>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="350"/>
+        <source>GELİŞTİRME</source>
+        <translation>DEVELOPMENT</translation>
+    </message>
+    <message>
         <location filename="../themes/basic/SettingsDialog.qml" line="332"/>
         <location filename="../themes/default/SettingsDialog.qml" line="245"/>
         <source>Ses kartını uygulamaya ayırır, Windows mikseri atlanır: bit-perfect.</source>
@@ -3126,13 +3138,13 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>How the app looks.</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/SettingsDialog.qml" line="350"/>
+        <location filename="../themes/nothing/SettingsDialog.qml" line="351"/>
         <source>YAPI TARİHİ: %1</source>
         <translation>BUILT: %1</translation>
     </message>
     <message>
         <location filename="../themes/basic/SettingsDialog.qml" line="463"/>
-        <location filename="../themes/default/SettingsDialog.qml" line="375"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="376"/>
         <source>Yapı tarihi: %1</source>
         <translation>Built: %1</translation>
     </message>

@@ -372,6 +372,7 @@ Dialog {
                 Page {
                     name: "Hakkında"
                     Plain { text: "re-la"; font.weight: Font.DemiBold }
+                    Hint { text: qsTr("Sürüm: %1").arg(App.version || qsTr("geliştirme")) }
                     Hint { text: qsTr("Yapı tarihi: %1").arg(App.buildDate) }
                 }
             }
