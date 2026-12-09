@@ -20,6 +20,7 @@ Rating 1.0 Rating.qml
 SearchData 1.0 SearchData.qml
 SongInfo 1.0 SongInfo.qml
 TrackColumns 1.0 TrackColumns.qml
+ThemeColors 1.0 ThemeColors.qml
 TracksData 1.0 TracksData.qml
 singleton Columns 1.0 Columns.qml
 singleton DjKnobs 1.0 DjKnobs.qml
