@@ -1,11 +1,19 @@
 // A rounded button: a soft fill, the accent when highlighted; flat ones show a fill only under the pointer.
 import QtQuick
 import QtQuick.Controls.Basic as B
+import QtQuick.Controls.impl
 
 B.Button {
     id: c
     horizontalPadding: 14
-    palette.brightText: c.highlighted ? c.palette.highlightedText : c.palette.buttonText // text on a checked or highlighted one
+    // on the accent: the accent's text color (the style would take brightText, the window's text)
+    readonly property color ink: c.highlighted ? c.palette.highlightedText : c.flat && !c.down ? c.palette.windowText : c.palette.buttonText
+    icon.color: ink
+    contentItem: IconLabel {
+        spacing: c.spacing; mirrored: c.mirrored; display: c.display
+        icon: c.icon; text: c.text; font: c.font
+        color: c.ink
+    }
     background: Rectangle {
         implicitWidth: 64; implicitHeight: 36
         radius: 8
