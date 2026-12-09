@@ -1447,7 +1447,7 @@
         <translation>CONNECT</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="462"/>
+        <location filename="../themes/basic/Main.qml" line="469"/>
         <location filename="../themes/default/Main.qml" line="384"/>
         <source>Bağlan</source>
         <translation>Connect</translation>
@@ -1513,13 +1513,13 @@
         <translation>Shuffle</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="454"/>
+        <location filename="../themes/basic/Main.qml" line="461"/>
         <location filename="../themes/default/Main.qml" line="376"/>
         <source>Kullanıcı adı</source>
         <translation>Username</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="451"/>
+        <location filename="../themes/basic/Main.qml" line="458"/>
         <location filename="../themes/default/Main.qml" line="373"/>
         <source>Navidrome üzerinden birlikte, kayıpsız dinle.</source>
         <translation>Listen together, lossless, through Navidrome.</translation>
@@ -1578,7 +1578,7 @@
         <translation>Artists</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="453"/>
+        <location filename="../themes/basic/Main.qml" line="460"/>
         <location filename="../themes/default/Main.qml" line="375"/>
         <source>Sunucu (https://muzik.ornek.com)</source>
         <translation>Server (https://music.example.com)</translation>
@@ -1639,7 +1639,7 @@
         <translation>CANCEL</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="462"/>
+        <location filename="../themes/basic/Main.qml" line="469"/>
         <location filename="../themes/default/Main.qml" line="384"/>
         <source>Vazgeç</source>
         <translation>Cancel</translation>
@@ -1697,7 +1697,7 @@
         <translation>Search songs, artists, albums…</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="455"/>
+        <location filename="../themes/basic/Main.qml" line="462"/>
         <location filename="../themes/default/Main.qml" line="377"/>
         <source>Şifre</source>
         <translation>Password</translation>
@@ -1733,6 +1733,19 @@
         <location filename="../themes/default/Main.qml" line="223"/>
         <source>● Canlı</source>
         <translation>● Live</translation>
+    </message>
+</context>
+<context>
+    <name>NowPanel</name>
+    <message>
+        <location filename="../themes/basic/NowPanel.qml" line="42"/>
+        <source>Çalan bir şey yok</source>
+        <translation type="unfinished">Nothing is playing</translation>
+    </message>
+    <message>
+        <location filename="../themes/basic/NowPanel.qml" line="46"/>
+        <source>● Canlı</source>
+        <translation type="unfinished">● Live</translation>
     </message>
 </context>
 <context>

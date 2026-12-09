@@ -268,5 +268,48 @@ Item {
             Player.setOption("queuePinned", true)
             tryVerify(() => Math.abs(before - ly.width - 320) < 40, 2000, "lyrics " + before + " -> " + ly.width)
         }
+        // ------------------------------------------------------------ the playing song on the left; the page bar
+        function nowPanel(m) { return named(m.contentItem, "nowPanel") }
+        function test_panel_on_browse_pages_data() { return [{ tag: "genres", page: "genres" }, { tag: "artists", page: "artists" }, { tag: "home", page: "home" }] }
+        function test_panel_on_browse_pages(d) {
+            Player.current = { id: "s1", title: "Tango", artist: "The Stranglers", coverArt: "c1" }
+            const m = shell(1400)
+            m.go(d.page)
+            const p = nowPanel(m)
+            tryVerify(() => p.visible)
+            compare(p.width, Math.round(Math.min(380, Math.max(280, 1400 * 0.26))))
+            verify(F.text(p, "Tango") && F.text(p, "The Stranglers"))
+        }
+        function test_no_panel_on_now_playing() {
+            const m = shell()
+            m.go("nowplaying")
+            verify(!nowPanel(m).visible)
+        }
+        function test_panel_cover_opens_now_playing() {
+            Player.current = { id: "s1", title: "Tango", coverArt: "c1" }
+            const m = shell()
+            m.go("genres")
+            const c = named(m.contentItem, "nowPanelCover")
+            tryVerify(() => c.visible && c.width > 0)
+            mouseClick(c, c.width / 4, c.height / 4)
+            compare(m.page, "nowplaying")
+        }
+        function test_panel_nothing_playing() {
+            const m = shell()
+            m.go("genres")
+            verify(F.text(nowPanel(m), "Çalan bir şey yok"))
+        }
+        function test_station_in_panel() {
+            live()
+            const m = shell()
+            m.go("genres")
+            tryVerify(() => F.text(nowPanel(m), "The News") && F.text(nowPanel(m), "Dead Confederate"))
+        }
+        function test_nav_icon_only() {
+            const m = shell(1800)
+            const navs = F.all(named(m.header, "nav"), it => it instanceof ToolButton)
+            verify(navs.length >= 8)
+            for (const b of navs) compare(b.display, AbstractButton.IconOnly)
+        }
     }
 }

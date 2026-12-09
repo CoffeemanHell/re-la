@@ -166,7 +166,7 @@ ApplicationWindow {
         }
         component Nav: ToolButton {
             required property string target
-            display: win.width >= 1600 ? AbstractButton.TextBesideIcon : AbstractButton.IconOnly
+            display: AbstractButton.IconOnly
             checked: win.page === target
             onClicked: win.go(target)
             ToolTip.visible: hovered && display === AbstractButton.IconOnly; ToolTip.text: text; ToolTip.delay: 500
@@ -393,9 +393,16 @@ ApplicationWindow {
         color: palette.window
         visible: win.usable
         anchors.rightMargin: win.queueSpace
+        // the playing song on the left of every page but Now Playing, which is that song already
+        NowPanel {
+            id: nowPanel
+            visible: win.page !== "nowplaying"
+            anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+            width: visible ? Math.round(Math.min(380, Math.max(280, win.width * 0.26))) : 0
+        }
         Loader {
             id: view
-            anchors.fill: parent
+            anchors { left: nowPanel.right; right: parent.right; top: parent.top; bottom: parent.bottom }
             NumberAnimation on opacity { id: fade; from: 0; to: 1; duration: 120; running: false }
         }
         TapHandler {
