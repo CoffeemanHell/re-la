@@ -39,6 +39,13 @@ QtObject {
             old.destroy() // the new window is up first
     }
 
+    // Player.theme, once the window being made (if any) is up: the latest choice wins. Nothing when it is the open theme
+    // (load's own way back after a failed switch).
+    function follow() {
+        if (Player.theme !== shown)
+            load()
+    }
+
     property string why // make()'s last failure: the status says it too
     function make(url) {
         const c = Qt.createComponent(url)
@@ -88,10 +95,7 @@ QtObject {
 
     property Connections player: Connections {
         target: Player
-        function onThemeChanged() { // not inside a window's own setup (a theme may switch there); not back to the open one
-            if (Player.theme !== shell.shown)
-                Qt.callLater(shell.load)
-        }
+        function onThemeChanged() { Qt.callLater(shell.follow) } // not inside a window's own setup (a theme may switch there)
         function onRaiseRequested() { shell.show() }
     }
 

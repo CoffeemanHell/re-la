@@ -9,7 +9,7 @@ Item {
 
     TestCase {
         name: "shell"
-        function init() { Player.reset(); Player.theme = "default"; App.broken = []; App.loaded = [] }
+        function init() { Player.reset(); Player.theme = "default"; App.broken = []; App.loaded = []; App.during = null }
 
         function test_broken_theme_falls_back_to_default() {
             Player.theme = "broken"; App.broken = ["broken"]
@@ -34,6 +34,15 @@ Item {
             compare(App.loaded, ["default", "broken", "default"]) // and App's tokens are its theme's again
             compare(Player.theme, "default") // as is the choice, so the picker shows what is open
             compare(Player.called("setStatus").length, 1) // the failure is told
+            s.win.destroy()
+        }
+        function test_switch_made_during_setup_wins() {
+            const s = createTemporaryObject(shellComp, null)
+            App.during = () => { Player.theme = "default" } // the incoming theme asks for the outgoing one
+            Player.theme = "nothing" // Shell loads it later, by itself
+            tryVerify(() => App.loaded.length === 3, 2000, "loaded: " + App.loaded) // default, nothing, default again
+            compare(s.shown, "default") // the later choice is the window that stays
+            compare(Player.theme, "default")
             s.win.destroy()
         }
         function test_basic_theme_loads() {
