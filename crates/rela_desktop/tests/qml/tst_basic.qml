@@ -396,8 +396,19 @@ Item {
             tryVerify(() => { if (!c.activeFocus) c.forceActiveFocus(Qt.TabFocusReason); return c.visualFocus }, 5000, "visualFocus " + c.activeFocus + " " + c.focusReason + " " + win.activeFocusItem)
             verify(c[d.part].visible && c[d.part].border.width > before, d.tag + " border " + c[d.part].border.width)
         }
-        function test_menu_item_highlight_readable() {
+        function test_menu_item_highlight_readable_data() {
+            const rows = [{ tag: "basic style" }]
+            for (const bg of ["#757575", "#808080", "#6a6a6a", "#111317", "#f4f1ea"]) {
+                const p = Qt.createQmlObject('import shared; ThemeColors {}', host)
+                p.bg = bg
+                rows.push({ tag: bg, window: String(p.window), fg: String(p.fg) })
+                p.destroy()
+            }
+            return rows
+        }
+        function test_menu_item_highlight_readable(d) {
             const m = createTemporaryObject(bcMenuItem, host)
+            if (d.window) { m.palette.window = d.window; m.palette.windowText = d.fg }
             m.highlighted = true
             const b = m.background.color, w = m.palette.window
             const under = Qt.rgba(w.r + (b.r - w.r) * b.a, w.g + (b.g - w.g) * b.a, w.b + (b.b - w.b) * b.a, 1)
