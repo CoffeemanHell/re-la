@@ -25,6 +25,14 @@ fn base() -> Option<PathBuf> {
 
 /// This build's folder under base, unpacked if it is not there yet (under lock()). It appears whole or not at all:
 /// unpacked beside it under a name of its own, then renamed, so a start that dies midway leaves only that aside.
+/// Removes this build's folder (renamed aside first: an error if it is in use).
+fn set_aside(base: &Path) -> io::Result<()> {
+    let aside = base.join(format!(".trash-{}-damaged", process::id()));
+    fs::rename(base.join(ID), &aside)?;
+    let _ = fs::remove_dir_all(aside);
+    Ok(())
+}
+
 fn unpack(base: &Path) -> io::Result<PathBuf> {
     let dir = base.join(ID);
     if dir.join(APP).is_file() {
@@ -32,10 +40,8 @@ fn unpack(base: &Path) -> io::Result<PathBuf> {
     }
     fs::create_dir_all(base)?;
     if dir.exists() {
-        // damaged: it was unpacked whole, so something removed the app since; set it aside and unpack again
-        let aside = base.join(format!(".trash-{}-damaged", process::id()));
-        fs::rename(&dir, &aside)?;
-        let _ = fs::remove_dir_all(aside);
+        // damaged: it was unpacked whole, so something removed the app since; unpack it again
+        set_aside(base)?;
     }
     let tmp = base.join(format!(".{ID}-{}", process::id()));
     let _ = fs::remove_dir_all(&tmp);
@@ -115,9 +121,28 @@ fn run() -> io::Result<i32> {
         ));
     }
     let base = base().ok_or_else(|| io::Error::other("LOCALAPPDATA is not set"))?;
-    let held = lock(&base)?;
-    clean(&base);
-    let dir = unpack(&base)?;
+    let code = launch(&base, false)?;
+    if code == NO_LIBRARY {
+        return launch(&base, true); // a library of this build is gone: unpacked again, once
+    }
+    Ok(code)
+}
+
+/// How the app ends when a library it links is missing: Windows' STATUS_DLL_NOT_FOUND, or the Linux loader's 127.
+const NO_LIBRARY: i32 = if cfg!(windows) {
+    0xC000_0135_u32 as i32
+} else {
+    127
+};
+
+/// The app from this build's folder (unpacked first if it is not there, or `fresh`), and its exit code.
+fn launch(base: &Path, fresh: bool) -> io::Result<i32> {
+    let held = lock(base)?;
+    clean(base);
+    if fresh {
+        set_aside(base)?;
+    }
+    let dir = unpack(base)?;
     let mut app = process::Command::new(dir.join(APP))
         .args(std::env::args_os().skip(1))
         .spawn()?;
