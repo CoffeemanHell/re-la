@@ -20,13 +20,16 @@ AlbumData {
         model: root.songs
         ScrollBar.vertical: ScrollBar {}
         header: ColumnLayout {
+            id: head
             width: ListView.view.width - 48
+            // narrow (a small window with the queue pinned): a smaller cover, the actions as icons that wrap
+            readonly property bool narrow: width < 640
             spacing: 0
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 24
                 Cover {
-                    Layout.preferredWidth: 220; Layout.preferredHeight: 220; Layout.topMargin: 24; Layout.bottomMargin: 16
+                    Layout.preferredWidth: head.narrow ? 120 : 220; Layout.preferredHeight: Layout.preferredWidth; Layout.topMargin: 24; Layout.bottomMargin: 16
                     art: root.album ? root.album.coverArt || "" : ""; radius: 8
                 }
                 ColumnLayout {
@@ -61,13 +64,18 @@ AlbumData {
                             text: !root.album ? "" : (root.genres.length ? " ·  " : "") + qsTr("%n şarkı", "", root.songs.length) + "  ·  " + root.length(root.album.duration || 0)
                         }
                     }
-                    RowLayout {
-                        Layout.topMargin: 12
+                    Flow {
+                        objectName: "albumActions"
+                        Layout.fillWidth: true; Layout.topMargin: 12
                         spacing: 8
-                        Button { text: qsTr("Çal"); icon.source: "icons/media-playback-start.svg"; highlighted: true; enabled: Sync.canControl && root.songs.length > 0; onClicked: Player.play(root.songs, 0) }
-                        Button { text: qsTr("Karıştır"); icon.source: "icons/media-playlist-shuffle.svg"; enabled: Sync.canControl && root.songs.length > 0; onClicked: Player.play(root.shuffled(root.songs), 0) }
-                        Button { text: qsTr("Sıraya ekle"); icon.source: "icons/list-add.svg"; enabled: Sync.canControl && root.songs.length > 0; onClicked: Player.add(root.songs, 2) }
-                        Button {
+                        component Act: Button {
+                            display: head.narrow ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
+                            ToolTip.visible: hovered && head.narrow; ToolTip.text: text; ToolTip.delay: 500
+                        }
+                        Act { text: qsTr("Çal"); icon.source: "icons/media-playback-start.svg"; highlighted: true; enabled: Sync.canControl && root.songs.length > 0; onClicked: Player.play(root.songs, 0) }
+                        Act { text: qsTr("Karıştır"); icon.source: "icons/media-playlist-shuffle.svg"; enabled: Sync.canControl && root.songs.length > 0; onClicked: Player.play(root.shuffled(root.songs), 0) }
+                        Act { text: qsTr("Sıraya ekle"); icon.source: "icons/list-add.svg"; enabled: Sync.canControl && root.songs.length > 0; onClicked: Player.add(root.songs, 2) }
+                        Act {
                             id: addAll
                             text: qsTr("Tümünü playlist'e ekle"); icon.source: "icons/view-media-playlist.svg"; enabled: root.songs.length > 0
                             onClicked: albumMenu.popup(addAll, 0, addAll.height)

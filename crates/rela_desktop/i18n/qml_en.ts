@@ -38,7 +38,7 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../themes/basic/AlbumPage.qml" line="61"/>
+        <location filename="../themes/basic/AlbumPage.qml" line="64"/>
         <location filename="../themes/default/AlbumPage.qml" line="60"/>
         <source>%n şarkı</source>
         <translation>
@@ -47,20 +47,20 @@
         </translation>
     </message>
     <message>
-        <location filename="../themes/basic/AlbumPage.qml" line="35"/>
+        <location filename="../themes/basic/AlbumPage.qml" line="38"/>
         <location filename="../themes/default/AlbumPage.qml" line="34"/>
         <location filename="../themes/nothing/AlbumPage.qml" line="34"/>
         <source>ALBÜM</source>
         <translation>ALBUM</translation>
     </message>
     <message>
-        <location filename="../themes/basic/AlbumPage.qml" line="95"/>
+        <location filename="../themes/basic/AlbumPage.qml" line="103"/>
         <location filename="../themes/default/AlbumPage.qml" line="94"/>
         <source>Disk %1</source>
         <translation>Disc %1</translation>
     </message>
     <message>
-        <location filename="../themes/basic/AlbumPage.qml" line="78"/>
+        <location filename="../themes/basic/AlbumPage.qml" line="86"/>
         <location filename="../themes/default/AlbumPage.qml" line="77"/>
         <source>Diğer</source>
         <translation>More</translation>
@@ -76,7 +76,7 @@
         <translation>SHUFFLE</translation>
     </message>
     <message>
-        <location filename="../themes/basic/AlbumPage.qml" line="68"/>
+        <location filename="../themes/basic/AlbumPage.qml" line="76"/>
         <location filename="../themes/default/AlbumPage.qml" line="67"/>
         <source>Karıştır</source>
         <translation>Shuffle</translation>
@@ -87,7 +87,7 @@
         <translation>ADD TO QUEUE</translation>
     </message>
     <message>
-        <location filename="../themes/basic/AlbumPage.qml" line="69"/>
+        <location filename="../themes/basic/AlbumPage.qml" line="77"/>
         <location filename="../themes/default/AlbumPage.qml" line="68"/>
         <source>Sıraya ekle</source>
         <translation>Add to queue</translation>
@@ -98,7 +98,7 @@
         <translation>ALL TO PLAYLIST</translation>
     </message>
     <message>
-        <location filename="../themes/basic/AlbumPage.qml" line="72"/>
+        <location filename="../themes/basic/AlbumPage.qml" line="80"/>
         <location filename="../themes/default/AlbumPage.qml" line="71"/>
         <source>Tümünü playlist&apos;e ekle</source>
         <translation>Add all to playlist</translation>
@@ -109,7 +109,7 @@
         <translation>PLAY</translation>
     </message>
     <message>
-        <location filename="../themes/basic/AlbumPage.qml" line="67"/>
+        <location filename="../themes/basic/AlbumPage.qml" line="75"/>
         <location filename="../themes/default/AlbumPage.qml" line="66"/>
         <source>Çal</source>
         <translation>Play</translation>
@@ -1787,7 +1787,7 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../themes/basic/NowPlayingPage.qml" line="86"/>
+        <location filename="../themes/basic/NowPlayingPage.qml" line="88"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="79"/>
         <source>%n dinleyici</source>
         <translation>
@@ -1809,7 +1809,7 @@
         <translation type="vanished">NO SIMILAR SONGS FOUND</translation>
     </message>
     <message>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="88"/>
+        <location filename="../themes/basic/NowPlayingPage.qml" line="90"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="81"/>
         <source>Bağlantı yok</source>
         <translation>No connection</translation>
@@ -1823,7 +1823,7 @@
         <translation type="vanished">No similar songs found.</translation>
     </message>
     <message>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="86"/>
+        <location filename="../themes/basic/NowPlayingPage.qml" line="88"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="79"/>
         <location filename="../themes/nothing/NowPlayingPage.qml" line="66"/>
         <source>DJ %1</source>
@@ -1874,7 +1874,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>LYRICS</translation>
     </message>
     <message>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="122"/>
+        <location filename="../themes/basic/NowPlayingPage.qml" line="124"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="122"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="129"/>
         <source>Sözler</source>
@@ -1892,7 +1892,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>Clear upcoming</translation>
     </message>
     <message>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="74"/>
+        <location filename="../themes/basic/NowPlayingPage.qml" line="76"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="67"/>
         <source>Çalan bir şey yok</source>
         <translation>Nothing is playing</translation>
@@ -1903,7 +1903,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>REQUEST</translation>
     </message>
     <message>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="123"/>
+        <location filename="../themes/basic/NowPlayingPage.qml" line="125"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="123"/>
         <source>İstek</source>
         <translation>Request</translation>
@@ -1920,7 +1920,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>● LIVE</translation>
     </message>
     <message>
-        <location filename="../themes/basic/NowPlayingPage.qml" line="77"/>
+        <location filename="../themes/basic/NowPlayingPage.qml" line="79"/>
         <location filename="../themes/default/NowPlayingPage.qml" line="70"/>
         <source>● Canlı</source>
         <translation>● Live</translation>

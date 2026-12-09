@@ -46,9 +46,11 @@ NowPlayingData {
         ColumnLayout {
             id: left
             // the cover is centred in the column; every text starts at the cover's left edge and is as wide as the cover
-            readonly property real side: Math.max(120, Math.min(root.width * 0.42 - 16, root.height - 220))
-            readonly property real edge: Math.max(0, (root.width * 0.42 - side) / 2) // from the set width, not the laid out one: no layout loop
-            Layout.preferredWidth: root.width * 0.42; Layout.maximumWidth: root.width * 0.42
+            // sized as if the queue were shut: an open queue pushes the lyrics aside and leaves the cover where it is
+            readonly property real col: (root.width + (root.w && root.w.queueSpace || 0)) * 0.42
+            readonly property real side: Math.max(120, Math.min(col - 16, root.height - 220))
+            readonly property real edge: Math.max(0, (col - side) / 2) // from the set width, not the laid out one: no layout loop
+            Layout.preferredWidth: col; Layout.maximumWidth: col
             Layout.fillWidth: false; Layout.fillHeight: true
             spacing: 6
             Item { Layout.fillHeight: true }

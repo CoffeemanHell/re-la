@@ -33,6 +33,7 @@ Item {
     Component { id: mainWindow; Main {} }
     SystemPalette { id: sys }
     Component { id: nowPlaying; NowPlayingPage {} }
+    Component { id: albumPage; AlbumPage {} }
     Component { id: coverRate; CoverRate { item: ({ id: "s1", title: "T", userRating: 0 }) } }
     property var pages: ["HomePage", "AlbumsPage", "AlbumPage", "ArtistsPage", "ArtistPage", "GenresPage", "GenrePage",
                          "FavoritesPage", "PlaylistsPage", "PlaylistPage", "TracksPage", "RadioPage", "SearchPage", "NowPlayingPage"]
@@ -267,7 +268,9 @@ Item {
             waitForRendering(m.contentItem)
             const before = ly.width
             Player.setOption("queuePinned", true)
-            tryVerify(() => Math.abs(before - ly.width - 320) < 40, 2000, "lyrics " + before + " -> " + ly.width)
+            tryVerify(() => Math.abs(before - ly.width - 320) < 8, 2000, "lyrics " + before + " -> " + ly.width)
+            wait(200) // the layout has settled: the cover column kept its width, the lyrics gave up the queue's
+            verify(Math.abs(before - ly.width - 320) < 8, "lyrics " + before + " -> " + ly.width)
         }
         // ------------------------------------------------------------ the playing song on the left; the page bar
         function nowPanel(m) { return named(m.contentItem, "nowPanel") }
@@ -360,6 +363,20 @@ Item {
             const m = look()
             mouseClick(named(m.settingsDialog.contentItem, "lookDefaults"))
             compare(lastOption("systemColors"), false)
+        }
+        // ------------------------------------------------------------ narrow pages (1000 px, queue pinned: 392 px)
+        function test_album_actions_fit_a_narrow_page() {
+            Player.replies = { getAlbum: { album: { id: "al1", name: "La Folie", artist: "The Stranglers", song: [{ id: "a", title: "A" }, { id: "b", title: "B" }] } } }
+            page = createTemporaryObject(albumPage, host, { args: { id: "al1" }, width: 392, height: 600 })
+            tryVerify(() => F.all(page, it => it.objectName === "albumActions").length === 1)
+            const row = F.all(page, it => it.objectName === "albumActions")[0]
+            waitForRendering(page)
+            const kids = row.children.filter(k => k.visible && k.width > 0)
+            compare(kids.length, 6) // play, shuffle, queue, playlist, heart, more
+            for (const k of kids) {
+                const p = k.mapToItem(page, 0, 0)
+                verify(p.x >= 0 && p.x + k.width <= page.width, (k.text || k.objectName) + " at " + p.x + "+" + k.width)
+            }
         }
     }
 }
