@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import shared
 import Rela
 
@@ -32,6 +33,43 @@ Dialog {
         Slider { id: s; Layout.fillWidth: true; snapMode: Slider.SnapAlways; onMoved: ls.moved(value) }
         Hint { text: ls.hint }
     }
+    // a color setting: the presets as dots, and a button for any color
+    component ColorRow: RowLayout {
+        id: cr
+        required property string label
+        required property string key
+        required property color current
+        required property var presets
+        required property string prefix // object names: <prefix>Pick, <prefix>Swatch_<hex>
+        Layout.fillWidth: true
+        spacing: 8
+        Plain { text: cr.label; Layout.fillWidth: true }
+        Repeater {
+            model: cr.presets
+            delegate: AbstractButton {
+                id: dot
+                required property string modelData
+                readonly property bool on: String(cr.current) === modelData
+                objectName: cr.prefix + "Swatch_" + modelData
+                implicitWidth: 26; implicitHeight: 26
+                background: Rectangle {
+                    radius: width / 2; color: dot.modelData
+                    border.width: dot.on ? 2 : 1; border.color: dot.on ? dot.palette.highlight : dot.palette.mid
+                }
+                ToolTip.visible: hovered; ToolTip.delay: 500; ToolTip.text: modelData
+                onClicked: Player.setOption(cr.key, modelData)
+            }
+        }
+        Button { objectName: cr.prefix + "Pick"; text: qsTr("Seç…"); onClicked: d.pickColor(cr.key, cr.current) }
+    }
+    property alias colorDialog: colorDlg
+    function pickColor(key, c) { colorDlg.key = key; colorDlg.selectedColor = c; colorDlg.open() }
+    ColorDialog {
+        id: colorDlg
+        property string key
+        onAccepted: Player.setOption(key, String(selectedColor))
+    }
+
     component ComboRow: RowLayout { // laid out like a SwitchRow, a combo box in place of the switch
         id: cr
         property string label
@@ -143,13 +181,13 @@ Dialog {
             id: catList
             Layout.preferredWidth: 190; Layout.fillHeight: true
             Layout.topMargin: 16
-            readonly property var icons: ({ "Genel": "configure", "Çalma": "audio-volume-high", "DJ": "media-playlist-shuffle",
+            readonly property var icons: ({ "Genel": "configure", "Görünüm": "color-management", "Çalma": "audio-volume-high", "DJ": "media-playlist-shuffle",
                                             "Önbellek": "drive-harddisk", "Klavye": "input-keyboard",
                                             "Scrobble": "view-statistics", "Hesap": "user-identity", "Hakkında": "help-about" })
             // the DJ's four pages sit under "DJ", indented and without an icon
             readonly property var subs: ["Seçim"]
             // the keys stay Turkish (d.cat, objectName, openSettings); qsTr shows them
-            model: [QT_TR_NOOP("Genel"), QT_TR_NOOP("Çalma"), "DJ", QT_TR_NOOP("Seçim"),
+            model: [QT_TR_NOOP("Genel"), QT_TR_NOOP("Görünüm"), QT_TR_NOOP("Çalma"), "DJ", QT_TR_NOOP("Seçim"),
                     QT_TR_NOOP("Önbellek"), QT_TR_NOOP("Klavye"), "Scrobble", QT_TR_NOOP("Hesap"), QT_TR_NOOP("Hakkında")]
             delegate: ItemDelegate {
                 required property string modelData
@@ -215,6 +253,43 @@ Dialog {
                         hint: qsTr("Kayıpsız bir dosyanın spektrumu kayıplı kodlamanın ya da yükseltmenin bıraktığı gibi kesikse, çalan şarkının bilgisinde yazar. Bu bir tahmindir: 320 kbps MP3 CD'den ayırt edilemez, bazı masterlar da kendiliğinden kesiktir.")
                         checked: Player.options.sourceCheck !== false
                         onToggled: on => Player.setOption("sourceCheck", on)
+                    }
+                }
+
+                Page {
+                    name: "Görünüm"
+                    Hint {
+                        Layout.fillWidth: true
+                        text: qsTr("Zemin ve vurgu rengini seç. Yazı, yüzey ve çizgi renkleri bunlardan hesaplanır ve her seçimde okunur kalır.")
+                    }
+                    ColorRow {
+                        label: qsTr("Zemin"); key: "themeBg"; prefix: "bg"
+                        current: d.w.colors.window
+                        presets: ["#111317", "#15110e", "#1a1020", "#0f1a14", "#f4f1ea"]
+                    }
+                    ColorRow {
+                        label: qsTr("Vurgu"); key: "themeAccent"; prefix: "accent"
+                        current: Player.options.themeAccent || d.w.colors.defaultAccent
+                        presets: ["#4fd1c5", "#f0a04b", "#e0607e", "#7aa2ff", "#9bd35a"]
+                    }
+                    SwitchRow {
+                        objectName: "fromCover"
+                        label: qsTr("Vurguyu kapaktan al")
+                        hint: qsTr("Vurgu rengi çalan şarkının kapağından gelir. Kapak yoksa seçtiğin vurgu kullanılır.")
+                        checked: Player.options.accentFromCover === true
+                        onToggled: on => Player.setOption("accentFromCover", on)
+                    }
+                    RowLayout {
+                        Hint { text: qsTr("Renkleri ilk hâline getirir."); Layout.fillWidth: true }
+                        Button {
+                            objectName: "lookDefaults"
+                            text: qsTr("Varsayılana dön"); icon.source: "icons/edit-undo.svg"
+                            onClicked: {
+                                Player.setOption("themeBg", String(d.w.colors.defaultBg))
+                                Player.setOption("themeAccent", String(d.w.colors.defaultAccent))
+                                Player.setOption("accentFromCover", false)
+                            }
+                        }
                     }
                 }
 

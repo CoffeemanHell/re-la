@@ -64,5 +64,47 @@ Item {
             compare(String(m.palette.window), "#111317")
         }
         function test_min_width() { compare(createTemporaryObject(mainWindow, null).minimumWidth, 1000) }
+        // ------------------------------------------------------------ appearance settings
+        function look() {
+            const m = createTemporaryObject(mainWindow, null)
+            m.openSettings("Görünüm")
+            tryVerify(() => m.settingsDialog.opened)
+            return m
+        }
+        function lastOption(k) { const c = Player.called("setOption").filter(x => x[1] === k); return c.length ? c[c.length - 1][2] : undefined }
+        function test_look_category_listed() {
+            const m = look()
+            tryVerify(() => named(m.settingsDialog.contentItem, "cat_Görünüm") !== null) // the list builds its rows later
+        }
+        function test_swatch_sets_bg() {
+            const m = look()
+            const sw = named(m.settingsDialog.contentItem, "bgSwatch_#15110e")
+            verify(sw !== null)
+            mouseClick(sw)
+            compare(lastOption("themeBg"), "#15110e")
+        }
+        function test_color_dialog_sets_accent() {
+            const m = look()
+            mouseClick(named(m.settingsDialog.contentItem, "accentPick"))
+            const dlg = m.settingsDialog.colorDialog
+            tryVerify(() => dlg.visible)
+            dlg.selectedColor = "#ff8800"
+            dlg.accept()
+            compare(lastOption("themeAccent"), "#ff8800")
+        }
+        function test_from_cover_switch() {
+            const m = look()
+            const row = named(m.settingsDialog.contentItem, "fromCover")
+            mouseClick(F.all(row, it => it.checkable === true)[0])
+            compare(lastOption("accentFromCover"), true)
+        }
+        function test_look_defaults() {
+            Player.options = { themeBg: "#f4f1ea", themeAccent: "#ff0000", accentFromCover: true }
+            const m = look()
+            mouseClick(named(m.settingsDialog.contentItem, "lookDefaults"))
+            compare(lastOption("themeBg"), "#111317")
+            compare(lastOption("themeAccent"), "#4fd1c5")
+            compare(lastOption("accentFromCover"), false)
+        }
     }
 }
