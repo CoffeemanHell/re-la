@@ -47,11 +47,9 @@
     <string name="ok">Tamam</string>
     <string name="lyrics_failed">Sözler yüklenemedi</string>
     <string name="queue_count">Kuyruk (%1$d)</string>
-    <string name="similar">Benzer</string>
     <string name="clear_upcoming">Sıradakileri temizle</string>
     <string name="remove_from_queue">Kuyruktan çıkar</string>
     <string name="move">Taşı</string>
-    <string name="no_similar">Benzer şarkı bulunamadı</string>
     <string name="action_failed">İşlem başarısız</string>
     <string name="removed_favorite">Favorilerden çıkarıldı</string>
     <string name="added_favorite">Favorilere eklendi</string>
@@ -221,7 +219,7 @@
         <item quantity="one">%d sn</item>
         <item quantity="other">%d sn</item>
     </plurals>
-    <string name="dj_sub">Kurallar, tarttıkları, geri bildirimlerin</string>
+    <string name="dj_sub">Mod, geçiş yumuşaklığı, eklenen şarkılar</string>
     <string name="dj_language_hint">Çalan şarkının dilinde ne kadar kalınsın. Yüksekken Türkçe bir şarkıdan sonra Türkçe şarkılar gelir; 0\'da Navidrome\'un önerdiği gibi karışık.</string>
     <string name="dj_page_pick">Seçim</string>
     <string name="dj_page_pick_hint">Dil, geçiş yumuşaklığı</string>
@@ -237,15 +235,6 @@
     <string name="dj_defaults">DJ ayarları</string>
     <string name="dj_defaults_hint">DJ ayarlarını ilk hâline getirir.</string>
     <string name="dj_defaults_button">Varsayılanlar</string>
-    <string name="dj_state">DJ durumu</string>
-    <string name="dj_state_hint">DJ\'nin son seçimde tarttığı şarkılar ve puanları.</string>
-    <string name="dj_state_empty">DJ henüz seçim yapmadı</string>
-    <string name="dj_searching">Arayış modunda: atlamalar eksi sayılmıyor, DJ daha çok keşfediyor.</string>
-    <string name="dj_seed">Çıkış noktası: %1$s</string>
-    <string name="dj_session">Bu oturum: %1$s</string>
-    <string name="dj_part_fit">Uyum: %1$s</string>
-    <string name="dj_part_similar">Benzer: %1$s</string>
-    <string name="dj_part_recent">Tekrar: %1$s</string>
     <plurals name="n_days">
         <item quantity="one">%d gün</item>
         <item quantity="other">%d gün</item>
@@ -258,16 +247,6 @@
     <string name="dj_smooth_hint">Bir şarkıdan ötekine tempo ve enerji ne kadar az sıçrasın. Yüksekken sakin bir şarkının ardından birden hareketli bir şarkı gelmesi zorlaşır.</string>
     <string name="dj_batch">Her seferde eklenen</string>
     <string name="dj_batch_hint">Sıra bitmeye yaklaşınca DJ\'in eklediği şarkı sayısı. Her parti sıranın son şarkısından devam eder; az olunca sıra dinlediğine daha yakın kalır.</string>
-    <string name="dj_part_genre">Tür: %1$s</string>
-    <string name="dj_part_lang">Dil: %1$s</string>
-    <string name="dj_part_flow">Akış: %1$s</string>
-    <string name="dj_part_feel">His: %1$s</string>
-    <string name="dj_bpm">%1$d BPM</string>
-    <string name="dj_energy">Enerji %1$s</string>
-    <plurals name="dj_played_days_ago">
-        <item quantity="one">%d gün önce çalındı</item>
-        <item quantity="other">%d gün önce çalındı</item>
-    </plurals>
     <string name="source_upsampled">%1$s kHz üstü boş: yükseltilmiş olabilir</string>
     <string name="source_lossy">%1$s kHz üstü boş: kayıplı kaynak olabilir</string>
     <string name="moodbar">Renkli dalga formu</string>
