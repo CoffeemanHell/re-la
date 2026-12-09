@@ -60,6 +60,15 @@
     <message numerus="yes">
         <location filename="../themes/basic/AlbumPage.qml" line="64"/>
         <location filename="../themes/default/AlbumPage.qml" line="60"/>
+        <source> ·  %n şarkı  ·  %1</source>
+        <translation>
+            <numerusform> ·  %n song  ·  %1</numerusform>
+            <numerusform> ·  %n songs  ·  %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../themes/basic/AlbumPage.qml" line="65"/>
+        <location filename="../themes/default/AlbumPage.qml" line="61"/>
         <source>%n şarkı  ·  %1</source>
         <translation>
             <numerusform>%n song  ·  %1</numerusform>
@@ -67,19 +76,27 @@
         </translation>
     </message>
     <message>
-        <location filename="../themes/basic/AlbumPage.qml" line="103"/>
-        <location filename="../themes/default/AlbumPage.qml" line="94"/>
+        <location filename="../themes/basic/AlbumPage.qml" line="104"/>
+        <location filename="../themes/default/AlbumPage.qml" line="95"/>
         <source>Disk %1</source>
         <translation>Disc %1</translation>
     </message>
     <message>
-        <location filename="../themes/basic/AlbumPage.qml" line="86"/>
-        <location filename="../themes/default/AlbumPage.qml" line="77"/>
+        <location filename="../themes/basic/AlbumPage.qml" line="87"/>
+        <location filename="../themes/default/AlbumPage.qml" line="78"/>
         <source>Diğer</source>
         <translation>More</translation>
     </message>
     <message numerus="yes">
         <location filename="../themes/nothing/AlbumPage.qml" line="60"/>
+        <source> ·  %n ŞARKI  ·  %1</source>
+        <translation>
+            <numerusform> ·  %n SONG  ·  %1</numerusform>
+            <numerusform> ·  %n SONGS  ·  %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../themes/nothing/AlbumPage.qml" line="61"/>
         <source>%n ŞARKI  ·  %1</source>
         <translation>
             <numerusform>%n SONG  ·  %1</numerusform>
@@ -87,51 +104,51 @@
         </translation>
     </message>
     <message>
-        <location filename="../themes/nothing/AlbumPage.qml" line="91"/>
+        <location filename="../themes/nothing/AlbumPage.qml" line="92"/>
         <source>DİSK %1</source>
         <translation>DISC %1</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/AlbumPage.qml" line="67"/>
+        <location filename="../themes/nothing/AlbumPage.qml" line="68"/>
         <source>KARIŞTIR</source>
         <translation>SHUFFLE</translation>
     </message>
     <message>
-        <location filename="../themes/basic/AlbumPage.qml" line="76"/>
-        <location filename="../themes/default/AlbumPage.qml" line="67"/>
+        <location filename="../themes/basic/AlbumPage.qml" line="77"/>
+        <location filename="../themes/default/AlbumPage.qml" line="68"/>
         <source>Karıştır</source>
         <translation>Shuffle</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/AlbumPage.qml" line="68"/>
+        <location filename="../themes/nothing/AlbumPage.qml" line="69"/>
         <source>SIRAYA EKLE</source>
         <translation>ADD TO QUEUE</translation>
     </message>
     <message>
-        <location filename="../themes/basic/AlbumPage.qml" line="77"/>
-        <location filename="../themes/default/AlbumPage.qml" line="68"/>
+        <location filename="../themes/basic/AlbumPage.qml" line="78"/>
+        <location filename="../themes/default/AlbumPage.qml" line="69"/>
         <source>Sıraya ekle</source>
         <translation>Add to queue</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/AlbumPage.qml" line="71"/>
+        <location filename="../themes/nothing/AlbumPage.qml" line="72"/>
         <source>TÜMÜNÜ LİSTEYE</source>
         <translation>ALL TO PLAYLIST</translation>
     </message>
     <message>
-        <location filename="../themes/basic/AlbumPage.qml" line="80"/>
-        <location filename="../themes/default/AlbumPage.qml" line="71"/>
+        <location filename="../themes/basic/AlbumPage.qml" line="81"/>
+        <location filename="../themes/default/AlbumPage.qml" line="72"/>
         <source>Tümünü playlist&apos;e ekle</source>
         <translation>Add all to playlist</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/AlbumPage.qml" line="66"/>
+        <location filename="../themes/nothing/AlbumPage.qml" line="67"/>
         <source>ÇAL</source>
         <translation>PLAY</translation>
     </message>
     <message>
-        <location filename="../themes/basic/AlbumPage.qml" line="75"/>
-        <location filename="../themes/default/AlbumPage.qml" line="66"/>
+        <location filename="../themes/basic/AlbumPage.qml" line="76"/>
+        <location filename="../themes/default/AlbumPage.qml" line="67"/>
         <source>Çal</source>
         <translation>Play</translation>
     </message>

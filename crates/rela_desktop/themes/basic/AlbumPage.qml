@@ -61,7 +61,8 @@ AlbumData {
                         }
                         Plain {
                             color: palette.placeholderText
-                            text: !root.album ? "" : (root.genres.length ? " ·  " : "") + qsTr("%n şarkı  ·  %1", "", root.songs.length).arg(root.length(root.album.duration || 0))
+                            text: !root.album ? "" : (root.genres.length ? qsTr(" ·  %n şarkı  ·  %1", "", root.songs.length) // after the genre links
+                                                                          : qsTr("%n şarkı  ·  %1", "", root.songs.length)).arg(root.length(root.album.duration || 0))
                         }
                     }
                     Flow {
