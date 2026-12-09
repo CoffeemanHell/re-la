@@ -2782,6 +2782,16 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>Scrobble plays</translation>
     </message>
     <message>
+        <location filename="../themes/basic/SettingsDialog.qml" line="462"/>
+        <source>Sürüm: %1</source>
+        <translation>Version: %1</translation>
+    </message>
+    <message>
+        <location filename="../themes/basic/SettingsDialog.qml" line="462"/>
+        <source>geliştirme</source>
+        <translation>development</translation>
+    </message>
+    <message>
         <location filename="../themes/basic/SettingsDialog.qml" line="389"/>
         <location filename="../themes/default/SettingsDialog.qml" line="302"/>
         <source>Diskte: %1</source>
@@ -3121,7 +3131,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>BUILT: %1</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SettingsDialog.qml" line="462"/>
+        <location filename="../themes/basic/SettingsDialog.qml" line="463"/>
         <location filename="../themes/default/SettingsDialog.qml" line="375"/>
         <source>Yapı tarihi: %1</source>
         <translation>Built: %1</translation>

@@ -484,6 +484,15 @@ Item {
             compare(i.rows.find(r => r.key === "title").value, "B")
             verify(!i.failed)
         }
+        // ------------------------------------------------------------ about: the version (App.version from #32; empty until then)
+        function test_about_shows_the_version() {
+            App.version = "0.0.17-alpha"
+            const m = createTemporaryObject(mainWindow, null)
+            m.openSettings("Hakkında")
+            tryVerify(() => F.text(m.settingsDialog.contentItem, "Sürüm: 0.0.17-alpha"))
+            App.version = "" // a local build
+            tryVerify(() => F.text(m.settingsDialog.contentItem, "Sürüm: geliştirme"))
+        }
         // ------------------------------------------------------------ narrow pages (1000 px, queue pinned: 392 px)
         function test_album_actions_fit_a_narrow_page() {
             Player.replies = { getAlbum: { album: { id: "al1", name: "La Folie", artist: "The Stranglers", song: [{ id: "a", title: "A" }, { id: "b", title: "B" }] } } }
