@@ -93,6 +93,13 @@ fn resources(src: &Path) -> std::path::PathBuf {
 }
 
 /// "12.11.2026 14:05" (UTC): SOURCE_DATE_EPOCH when set, so the same source builds byte for byte the same.
+/// The release's version from CI (RELA_VERSION: the tag, "v0.0.17-alpha" -> "0.0.17-alpha"); empty for a local build.
+fn version() {
+    println!("cargo::rerun-if-env-changed=RELA_VERSION");
+    let v = std::env::var("RELA_VERSION").unwrap_or_default();
+    println!("cargo::rustc-env=RELA_VERSION={}", v.trim().trim_start_matches('v'));
+}
+
 fn build_date() {
     println!("cargo::rerun-if-env-changed=SOURCE_DATE_EPOCH");
     let secs = std::env::var("SOURCE_DATE_EPOCH").ok().and_then(|s| s.parse::<i64>().ok()).unwrap_or_else(|| {
@@ -106,6 +113,7 @@ fn main() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     builtin_themes(&root.join("themes"));
     build_date();
+    version();
     let qrc = resources(root);
     // re-la: Player (qml/Player.qml over the Rust PlayerCore), Sync, Subwave and App as singletons; Shell.qml is what
     // main loads first

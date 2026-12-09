@@ -81,6 +81,8 @@ jobs:
         with:
           key: fedora
       - name: Build
+        env:
+          RELA_VERSION: ${{ needs.version.outputs.tag }} # shown under Ayarlar → Hakkında
         run: cargo build --release --locked -p rela_desktop
       - name: Rust tests # the relay has its own workflow; the core's relay tests build it as a dev-dependency
         run: cargo test --workspace --locked --exclude re-with # dev profile: our crates build about twice as fast
@@ -158,6 +160,7 @@ jobs:
       - name: Build and package
         env:
           LIBMPV: /c/libmpv
+          RELA_VERSION: ${{ needs.version.outputs.tag }} # shown under Ayarlar → Hakkında
         run: bash crates/rela_desktop/extras/windows/package.sh
       # Only the crates with Windows code (settings import, the Qt style, media keys, libmpv). The rest, and clippy, run
       # on Linux. RUSTFLAGS exactly as package.sh sets them: any other spelling (C:/ for C:\) rebuilds every crate.
