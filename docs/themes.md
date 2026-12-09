@@ -42,7 +42,7 @@ ArtistData {          // artist, topSongs, similar, load(), radio() ... come fro
 }
 ```
 
-- `…Data` (`AlbumData`, `PlaylistData`, `SearchData`, ...): one per page. `LyricsData` and `SimilarSongs` are the same for parts of Now Playing.
+- `…Data` (`AlbumData`, `PlaylistData`, `SearchData`, ...): one per page. `LyricsData` is the same for the lyrics of Now Playing.
 - `Navigation`: the page history behind the window's `go`, `back`, `forward`.
 - `ItemActions`, `Favorite`, `Rating`: what a menu, a heart and the stars do.
 - `Shortcuts` (the keyboard shortcuts, the user's or the standard ones: `Shortcut { sequences: Shortcuts.sequences("keyNext") }`) and `KeyCapture` (takes new keys for one).

@@ -105,10 +105,6 @@ Dialog {
         spacing: 16
     }
 
-    property alias stateDialog: stateDialog
-    readonly property DjData dj: DjData { parent: d.contentItem } // a parent: Player.get answers only such owners
-    DjStateDialog { id: stateDialog; w: d.w }
-
     objectName: "settings"
     onAboutToShow: { Player.refreshAudioDevices() } // not opened: that waits for the style's opening animation
     anchors.centerIn: Overlay.overlay
@@ -244,11 +240,6 @@ Dialog {
                     RowLayout {
                         Item { Layout.fillWidth: true }
                         Pill { text: qsTr("VARSAYILANLARA DÖN"); onClicked: Player.resetDjSettings() }
-                    }
-                    Hint { text: qsTr("DJ'NİN SON SEÇİMDE TARTTIĞI ŞARKILAR VE PUANLARI."); Layout.topMargin: 8 }
-                    RowLayout {
-                        Item { Layout.fillWidth: true }
-                        Pill { text: qsTr("DJ DURUMU"); onClicked: stateDialog.show() }
                     }
                 }
 

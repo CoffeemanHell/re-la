@@ -131,10 +131,6 @@ Dialog {
         Hint { text: kn.k.hint }
     }
 
-    property alias stateDialog: stateDialog
-    readonly property DjData dj: DjData { parent: d.contentItem } // a parent: Player.get answers only such owners
-    DjStateDialog { id: stateDialog; w: d.w }
-
     objectName: "settings"
     onAboutToShow: { Player.refreshAudioDevices() } // not opened: that waits for the style's opening animation
     anchors.centerIn: Overlay.overlay
@@ -275,10 +271,6 @@ Dialog {
                     RowLayout {
                         Hint { text: qsTr("DJ ayarlarını ilk hâline getirir."); Layout.fillWidth: true }
                         Button { text: qsTr("Varsayılanlara dön"); icon.name: Util.icon("edit-undo"); onClicked: Player.resetDjSettings() }
-                    }
-                    RowLayout {
-                        Hint { text: qsTr("DJ'nin son seçimde tarttığı şarkılar ve puanları."); Layout.fillWidth: true }
-                        Button { text: qsTr("DJ durumu"); icon.name: Util.icon("view-statistics"); onClicked: stateDialog.show() }
                     }
                 }
 

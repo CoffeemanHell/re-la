@@ -1,4 +1,4 @@
-// Now playing: big cover over its own blurred copy; queue and similar songs on the right.
+// Now playing: big cover over its own blurred copy; queue and lyrics on the right.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -110,14 +110,14 @@ NowPlayingData {
 
         Frame {
             Layout.fillWidth: true; Layout.fillHeight: true
-            // one surface under all three tabs
+            // one surface under all the tabs
             background: Rectangle { color: Qt.rgba(palette.base.r, palette.base.g, palette.base.b, 0.55); radius: 8 }
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 6
                 RowLayout {
                     TabBar {
-                        id: liveTabs // SUB/WAVE: no queue and no similar songs, the DJ picks
+                        id: liveTabs // SUB/WAVE: no queue, the DJ picks
                         visible: root.live
                         TabButton { text: qsTr("Sözler"); width: implicitWidth }
                         TabButton { text: qsTr("İstek"); width: implicitWidth }
@@ -126,7 +126,6 @@ NowPlayingData {
                         id: tabs
                         visible: !root.live
                         TabButton { text: qsTr("Sıra  %1").arg(Player.queueLength); width: implicitWidth }
-                        TabButton { text: qsTr("Benzer"); width: implicitWidth }
                         TabButton { text: qsTr("Sözler"); width: implicitWidth }
                     }
                     Item { Layout.fillWidth: true }
@@ -184,27 +183,7 @@ NowPlayingData {
                             color: palette.placeholderText; horizontalAlignment: Text.AlignHCenter
                         }
                     }
-                    // songs like the current one (getSimilarSongs), fetched when the tab is shown or the song changes
-                    SimilarSongs {
-                        id: similar
-                        songId: root.cur.id || ""
-                        shown: tabs.currentIndex === 1
-                        ListView {
-                            anchors.fill: parent
-                            clip: true; spacing: 2
-                            model: similar.songs
-                            delegate: SongRow { required property var modelData; song: modelData }
-                            ScrollBar.vertical: Scroll {}
-                        }
-                        Plain {
-                            anchors.centerIn: parent
-                            visible: !similar.loading && !similar.failed && similar.songs.length === 0
-                            text: qsTr("Benzer şarkı bulunamadı.")
-                            color: palette.placeholderText
-                        }
-                        Loading { loading: similar.loading; failed: similar.failed; onRetry: { similar.forId = ""; similar.load() } }
-                    }
-                    Lyrics { song: root.cur; active: !root.live && tabs.currentIndex === 2 }
+                    Lyrics { song: root.cur; active: !root.live && tabs.currentIndex === 1 }
                 }
             }
         }

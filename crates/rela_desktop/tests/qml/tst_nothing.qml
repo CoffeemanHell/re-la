@@ -142,7 +142,7 @@ Item {
             make(nowPlaying, { args: {} })
             tryVerify(() => F.text(page, "PLAIN"))
             verify(!F.all(page, it => it.visible && typeof it.text === "string" && it.text.startsWith("DJ ")).length)
-            compare(tabs(), ["SIRA 00", "BENZER", "SÖZLER"])
+            compare(tabs(), ["SIRA 00", "SÖZLER"])
         }
         function test_radio_subtitle() {
             Player.replies = { getInternetRadioStations: { internetRadioStations: { internetRadioStation: [
@@ -381,7 +381,7 @@ Item {
             tryCompare(l, "loading", true)
             verify(!F.text(l, "SÖZ BULUNAMADI"))
         }
-        function tabs() { return F.all(page, it => it.visible && it.on !== undefined && ["SÖZLER", "İSTEK", "BENZER"].concat(["SIRA 00"]).indexOf(it.text) >= 0).map(b => b.text) }
+        function tabs() { return F.all(page, it => it.visible && it.on !== undefined && ["SÖZLER", "İSTEK", "BENZER", "SIRA 00"].indexOf(it.text) >= 0).map(b => b.text) }
         function tab(name) { return F.all(page, it => it.visible && it.on !== undefined && it.text === name)[0] }
         function footerHeart(m) { return F.all(m.footer, it => it.objectName === "swHeart" && it.visible)[0] }
         function test_live_tabs() {
@@ -393,10 +393,10 @@ Item {
             compare(tabs(), ["SÖZLER", "İSTEK"])
             tryVerify(() => F.text(page, "PAROLA GEREKLİ")) // the lyrics tab is the live one
             Subwave.active = false // the station stops being SUB/WAVE: the song tabs are back
-            tryVerify(() => tabs().length === 3)
+            tryVerify(() => tabs().length === 2)
             waitForRendering(page) // the pills have just been laid out
-            mouseClick(tab("BENZER"))
-            tryVerify(() => F.text(page, "BENZER ŞARKI BULUNAMADI"))
+            mouseClick(tab("SIRA 00"))
+            tryVerify(() => F.text(page, "KUYRUK BOŞ\nALBÜMLERDEN YA DA ARAMADAN ŞARKI EKLE"))
         }
         function test_live_heart_is_in_the_footer() {
             live()
@@ -750,19 +750,6 @@ Item {
             const s = djSettings()
             F.text(s.contentItem, trUp("Varsayılanlara dön")).clicked()
             compare(Player.called("resetDjSettings").length, 1)
-        }
-        function test_dj_state_dialog_rows() {
-            Player.replies = { djState: { searching: false, seed: { title: "S", artist: "A" }, session: [{ tag: "Rock", weight: 1.2 }], rows: [
-                { id: "a", title: "Picked One", artist: "A", total: 2.1, similar: 0.8, fit: 0.5, genre: 0.8, lang: 0.96, flow: -0.1, taste: 0, recent: 0, bpm: 120, energy: 0.6, lastPlayedDays: null, why: "S şarkısına benzer", picked: 1 },
-                { id: "b", title: "Other", artist: "B", total: -0.4, similar: 0, fit: 0.2, genre: -0.4, lang: 0, flow: -0.2, taste: 0, recent: 0, bpm: 0, energy: -1, lastPlayedDays: 3, why: null, picked: null }] } }
-            const s = djSettings()
-            F.text(s.contentItem, "DJ " + trUp("durumu")).clicked()
-            const sd = s.stateDialog
-            tryVerify(() => F.text(sd.contentItem, "PICKED ONE") !== null && F.text(sd.contentItem, "OTHER") !== null)
-            verify(named(sd.contentItem, "djRow_a").picked && !named(sd.contentItem, "djRow_b").picked)
-            Player.replies = { djState: {} }
-            sd.refresh()
-            tryVerify(() => F.text(sd.contentItem, trUp("DJ henüz seçim yapmadı")) !== null)
         }
         function test_dj_why_in_queue() {
             const r = make(songRow, { inQueue: true, song: { id: "s1", title: "Song", artist: "A", djWhy: "Sürpriz" } })
