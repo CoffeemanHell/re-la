@@ -30,18 +30,15 @@
 <context>
     <name>AlbumPage</name>
     <message numerus="yes">
-        <location filename="../themes/nothing/AlbumPage.qml" line="60"/>
         <source>%n ŞARKI</source>
-        <translation>
+        <translation type="vanished">
             <numerusform>%n SONG</numerusform>
             <numerusform>%n SONGS</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../themes/basic/AlbumPage.qml" line="64"/>
-        <location filename="../themes/default/AlbumPage.qml" line="60"/>
         <source>%n şarkı</source>
-        <translation>
+        <translation type="vanished">
             <numerusform>%n song</numerusform>
             <numerusform>%n songs</numerusform>
         </translation>
@@ -54,6 +51,22 @@
         <translation>ALBUM</translation>
     </message>
     <message>
+        <location filename="../themes/basic/AlbumPage.qml" line="53"/>
+        <location filename="../themes/default/AlbumPage.qml" line="49"/>
+        <location filename="../themes/nothing/AlbumPage.qml" line="49"/>
+        <source>%1  ·  </source>
+        <translation>%1  ·  </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../themes/basic/AlbumPage.qml" line="64"/>
+        <location filename="../themes/default/AlbumPage.qml" line="60"/>
+        <source>%n şarkı  ·  %1</source>
+        <translation>
+            <numerusform>%n song  ·  %1</numerusform>
+            <numerusform>%n songs  ·  %1</numerusform>
+        </translation>
+    </message>
+    <message>
         <location filename="../themes/basic/AlbumPage.qml" line="103"/>
         <location filename="../themes/default/AlbumPage.qml" line="94"/>
         <source>Disk %1</source>
@@ -64,6 +77,14 @@
         <location filename="../themes/default/AlbumPage.qml" line="77"/>
         <source>Diğer</source>
         <translation>More</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../themes/nothing/AlbumPage.qml" line="60"/>
+        <source>%n ŞARKI  ·  %1</source>
+        <translation>
+            <numerusform>%n SONG  ·  %1</numerusform>
+            <numerusform>%n SONGS  ·  %1</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../themes/nothing/AlbumPage.qml" line="91"/>
@@ -1740,12 +1761,12 @@
     <message>
         <location filename="../themes/basic/NowPanel.qml" line="44"/>
         <source>Çalan bir şey yok</source>
-        <translation type="unfinished">Nothing is playing</translation>
+        <translation>Nothing is playing</translation>
     </message>
     <message>
         <location filename="../themes/basic/NowPanel.qml" line="48"/>
         <source>● Canlı</source>
-        <translation type="unfinished">● Live</translation>
+        <translation>● Live</translation>
     </message>
 </context>
 <context>
@@ -2143,44 +2164,44 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
     <message>
         <location filename="../themes/basic/QueuePanel.qml" line="30"/>
         <source>Sıra  %1</source>
-        <translation type="unfinished">Queue  %1</translation>
+        <translation>Queue  %1</translation>
     </message>
     <message>
         <location filename="../themes/basic/QueuePanel.qml" line="35"/>
         <location filename="../themes/basic/QueuePanel.qml" line="38"/>
         <source>Kuyruğu playlist olarak kaydet</source>
-        <translation type="unfinished">Save queue as playlist</translation>
+        <translation>Save queue as playlist</translation>
     </message>
     <message>
         <location filename="../themes/basic/QueuePanel.qml" line="40"/>
         <source>Playlist oluşturuldu: %1</source>
-        <translation type="unfinished">Playlist created: %1</translation>
+        <translation>Playlist created: %1</translation>
     </message>
     <message>
         <location filename="../themes/basic/QueuePanel.qml" line="40"/>
         <source>İşlem başarısız</source>
-        <translation type="unfinished">Action failed</translation>
+        <translation>Action failed</translation>
     </message>
     <message>
         <location filename="../themes/basic/QueuePanel.qml" line="47"/>
         <source>Sıradakileri temizle</source>
-        <translation type="unfinished">Clear upcoming</translation>
+        <translation>Clear upcoming</translation>
     </message>
     <message>
         <location filename="../themes/basic/QueuePanel.qml" line="57"/>
         <source>Sabitlemeyi kaldır</source>
-        <translation type="unfinished"></translation>
+        <translation>Unpin</translation>
     </message>
     <message>
         <location filename="../themes/basic/QueuePanel.qml" line="57"/>
         <source>Açık tut</source>
-        <translation type="unfinished"></translation>
+        <translation>Keep open</translation>
     </message>
     <message>
         <location filename="../themes/basic/QueuePanel.qml" line="84"/>
         <source>Kuyruk boş.
 Albümlerden ya da aramadan şarkı ekle; Radyo açıksa gerisi kendiliğinden gelir.</source>
-        <translation type="unfinished">The queue is empty.
+        <translation>The queue is empty.
 Add songs from albums or search; with Radio on, the rest comes by itself.</translation>
     </message>
 </context>
@@ -2493,12 +2514,12 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
     <message>
         <location filename="../themes/basic/SettingsDialog.qml" line="64"/>
         <source>Seç…</source>
-        <translation type="unfinished"></translation>
+        <translation>Choose…</translation>
     </message>
     <message>
         <location filename="../themes/basic/SettingsDialog.qml" line="191"/>
         <source>Görünüm</source>
-        <translation type="unfinished"></translation>
+        <translation>Appearance</translation>
     </message>
     <message>
         <location filename="../themes/basic/SettingsDialog.qml" line="247"/>
@@ -2521,42 +2542,42 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
     <message>
         <location filename="../themes/basic/SettingsDialog.qml" line="264"/>
         <source>Zemin ve vurgu rengini seç. Yazı, yüzey ve çizgi renkleri bunlardan hesaplanır ve her seçimde okunur kalır.</source>
-        <translation type="unfinished"></translation>
+        <translation>Pick the background and accent colors. Text, surface and line colors are worked out from them and stay readable whatever you pick.</translation>
     </message>
     <message>
         <location filename="../themes/basic/SettingsDialog.qml" line="268"/>
         <source>Sistem renklerini kullan</source>
-        <translation type="unfinished"></translation>
+        <translation>Use the system colors</translation>
     </message>
     <message>
         <location filename="../themes/basic/SettingsDialog.qml" line="269"/>
         <source>Zemin ve vurgu sistem temasından gelir; sistem teması değişince uygulama da değişir.</source>
-        <translation type="unfinished"></translation>
+        <translation>The background and accent come from the system theme; when it changes, so does the app.</translation>
     </message>
     <message>
         <location filename="../themes/basic/SettingsDialog.qml" line="275"/>
         <source>Zemin</source>
-        <translation type="unfinished"></translation>
+        <translation>Background</translation>
     </message>
     <message>
         <location filename="../themes/basic/SettingsDialog.qml" line="281"/>
         <source>Vurgu</source>
-        <translation type="unfinished"></translation>
+        <translation>Accent</translation>
     </message>
     <message>
         <location filename="../themes/basic/SettingsDialog.qml" line="287"/>
         <source>Vurguyu kapaktan al</source>
-        <translation type="unfinished"></translation>
+        <translation>Take the accent from the cover</translation>
     </message>
     <message>
         <location filename="../themes/basic/SettingsDialog.qml" line="288"/>
         <source>Vurgu rengi çalan şarkının kapağından gelir. Kapak yoksa seçtiğin vurgu kullanılır.</source>
-        <translation type="unfinished"></translation>
+        <translation>The accent color comes from the playing song&apos;s cover. With no cover, your accent is used.</translation>
     </message>
     <message>
         <location filename="../themes/basic/SettingsDialog.qml" line="293"/>
         <source>Renkleri ilk hâline getirir.</source>
-        <translation type="unfinished"></translation>
+        <translation>Puts the colors back as they were.</translation>
     </message>
     <message numerus="yes">
         <location filename="../themes/basic/SettingsDialog.qml" line="395"/>

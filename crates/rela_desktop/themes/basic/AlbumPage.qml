@@ -50,7 +50,7 @@ AlbumData {
                     }
                     Flow { // year · genres (each opens its genre) · songs · length
                         Layout.fillWidth: true
-                        Plain { color: palette.placeholderText; text: root.album && root.album.year ? root.album.year + "  ·  " : "" }
+                        Plain { color: palette.placeholderText; text: root.album && root.album.year ? qsTr("%1  ·  ").arg(root.album.year) : "" }
                         Repeater {
                             model: root.genres
                             Link {
@@ -61,7 +61,7 @@ AlbumData {
                         }
                         Plain {
                             color: palette.placeholderText
-                            text: !root.album ? "" : (root.genres.length ? " ·  " : "") + qsTr("%n şarkı", "", root.songs.length) + "  ·  " + root.length(root.album.duration || 0)
+                            text: !root.album ? "" : (root.genres.length ? " ·  " : "") + qsTr("%n şarkı  ·  %1", "", root.songs.length).arg(root.length(root.album.duration || 0))
                         }
                     }
                     Flow {
