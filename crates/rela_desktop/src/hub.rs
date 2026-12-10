@@ -123,7 +123,7 @@ pub fn player() -> &'static Player {
             });
             rela_mpv::mpv_deck(i, sink, &ao)
         };
-        let p = Player::new(settings, cache_dir(), data_dir(), deck, Arc::new(Front));
+        let p = Player::new(settings, cache_dir(), data_dir(), false, deck, Arc::new(Front));
         crate::mpris::start(cache_dir());
         p
     })

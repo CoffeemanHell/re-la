@@ -75,6 +75,7 @@ import app.rela.ui.library.Settings
 import app.rela.ui.library.SettingsPage
 import app.rela.ui.library.Together
 import app.rela.ui.library.Tracks
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /** Where the app is; the back stack is a list of these. */
@@ -200,6 +201,7 @@ private fun Shell(nav: SnapshotStateList<Screen>) {
     LaunchedEffect(warning) {
         if (warning.isNotEmpty()) snack.showSnackbar(warning, withDismissAction = true, duration = SnackbarDuration.Long)
     }
+    LaunchedEffect(Unit) { Rela.refusals.collectLatest { snack.showSnackbar(it) } }
     CompositionLocalProvider(LocalNav provides nav) {
         Scaffold(
             contentWindowInsets = WindowInsets(0), // each screen's top bar takes the status bar

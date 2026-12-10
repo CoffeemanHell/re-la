@@ -1,7 +1,8 @@
 //! What the decks report and what the 50 ms tick does: positions, crossfade, gapless, drift, reports, the queue end.
 use super::deck::{DeckEvent, EndReason};
 use super::state::PlayerCore;
-use crate::queue::{Drift, drift_action, play_report, scrobble_due, similar_append, text};
+use crate::i18n::tr;
+use crate::queue::{Drift, drift_action, insert_songs, play_report, scrobble_due, similar_append, text};
 use crate::dj::{Knobs, extra_ids, pick};
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -150,7 +151,7 @@ impl PlayerCore {
                     return;
                 }
                 let title = if self.valid(self.idx) { text(&self.queue[self.idx as usize]["title"]) } else { String::new() };
-                self.set_status(format!("Can't play {title}: {error}"));
+                self.set_status(format!("{} {title}: {error}", tr("Çalınamadı:", "Can't play")));
                 self.failed += 1;
                 if self.failed >= 3 {
                     // three in a row (server down): stop here instead of running through the queue
@@ -465,7 +466,8 @@ impl PlayerCore {
             self.extend_retry = self.clock_ms + 15000.0;
             return;
         }
-        Arc::make_mut(&mut self.queue).extend(add);
+        self.make_room(add.len());
+        insert_songs(Arc::make_mut(&mut self.queue), -1, &add, 2);
         self.queue_edited();
     }
 
@@ -822,7 +824,8 @@ impl PlayerCore {
         // a sound that did not read, or for a song the index has not got yet (a walk cut short), is not held: the next
         // sync asks for it again
         let mut whole = p.complete;
-        for id in sounds.keys().filter(|id| !found.iter().any(|(f, _)| f == *id)) {
+        let read: HashSet<&String> = found.iter().map(|(f, _)| f).collect();
+        for id in sounds.keys().filter(|id| !read.contains(id)) {
             have.remove(id);
             whole = false;
         }

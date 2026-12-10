@@ -97,12 +97,12 @@ pub fn stream_quality_text(props: &HashMap<String, String>, bits_per_second: f64
         if t.contains('.') {
             t = t.trim_end_matches('0').trim_end_matches('.').to_string();
         }
-        parts.push(format!("{} kHz", t.replace('.', ",")));
+        parts.push(format!("{} kHz", t.replace('.', tr(",", "."))));
     }
     match props.get("audio-params/channel-count").and_then(|c| c.trim().parse::<i64>().ok()).unwrap_or(0) {
         1 => parts.push("mono".into()),
         2 => parts.push("stereo".into()),
-        n if n > 2 => parts.push(format!("{n} kanal")),
+        n if n > 2 => parts.push(format!("{n} {}", tr("kanal", "channels"))),
         _ => {}
     }
     if bits_per_second >= 500.0 {

@@ -66,8 +66,9 @@ struct FakeDeck(usize, Arc<Mutex<Vec<String>>>);
 
 impl Deck for FakeDeck {
     fn load(&mut self, url: &str, paused: bool, _: f64) {
-        let id = url::Url::parse(url).ok().and_then(|u| u.query_pairs().find(|(k, _)| k == "id").map(|(_, v)| v.to_string()));
-        self.1.lock().unwrap().push(format!("{} load {} paused={paused}", self.0, id.unwrap_or_default()));
+        let arg = |name: &str| url::Url::parse(url).ok().and_then(|u| u.query_pairs().find(|(k, _)| k == name).map(|(_, v)| v.to_string()));
+        let format = arg("format").filter(|f| f != "raw").map_or(String::new(), |f| format!(" format={f}"));
+        self.1.lock().unwrap().push(format!("{} load {} paused={paused}{format}", self.0, arg("id").unwrap_or_default()));
     }
     fn append(&mut self, _: &str, _: f64) {}
     fn set_gain(&mut self, _: f64) {}
@@ -116,13 +117,16 @@ fn tmp(name: &str) -> PathBuf {
 }
 
 fn start(name: &str) -> (Player, Arc<Front>, Arc<Mutex<Vec<String>>>, PathBuf) {
-    let dir = tmp(name);
+    start_in(tmp(name), false)
+}
+
+fn start_in(dir: PathBuf, mobile: bool) -> (Player, Arc<Front>, Arc<Mutex<Vec<String>>>, PathBuf) {
     let settings: Arc<dyn Settings> = Arc::new(JsonSettings::open(dir.join("settings.json")));
     let front = Arc::new(Front::default());
     let decks: Arc<Mutex<Vec<String>>> = Arc::default();
     let d2 = decks.clone();
     let make = move |i: usize, _sink: DeckSink| -> Box<dyn Deck> { Box::new(FakeDeck(i, d2.clone())) };
-    let player = Player::new(settings, dir.clone(), dir.join("data"), make, front.clone());
+    let player = Player::new(settings, dir.clone(), dir.join("data"), mobile, make, front.clone());
     (player, front, decks, dir)
 }
 
@@ -152,6 +156,20 @@ fn login_restores_queue_and_persist_now_saves() {
     assert_eq!(saves.len(), 1, "{saves:?}");
     assert!(saves[0].starts_with("id=s1&id=s2&current=s2&position=7000&"), "{saves:?}");
     assert!(dir.join("queue.json").exists());
+}
+
+#[test]
+fn on_mobile_data_the_saved_song_opens_in_its_quality() {
+    let (url, _log, _rt) = server();
+    let (player, front, _, dir) = start("mobile");
+    player.call(|c| c.set_option("transcodeMobile", json!("opus-128")));
+    player.call(move |c| c.login(&url, "ana", "pw"));
+    wait_for("online with the server's queue", || online_with_queue(&front));
+    player.persist_now();
+    drop(player);
+    let (_player, _, decks, _) = start_in(dir, true);
+    wait_for("the saved song", || !decks.lock().unwrap().is_empty());
+    assert_eq!(decks.lock().unwrap()[0], "0 load s2 paused=true format=opus");
 }
 
 fn cover(player: &Player, id: &str) -> Option<Vec<u8>> {

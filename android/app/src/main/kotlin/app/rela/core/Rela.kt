@@ -1,6 +1,8 @@
 package app.rela.core
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CompletableDeferred
@@ -33,6 +35,9 @@ object Rela {
     val player = _player.asStateFlow()
     private val _queue = MutableStateFlow<List<Song>>(emptyList())
     val queue = _queue.asStateFlow()
+    private val _refusals = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    /** Why what the listener asked for was not done (the queue is full, the song is not saved). */
+    val refusals = _refusals.asSharedFlow()
     private val _sync = MutableStateFlow<SyncState?>(null)
     val sync = _sync.asStateFlow()
     private val _syncNotes = MutableSharedFlow<SyncNote>(extraBufferCapacity = 16)
@@ -54,7 +59,9 @@ object Rela {
         System.loadLibrary("rela") // for initTls: JNA, which makes the other calls, loads it for itself only
         initTls(context.applicationContext)
         setLanguage(context.resources.configuration.locales[0].language) // the app's language (per-app or the system's)
-        Core(context.filesDir.path, context.cacheDir.path, decks, Listener).also { running = it; it.refresh() }
+        val net = context.getSystemService(ConnectivityManager::class.java)
+        val mobile = net.getNetworkCapabilities(net.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+        Core(context.filesDir.path, context.cacheDir.path, mobile, decks, Listener).also { running = it; it.refresh() }
     }
 
     /** Saves the queue, says bye to followers, frees the core. */
@@ -93,6 +100,7 @@ object Rela {
         override fun onPlayer(changes: PlayerChanges, state: PlayerState, queueJson: String?) {
             if (queueJson != null) _queue.value = Song.list(Json.parseToJsonElement(queueJson))
             _player.value = state
+            if (changes.refused) _refusals.tryEmit(state.status)
         }
 
         override fun onReply(id: ULong, json: String, call: Boolean) {

@@ -141,10 +141,12 @@ impl Player {
     /// make_deck(index, sink): the front end's audio output; it reports through sink. The saved login (if any)
     /// connects at once.
     /// `data_dir` keeps what must outlive a cleared cache (the DJ's memory).
+    /// `mobile`: on mobile data now (see `PlayerCore::set_mobile`): the saved song opens at once, in that quality.
     pub fn new(
         settings: Arc<dyn Settings>,
         cache_dir: PathBuf,
         data_dir: PathBuf,
+        mobile: bool,
         make_deck: impl Fn(usize, DeckSink) -> Box<dyn Deck>,
         listener: Arc<dyn PlayerListener>,
     ) -> Player {
@@ -158,7 +160,7 @@ impl Player {
             let _ = deck_tx.send(Msg::Deck(k, e));
         });
         let decks = [make_deck(0, sink.clone()), make_deck(1, sink)];
-        let core = PlayerCore::new(
+        let mut core = PlayerCore::new(
             settings.clone(),
             cache_dir.clone(),
             data_dir,
@@ -166,6 +168,7 @@ impl Player {
             Box::new(SyncPortImpl { client: sync.clone(), view }),
             Box::new(StationPortImpl(subwave.clone())),
         );
+        core.set_mobile(mobile);
         let sw = subwave.clone();
         let waves = cache_dir.join("waveforms");
         let covers = Arc::new(CoverCache::open(cache_dir.join("covers-rs"), 256 * 1024 * 1024));
@@ -429,7 +432,7 @@ fn flush(core: &mut PlayerCore, tx: &mpsc::UnboundedSender<Msg>, listener: &dyn 
                 if let Some(d) = download.user.take().filter(|_| core.downloading) {
                     d.task.abort();
                     let _ = std::fs::remove_file(d.part);
-                    core.download_done(Err("iptal edildi".into()));
+                    core.download_done(Err(crate::i18n::tr("iptal edildi", "cancelled").into()));
                 }
             }
         }
