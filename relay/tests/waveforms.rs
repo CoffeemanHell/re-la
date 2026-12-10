@@ -575,8 +575,27 @@ fn beeps(dir: &Path) -> Vec<u8> {
     std::fs::read(out).unwrap()
 }
 
-async fn post_sounds(base: &str, body: &str, login: bool) -> reqwest::Response {
-    post_to(base, "sounds", body, login).await
+/// A `/package` answer as {id: [waveform, sound, gain]}, after checking the SHA-256 at its end.
+fn unpack(b: &[u8]) -> HashMap<String, [Vec<u8>; 3]> {
+    use sha2::{Digest, Sha256};
+    let (body, sum) = b.split_at(b.len() - 32);
+    assert_eq!(Sha256::digest(body).as_slice(), sum, "sealed");
+    fn take<'a>(rest: &mut &'a [u8], n: usize) -> &'a [u8] {
+        let (head, tail) = rest.split_at(n);
+        *rest = tail;
+        head
+    }
+    let part = |rest: &mut &[u8]| {
+        let n = u32::from_le_bytes(take(rest, 4).try_into().unwrap()) as usize;
+        take(rest, n).to_vec()
+    };
+    let (mut out, mut rest) = (HashMap::new(), body);
+    while !rest.is_empty() {
+        let n = take(&mut rest, 1)[0] as usize;
+        let id = String::from_utf8(take(&mut rest, n).to_vec()).unwrap();
+        out.insert(id, [part(&mut rest), part(&mut rest), part(&mut rest)]);
+    }
+    out
 }
 
 async fn post_to(base: &str, path: &str, body: &str, login: bool) -> reqwest::Response {
@@ -595,7 +614,7 @@ async fn post_as(base: &str, path: &str, body: &str, user: Option<&str>) -> reqw
 
 // the sound is made in the same pass as the waveform; a 1 s song has none to give; only asked ids come back
 #[tokio::test]
-async fn sounds_endpoint() {
+async fn package_and_manifest() {
     let src = temp("snd-src");
     let lib = new_lib(&src, &[("short", "flac", 0.5)]);
     {
@@ -607,28 +626,26 @@ async fn sounds_endpoint() {
     let (base, dir) = relay("snd", lib.clone()).await;
     until(&dir, &["long", "short"]).await;
     for _ in 0..100 {
-        if dir.join("long.snd").exists() && dir.join("short.snd").exists() {
+        if ["long.snd", "short.snd", "long.lu", "short.lu"].iter().all(|f| dir.join(f).exists()) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    let r = post_sounds(&base, r#"["long","short","nope"]"#, true).await;
+    let r = post_to(&base, "package", r#"["long","short","nope"]"#, true).await;
     assert_eq!(r.status(), 200);
-    let v: serde_json::Value = serde_json::from_slice(&r.bytes().await.unwrap()).unwrap();
-    let o = v.as_object().unwrap();
-    assert_eq!(o.keys().collect::<Vec<_>>(), ["long"], "{v}");
-    let bpm = o["long"][0].as_f64().unwrap();
+    let p = unpack(&r.bytes().await.unwrap());
+    let mut ids: Vec<_> = p.keys().collect();
+    ids.sort();
+    assert_eq!(ids, ["long", "short"]);
+    let sound: serde_json::Value = serde_json::from_slice(&p["long"][1]).unwrap();
+    let bpm = sound[0].as_f64().unwrap();
     assert!([60.0, 120.0, 240.0].iter().any(|b| (bpm - b).abs() < 2.0), "{bpm}");
-    assert_eq!(post_sounds(&base, r#"["long"]"#, false).await.status(), 401);
-    assert_eq!(post_sounds(&base, "not json", true).await.status(), 400);
+    assert!(p["short"][1].is_empty(), "nothing to hear in 1 s");
+    assert!(!p["short"][0].is_empty() && !p["short"][2].is_empty(), "its waveform and gain still come");
+    assert_eq!(post_to(&base, "package", r#"["long"]"#, false).await.status(), 401);
+    assert_eq!(post_to(&base, "package", "not json", true).await.status(), 400);
 
     // loudness: both songs measured, one album: each its own gain, both the same album gain
-    for _ in 0..100 {
-        if dir.join("long.lu").exists() && dir.join("short.lu").exists() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
     let r = post_to(&base, "gains", r#"["long","short","nope"]"#, true).await;
     assert_eq!(r.status(), 200);
     let v: serde_json::Value = serde_json::from_slice(&r.bytes().await.unwrap()).unwrap();
@@ -640,25 +657,20 @@ async fn sounds_endpoint() {
     assert!(o["long"][1].as_f64().is_some() && o["long"][1] == o["short"][1], "{v}");
     assert_eq!(post_to(&base, "gains", r#"["long"]"#, false).await.status(), 401);
 
-    // another user who sees only "long": nothing of "short" comes back to them, asked for or in the library
+    // another user who sees only "long": nothing of "short" comes back to them, asked for or in the manifest
     lib.lock().unwrap().hidden.push("short".into());
-    let keys = |b: &[u8], k: &str| {
-        let v: serde_json::Value = serde_json::from_slice(b).unwrap();
-        let o = if k.is_empty() { &v } else { &v[k] };
-        o.as_object().unwrap().keys().cloned().collect::<Vec<_>>()
-    };
-    for path in ["gains", "sounds"] {
-        let r = post_as(&base, path, r#"["long","short"]"#, Some("ana")).await;
-        assert_eq!(keys(&r.bytes().await.unwrap(), ""), ["long"], "{path}");
-    }
-    let r = post_as(&base, "library", r#"{"etag":""}"#, Some("ana")).await;
+    let r = post_as(&base, "gains", r#"["long","short"]"#, Some("ana")).await;
+    let v: serde_json::Value = serde_json::from_slice(&r.bytes().await.unwrap()).unwrap();
+    assert_eq!(v.as_object().unwrap().keys().collect::<Vec<_>>(), ["long"], "{v}");
+    let r = post_as(&base, "package", r#"["long","short"]"#, Some("ana")).await;
+    assert_eq!(unpack(&r.bytes().await.unwrap()).keys().collect::<Vec<_>>(), ["long"]);
+    let r = post_as(&base, "manifest", r#"{"etag":""}"#, Some("ana")).await;
     assert_eq!(r.status(), 200);
     let v: serde_json::Value = serde_json::from_slice(&r.bytes().await.unwrap()).unwrap();
-    let b = v.to_string();
-    assert_eq!((keys(b.as_bytes(), "sounds"), keys(b.as_bytes(), "gains")), (vec!["long".into()], vec!["long".into()]), "{v}");
+    assert_eq!(v["songs"].as_object().unwrap().keys().collect::<Vec<_>>(), ["long"], "{v}");
     let etag = v["etag"].as_str().unwrap().to_string();
     // nothing changed: the etag alone
-    let r = post_as(&base, "library", &json!({"etag": etag}).to_string(), Some("ana")).await;
+    let r = post_as(&base, "manifest", &json!({"etag": etag}).to_string(), Some("ana")).await;
     assert_eq!(serde_json::from_slice::<serde_json::Value>(&r.bytes().await.unwrap()).unwrap(), json!({"etag": etag}));
     // zstd when asked for. Plain HTTP: a reqwest built with zstd (the app's, in a workspace build) would unpack it
     let head = {
@@ -666,13 +678,13 @@ async fn sounds_endpoint() {
         let s = "cafe";
         let t: String = Md5::digest(format!("{PASSWORD}{s}").as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
         let mut c = tokio::net::TcpStream::connect(base.trim_start_matches("http://")).await.unwrap();
-        let req = format!("POST /library HTTP/1.1\r\nHost: x\r\nAccept-Encoding: zstd\r\nX-Subsonic-User: re-with\r\nX-Subsonic-Token: {t}\r\nX-Subsonic-Salt: {s}\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}");
+        let req = format!("POST /manifest HTTP/1.1\r\nHost: x\r\nAccept-Encoding: zstd\r\nX-Subsonic-User: re-with\r\nX-Subsonic-Token: {t}\r\nX-Subsonic-Salt: {s}\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}");
         c.write_all(req.as_bytes()).await.unwrap();
         let mut b = vec![];
         c.read_to_end(&mut b).await.unwrap();
         String::from_utf8_lossy(&b[..b.windows(4).position(|w| w == b"\r\n\r\n").unwrap()]).to_ascii_lowercase()
     };
     assert!(head.starts_with("http/1.1 200") && head.contains("content-encoding: zstd"), "{head}");
-    assert_eq!(post_as(&base, "library", "{}", None).await.status(), 401);
-    assert_eq!(post_as(&base, "library", "nope", Some("ana")).await.status(), 400);
+    assert_eq!(post_as(&base, "manifest", "{}", None).await.status(), 401);
+    assert_eq!(post_as(&base, "manifest", "nope", Some("ana")).await.status(), 400);
 }
