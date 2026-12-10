@@ -15,6 +15,9 @@ const MIN_GAP: i64 = 5000;
 /// has far fewer. Raise it when one is cut
 const MAX_TEXT: usize = 300;
 
+/// How many singers' parts without a text of their own show the line's: a broken reply can have thousands.
+const MAX_COPIES: usize = 8;
+
 #[derive(Clone, Debug, PartialEq)]
 struct Line {
     start: i64,
@@ -180,7 +183,7 @@ fn with_cues(lines: Vec<Line>, cue_lines: &[&Value], agents: &[&Value]) -> Vec<L
             continue;
         };
         let mut got: Vec<Line> = vec![];
-        let mut whole = Some(&l.value);
+        let mut copies = std::iter::repeat_n(&l.value, MAX_COPIES);
         let mut bgs: HashMap<usize, (String, Option<i64>)> = HashMap::new(); // by the part they go under, and their end
         for c in cs {
             let agent = text(&c["agentId"]);
@@ -208,11 +211,10 @@ fn with_cues(lines: Vec<Line>, cue_lines: &[&Value], agents: &[&Value]) -> Vec<L
                 _ => 0,
             };
             let who = name.get(&agent).cloned();
-            // a part's text may differ from the line's, and its cues belong to it; the first part without one has the
-            // line's, the others have nothing to show
+            // a part's text may differ from the line's, and its cues belong to it; a part without one has the line's
             let v = if v.is_empty() {
-                let Some(w) = whole.take() else { continue };
-                w.clone()
+                let Some(t) = copies.next() else { continue };
+                t.clone()
             } else {
                 v
             };
@@ -342,6 +344,11 @@ mod tests {
         assert_eq!((values(&timed), &timed["lines"][0]["bg"]), (vec!["Hey there"], &json!("ooh")));
         assert_eq!(words(&timed["lines"][0]), [(0, "Hey "), (500, "there")]);
         assert_eq!(values(&ly(json!([]))), ["Hey there"], "without cues too");
+        let both = parse(&json!({"synced": true, "agents": [{"id": "a", "role": "main", "name": "A"}, {"id": "b", "role": "voice", "name": "B"}],
+            "line": [{"start": 0, "value": "Hey there"}],
+            "cueLine": [{"index": 0, "agentId": "a"}, {"index": 0, "agentId": "b", "start": 400, "cue": [{"start": 400, "value": "there"}]}]}));
+        assert_eq!((values(&both), field(&both, "who")), (vec!["Hey there"; 2], vec![&json!("A"), &json!("B")]), "each singer");
+        assert_eq!((field(&both, "start"), words(&both["lines"][1])), (vec![&json!(0), &json!(400)], vec![(400, "Hey there")]));
     }
 
     /// A broken or hostile server's text must not stall the station's worker: read again for every `<`, cue and part, this took 27 s.
@@ -375,7 +382,7 @@ mod tests {
             let parts = vec![part; 1000];
             parse(&json!({"agents": [{"id": "a", "role": "main", "name": long}], "line": [{"start": 0, "value": long}], "cueLine": parts}))
         };
-        assert_eq!(values(&ly(json!({"index": 0}))), [&long], "the line once, not once per part");
+        assert_eq!(values(&ly(json!({"index": 0}))), [&long; MAX_COPIES], "not once per part");
         let named = ly(json!({"index": 0, "value": "a", "agentId": "a"}));
         assert_eq!(named["lines"].as_array().unwrap().len(), 1000);
         assert_eq!(named["lines"][0]["who"].as_str().unwrap().len(), MAX_TEXT);
