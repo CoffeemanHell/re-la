@@ -67,9 +67,10 @@ impl Line {
     }
 }
 
-/// A time in ms: a number, or a number as text; None for anything else.
+/// A time in ms: a number, or a number as text; None for anything else, and beyond 1e12 (30 years), where the breaks'
+/// differences could overflow.
 fn num(v: &Value) -> Option<i64> {
-    v.as_f64().or_else(|| v.as_str()?.trim().parse().ok()).filter(|f: &f64| f.is_finite()).map(|f| f.round() as i64)
+    v.as_f64().or_else(|| v.as_str()?.trim().parse().ok()).filter(|f: &f64| f.abs() < 1e12).map(|f| f.round() as i64)
 }
 
 /// The lyrics in a getLyricsBySongId answer: the main track (else whatever there is), the synced one if any.
@@ -357,6 +358,13 @@ mod tests {
         let ly = parse(&json!({"agents": [{"id": "b", "role": "bg"}], "line": [{"start": 0, "value": "a"}], "cueLine": cue_lines}));
         assert_eq!(ly["lines"][0]["bg"].as_str().unwrap().len(), MAX_TEXT);
         assert!(t.elapsed().as_secs() < 5, "{:?}", t.elapsed());
+    }
+
+    #[test]
+    fn times_out_of_range_are_none() {
+        let ly = parse(&json!({"synced": true, "offset": -1e300, "lines": [
+            {"start": -1e300, "value": "a", "end": 1e300}, {"start": 1e300, "value": ""}, {"start": "1e300", "value": "b"}]}));
+        assert_eq!((&ly["offset"], field(&ly, "start")), (&json!(0), vec![&json!(0); 3]));
     }
 
     /// Many parts of one long line, or by one singer with a long name, must not multiply the reply in memory.
