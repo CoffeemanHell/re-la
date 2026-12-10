@@ -1,7 +1,7 @@
 //! SUB/WAVE listener client. Player says which station opened
 //! (open/close); if its home page answers like SUB/WAVE the client polls /now-playing and /state, fetches lyrics and
 //! hearts, and follows song requests. Runs on its own thread; the front end gets snapshots.
-use super::parse::*;
+use super::parse::{sw_api, sw_buffer_ms, sw_detect, sw_elapsed_ms, sw_lyrics, sw_now, sw_password, sw_request, sw_server_at};
 use serde_json::{Map, Value, json};
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
@@ -460,162 +460,178 @@ impl Worker {
 
     fn reply(&mut self, reply: Reply) {
         match reply {
-            Reply::Now { generation, first, r } => {
-                if generation != self.generation || (first && r.body == Err(Fail::Bad) && r.status < 500 && r.status != 429) {
-                    return;
-                }
-                match r.body {
-                    Ok(np) if sw_detect(&np) => {
-                        let local_at = local_now();
-                        let Some(url) = sw_api(&self.home, "/state") else { return };
-                        let req = self.get(url);
-                        self.spawn(async move { Reply::State { generation, np, local_at, r: fetch(req).await } });
-                    }
-                    Ok(_) if first => {} // a plain radio: left alone
-                    _ => {
-                        if self.online {
-                            self.online = false;
-                            self.changed();
-                        }
-                        self.poll_at = Some(Instant::now() + self.t.retry);
-                    }
-                }
+            Reply::Now { generation, first, r } => self.now_reply(generation, first, r),
+            Reply::State { generation, np, local_at, r } => self.state_reply(generation, np, local_at, r),
+            Reply::Probe { home, r } => self.probe_reply(home, r),
+            Reply::Lyrics { generation, id, r } => self.lyrics_reply(generation, id, r),
+            Reply::Like { generation, id, r } => self.like_reply(generation, id, r),
+            Reply::LikePost { generation, r } => self.like_post_reply(generation, r),
+            Reply::RequestPost { seq, r } => self.request_post_reply(seq, r),
+            Reply::RequestPoll { seq, r } => self.request_poll_reply(seq, r),
+        }
+    }
+
+    fn now_reply(&mut self, generation: u64, first: bool, r: Http) {
+        if generation != self.generation || (first && r.body == Err(Fail::Bad) && r.status < 500 && r.status != 429) {
+            return;
+        }
+        match r.body {
+            Ok(np) if sw_detect(&np) => {
+                let local_at = local_now();
+                let Some(url) = sw_api(&self.home, "/state") else { return };
+                let req = self.get(url);
+                self.spawn(async move { Reply::State { generation, np, local_at, r: fetch(req).await } });
             }
-            Reply::State { generation, np, local_at, r } => {
-                if generation != self.generation {
-                    return;
-                }
-                // a failed /state only costs the start time and the upcoming list
-                let now = sw_now(&np, &r.body.unwrap_or_else(|_| json!({})));
-                let (was_active, was_online) = (self.active, self.online);
-                self.active = true;
-                self.online = true;
-                self.local_at = local_at;
-                self.server_at = sw_server_at(&np);
-                self.buffer_ms = sw_buffer_ms(&np);
-                if now != self.now || !was_active || !was_online {
-                    self.now = now;
+            Ok(_) if first => {} // a plain radio: left alone
+            _ => {
+                if self.online {
+                    self.online = false;
                     self.changed();
                 }
-                if !was_active {
-                    self.tick_at = Some(Instant::now() + self.t.tick);
-                }
-                let id = self.now["id"].as_str().unwrap_or("").to_string();
-                if id != self.track_id {
-                    self.track_id = id;
-                    self.fetch_lyrics();
-                    self.fetch_like();
-                }
-                self.poll_at = Some(Instant::now() + self.t.poll);
+                self.poll_at = Some(Instant::now() + self.t.retry);
             }
-            Reply::Probe { home, r } => {
-                if r.body == Err(Fail::NetDown) {
-                    self.probed.remove(&home); // try again on the next visit
-                    return;
-                }
-                let peek = match r.body {
-                    Ok(np) if sw_detect(&np) => {
-                        let n = sw_now(&np, &json!({}));
-                        json!({"title": n["title"], "artist": n["artist"], "dj": n["dj"]})
-                    }
-                    _ => json!({}),
-                };
-                self.peeked.insert(home, peek);
-                self.changed();
+        }
+    }
+
+    fn state_reply(&mut self, generation: u64, np: Value, local_at: i64, r: Http) {
+        if generation != self.generation {
+            return;
+        }
+        // a failed /state only costs the start time and the upcoming list
+        let now = sw_now(&np, &r.body.unwrap_or_else(|_| json!({})));
+        let (was_active, was_online) = (self.active, self.online);
+        self.active = true;
+        self.online = true;
+        self.local_at = local_at;
+        self.server_at = sw_server_at(&np);
+        self.buffer_ms = sw_buffer_ms(&np);
+        if now != self.now || !was_active || !was_online {
+            self.now = now;
+            self.changed();
+        }
+        if !was_active {
+            self.tick_at = Some(Instant::now() + self.t.tick);
+        }
+        let id = self.now["id"].as_str().unwrap_or("").to_string();
+        if id != self.track_id {
+            self.track_id = id;
+            self.fetch_lyrics();
+            self.fetch_like();
+        }
+        self.poll_at = Some(Instant::now() + self.t.poll);
+    }
+
+    fn probe_reply(&mut self, home: String, r: Http) {
+        if r.body == Err(Fail::NetDown) {
+            self.probed.remove(&home); // try again on the next visit
+            return;
+        }
+        let peek = match r.body {
+            Ok(np) if sw_detect(&np) => {
+                let n = sw_now(&np, &json!({}));
+                json!({"title": n["title"], "artist": n["artist"], "dj": n["dj"]})
             }
-            Reply::Lyrics { generation, id, r } => {
-                if generation != self.generation || id != self.track_id {
-                    return;
-                }
-                self.lyrics_state = match (r.status, &r.body) {
-                    (401, _) => "auth".into(),
-                    (403, _) => "off".into(),
-                    (503, _) | (_, Err(Fail::NetDown)) => "retry".into(),
-                    (_, Err(_)) => "none".into(),
-                    (_, Ok(obj)) => {
-                        self.lyrics = Arc::new(sw_lyrics(obj));
-                        if self.lyrics["lines"].as_array().is_some_and(|l| !l.is_empty()) {
-                            "ok".into()
-                        } else if self.lyrics["pending"] == true {
-                            "retry".into()
-                        } else {
-                            "none".into()
-                        }
-                    }
-                };
-                if self.lyrics_state == "retry" {
-                    self.lyrics_at = Some(Instant::now() + self.t.lyrics_retry);
-                }
-                self.changed();
-            }
-            Reply::Like { generation, id, r } => {
-                if generation != self.generation || id != self.track_id {
-                    return;
-                }
-                match r.body {
-                    Ok(obj) => {
-                        self.like_enabled = obj["enabled"].as_bool().unwrap_or(false);
-                        self.liked = obj["liked"].as_bool().unwrap_or(false);
-                    }
-                    Err(_) if r.status == 403 => self.like_enabled = false,
-                    Err(_) => {}
-                }
-                self.changed();
-            }
-            Reply::LikePost { generation, r } => {
-                if generation != self.generation {
-                    return;
-                }
-                match r.status {
-                    403 => self.like_enabled = false,
-                    429 => {
-                        let secs = r.retry_after.and_then(|s| s.trim().parse::<i64>().ok()).unwrap_or(0);
-                        self.like_blocked_ms = secs.clamp(1, 86_400) * 1000;
-                    }
-                    409 => return self.fetch_like(), // the track changed under us
-                    200 => self.liked = r.body.ok().and_then(|o| o["liked"].as_bool()).unwrap_or(true),
-                    _ => {}
-                }
-                self.changed();
-            }
-            Reply::RequestPost { seq, r } => {
-                if seq != self.request_seq {
-                    return;
-                }
-                let obj = r.body.clone().unwrap_or_else(|_| json!({}));
-                self.request_id = obj["requestId"].as_str().unwrap_or("").to_string();
-                let success = obj["success"].as_bool().unwrap_or(true);
-                if r.status >= 400 || r.status == 0 || !success || self.request_id.is_empty() {
-                    self.request = json!({"state": "failed", "message": r.message()});
-                    self.changed();
-                    return;
-                }
-                self.request_deadline = Instant::now() + self.t.request_give_up;
-                self.request_at = Some(Instant::now() + self.t.request_poll);
-            }
-            Reply::RequestPoll { seq, r } => {
-                if seq != self.request_seq {
-                    return;
-                }
-                if r.status == 404 {
-                    self.request = json!({"state": "unknown"});
-                    self.changed();
-                    return;
-                }
-                if let Ok(obj) = &r.body {
-                    self.request = sw_request(obj);
-                    self.changed();
-                    if self.request["state"] != "pending" {
-                        return;
-                    }
-                }
-                if Instant::now() < self.request_deadline {
-                    self.request_at = Some(Instant::now() + self.t.request_poll);
-                } else if self.request["state"] == "pending" {
-                    self.request = json!({"state": "unknown"});
-                    self.changed();
+            _ => json!({}),
+        };
+        self.peeked.insert(home, peek);
+        self.changed();
+    }
+
+    fn lyrics_reply(&mut self, generation: u64, id: String, r: Http) {
+        if generation != self.generation || id != self.track_id {
+            return;
+        }
+        self.lyrics_state = match (r.status, &r.body) {
+            (401, _) => "auth".into(),
+            (403, _) => "off".into(),
+            (503, _) | (_, Err(Fail::NetDown)) => "retry".into(),
+            (_, Err(_)) => "none".into(),
+            (_, Ok(obj)) => {
+                self.lyrics = Arc::new(sw_lyrics(obj));
+                if self.lyrics["lines"].as_array().is_some_and(|l| !l.is_empty()) {
+                    "ok".into()
+                } else if self.lyrics["pending"] == true {
+                    "retry".into()
+                } else {
+                    "none".into()
                 }
             }
+        };
+        if self.lyrics_state == "retry" {
+            self.lyrics_at = Some(Instant::now() + self.t.lyrics_retry);
+        }
+        self.changed();
+    }
+
+    fn like_reply(&mut self, generation: u64, id: String, r: Http) {
+        if generation != self.generation || id != self.track_id {
+            return;
+        }
+        match r.body {
+            Ok(obj) => {
+                self.like_enabled = obj["enabled"].as_bool().unwrap_or(false);
+                self.liked = obj["liked"].as_bool().unwrap_or(false);
+            }
+            Err(_) if r.status == 403 => self.like_enabled = false,
+            Err(_) => {}
+        }
+        self.changed();
+    }
+
+    fn like_post_reply(&mut self, generation: u64, r: Http) {
+        if generation != self.generation {
+            return;
+        }
+        match r.status {
+            403 => self.like_enabled = false,
+            429 => {
+                let secs = r.retry_after.and_then(|s| s.trim().parse::<i64>().ok()).unwrap_or(0);
+                self.like_blocked_ms = secs.clamp(1, 86_400) * 1000;
+            }
+            409 => return self.fetch_like(), // the track changed under us
+            200 => self.liked = r.body.ok().and_then(|o| o["liked"].as_bool()).unwrap_or(true),
+            _ => {}
+        }
+        self.changed();
+    }
+
+    fn request_post_reply(&mut self, seq: u64, r: Http) {
+        if seq != self.request_seq {
+            return;
+        }
+        let obj = r.body.clone().unwrap_or_else(|_| json!({}));
+        self.request_id = obj["requestId"].as_str().unwrap_or("").to_string();
+        let success = obj["success"].as_bool().unwrap_or(true);
+        if r.status >= 400 || r.status == 0 || !success || self.request_id.is_empty() {
+            self.request = json!({"state": "failed", "message": r.message()});
+            self.changed();
+            return;
+        }
+        self.request_deadline = Instant::now() + self.t.request_give_up;
+        self.request_at = Some(Instant::now() + self.t.request_poll);
+    }
+
+    fn request_poll_reply(&mut self, seq: u64, r: Http) {
+        if seq != self.request_seq {
+            return;
+        }
+        if r.status == 404 {
+            self.request = json!({"state": "unknown"});
+            self.changed();
+            return;
+        }
+        if let Ok(obj) = &r.body {
+            self.request = sw_request(obj);
+            self.changed();
+            if self.request["state"] != "pending" {
+                return;
+            }
+        }
+        if Instant::now() < self.request_deadline {
+            self.request_at = Some(Instant::now() + self.t.request_poll);
+        } else if self.request["state"] == "pending" {
+            self.request = json!({"state": "unknown"});
+            self.changed();
         }
     }
 }

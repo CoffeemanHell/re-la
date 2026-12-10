@@ -16,6 +16,31 @@ fn q(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
     pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
 }
 
+fn songs_of(answer: Option<Value>, key: &str) -> Vec<Value> {
+    answer.and_then(|a| a[key]["song"].as_array().cloned()).unwrap_or_default()
+}
+
+/// One refill of the queue's end, as it was when asked for.
+#[derive(Clone)]
+struct Refill {
+    seed_id: String,
+    generation: u64,
+    seq: u64,
+    dj: bool, // the mode that picks these songs, even if it changes before they arrive
+}
+
+/// What the DJ picks from, filled by the answers.
+struct DjPool {
+    r: Refill,
+    w: Knobs,
+    searching: bool,
+    day: u32,
+    extra: Vec<Value>,
+    songs: Vec<Value>,
+    similar: Vec<String>,
+    pending: usize, // answers still out
+}
+
 impl PlayerCore {
     /// The tick runs the fade, drift and position while a song plays; else 1 s is enough.
     pub fn tick_ms(&self) -> u64 {
@@ -204,49 +229,69 @@ impl PlayerCore {
     pub fn tick(&mut self) {
         self.report_playback();
         if !self.station.is_empty() {
-            // live stream: no timeline, crossfade or prefetch
-            let info = self.stream_info();
-            if info != self.stream_info_sent {
-                self.stream_info_sent = info;
-                self.changes.stream_info = true;
-            }
-            if self.online {
-                // the station's track counts like a song's: now playing, then the play, each for the signed-in user
-                let step = self.radio_plays.update(&self.radio_id.clone(), self.radio_pos_ms, self.radio_dur);
-                let id = self.radio_id.clone();
-                if step.now_playing && self.opt("nowPlaying") && !self.playback_report {
-                    self.api("scrobble", q(&[("id", &id), ("submission", "false")]), true, |_, _| {});
-                }
-                if step.count && self.opt("scrobble") {
-                    let mut p = q(&[("id", &id), ("submission", "true")]);
-                    p.push(now_param(self.clock_ms));
-                    self.api("scrobble", p, true, |_, _| {});
-                }
-            }
-            return;
+            return self.tick_station();
         }
-
         if self.fading {
-            let (inn, out, v) = (self.cur, 1 - self.cur, self.volume);
-            let k = if self.fade_s > 0.0 { ((self.clock_ms - self.fade_start) / (self.fade_s * 1000.0)).min(1.0) } else { 1.0 };
-            // equal-power curve; mpv volume is cubic (gain = (vol/100)^3), hence cbrt
-            self.decks[out].out.set_volume(v * (k * PI / 2.0).cos().max(0.0).cbrt());
-            self.decks[inn].out.set_volume(v * (k * PI / 2.0).sin().cbrt());
-            if k >= 1.0 {
-                self.fading = false;
-                self.decks[out].out.stop();
-                self.decks[out].id.clear();
-            }
+            self.fade();
         }
-
         if !self.valid(self.idx) {
             return;
         }
         self.notify_position();
         self.fill_cache();
+        self.top_up();
+        self.index_refresh();
 
-        // The queue never runs dry, also while skipping or paused: with fewer than 2 songs ahead the DJ adds a batch (the
-        // listener's "songs each time"), without DJ the queue is topped up to 2.
+        let k = self.cur;
+        let d = &self.decks[k];
+        if !self.playing || d.loading || d.seeking || d.pos < 0.0 {
+            return;
+        }
+        let (pos, dur) = (d.pos, self.duration());
+        self.scrobble(pos, dur);
+        if !self.prepare_next(k, pos, dur) {
+            self.keep_in_step(k, pos);
+        }
+    }
+
+    fn tick_station(&mut self) {
+        // live stream: no timeline, crossfade or prefetch
+        let info = self.stream_info();
+        if info != self.stream_info_sent {
+            self.stream_info_sent = info;
+            self.changes.stream_info = true;
+        }
+        if self.online {
+            // the station's track counts like a song's: now playing, then the play, each for the signed-in user
+            let step = self.radio_plays.update(&self.radio_id.clone(), self.radio_pos_ms, self.radio_dur);
+            let id = self.radio_id.clone();
+            if step.now_playing && self.opt("nowPlaying") && !self.playback_report {
+                self.api("scrobble", q(&[("id", &id), ("submission", "false")]), true, |_, _| {});
+            }
+            if step.count && self.opt("scrobble") {
+                let mut p = q(&[("id", &id), ("submission", "true")]);
+                p.push(now_param(self.clock_ms));
+                self.api("scrobble", p, true, |_, _| {});
+            }
+        }
+    }
+
+    fn fade(&mut self) {
+        let (inn, out, v) = (self.cur, 1 - self.cur, self.volume);
+        let k = if self.fade_s > 0.0 { ((self.clock_ms - self.fade_start) / (self.fade_s * 1000.0)).min(1.0) } else { 1.0 };
+        // equal-power curve; mpv volume is cubic (gain = (vol/100)^3), hence cbrt
+        self.decks[out].out.set_volume(v * (k * PI / 2.0).cos().max(0.0).cbrt());
+        self.decks[inn].out.set_volume(v * (k * PI / 2.0).sin().cbrt());
+        if k >= 1.0 {
+            self.fading = false;
+            self.decks[out].out.stop();
+            self.decks[out].id.clear();
+        }
+    }
+
+    /// The queue never runs dry, also while skipping or paused: with fewer than 2 songs ahead the DJ adds a batch (the
+    /// listener's "songs each time"), without DJ the queue is topped up to 2.
+    fn top_up(&mut self) {
         let ahead = self.queue.len() as i64 - self.idx - 1;
         let want = if self.dj { ahead + i64::from(self.knobs().batch) } else { 2 };
         if ahead < 2
@@ -259,17 +304,10 @@ impl PlayerCore {
         {
             self.extend((want - ahead) as i32);
         }
-        self.index_refresh();
+    }
 
-        let k = self.cur;
-        let d = &self.decks[k];
-        if !self.playing || d.loading || d.seeking || d.pos < 0.0 {
-            return;
-        }
-        let (pos, dur) = (d.pos, self.duration());
-        let left = dur - pos;
-
-        // Scrobble: "now playing" when a song starts, the play once it counts. Each device for its own user.
+    /// Scrobble: "now playing" when a song starts, the play once it counts. Each device for its own user.
+    fn scrobble(&mut self, pos: f64, dur: f64) {
         if self.online && self.now_sent != Some(self.play) {
             self.now_sent = Some(self.play); // marked even when off, so switching on mid-song sends nothing late
             if self.opt("nowPlaying") && !self.playback_report {
@@ -286,7 +324,11 @@ impl PlayerCore {
                 self.api("scrobble", p, true, |_, _| {});
             }
         }
+    }
 
+    /// Readies the next song near the end of this one. True: the crossfade into it began.
+    fn prepare_next(&mut self, k: usize, pos: f64, dur: f64) -> bool {
+        let left = dur - pos;
         let n = self.upcoming();
         if n >= 0 && !self.fading && left < self.xfade as f64 + 15.0 {
             let next = self.song_id(n);
@@ -311,13 +353,17 @@ impl PlayerCore {
                     self.load_deck(1 - k, &next, 0.0, true);
                 }
                 if left <= self.fade_of(dur) {
-                    return self.advance();
+                    self.advance();
+                    return true;
                 }
             }
         }
+        false
+    }
 
-        // Drift vs the shared timeline: small = nudge speed (scaletempo keeps pitch), large = seek. Alone, the timeline
-        // follows us. shortcut: the speed nudge is not bit-perfect while active (drift > 150 ms); it snaps back under 30 ms.
+    /// Drift vs the shared timeline: small = nudge speed (scaletempo keeps pitch), large = seek. Alone, the timeline
+    /// follows us. shortcut: the speed nudge is not bit-perfect while active (drift > 150 ms); it snaps back under 30 ms.
+    fn keep_in_step(&mut self, k: usize, pos: f64) {
         let expected = (self.server_now() - self.anchor) / 1000.0;
         let shared = self.following() || self.sync.has_listeners();
         let off = pos - expected;
@@ -389,60 +435,51 @@ impl PlayerCore {
         } else {
             self.queue[self.idx as usize].clone()
         };
-        let seed_id = text(&seed["id"]);
-        let generation = self.generation;
         self.extend_seq += 1;
-        let seq = self.extend_seq;
-        let dj = self.dj; // the mode that picks these songs, even if it changes before they arrive
+        let r = Refill { seed_id: text(&seed["id"]), generation: self.generation, seq: self.extend_seq, dj: self.dj };
         self.extending = true;
-        fn songs_of(r: &Value, key: &str) -> Vec<Value> {
-            r[key]["song"].as_array().cloned().unwrap_or_default()
+        if r.dj { self.extend_dj(r, need) } else { self.extend_plain(r) }
+    }
+
+    /// Appends what is still new; nothing new (network down, tiny library) tries again in 15 s.
+    fn refill(&mut self, r: &Refill, songs: &[Value]) {
+        if r.seq != self.extend_seq {
+            return; // superseded: a skip streak wants looser picks
         }
-        // Appends what is still new; nothing new (network down, tiny library) tries again in 15 s.
-        let finish = move |c: &mut PlayerCore, songs: Vec<Value>| {
-            if seq != c.extend_seq {
-                return; // superseded: a skip streak wants looser picks
+        self.extending = false;
+        let seed_there = self.queue.iter().any(|s| text(&s["id"]) == r.seed_id);
+        if r.generation != self.generation || !seed_there || !self.valid(self.idx) {
+            return; // logged out or a new queue was played meanwhile
+        }
+        let mut add = similar_append(&self.queue, songs);
+        if r.dj {
+            let batch = i64::from(self.knobs().batch);
+            let room = (batch + 1 - (self.queue.len() as i64 - self.idx - 1)).max(0) as usize; // skips while waiting
+            add.truncate(room);
+        } else {
+            for s in &mut add {
+                s["auto"] = true.into(); // automatic, not a DJ pick: no DJ badge, but "back" and skips may drop it
             }
-            c.extending = false;
-            let seed_there = c.queue.iter().any(|s| text(&s["id"]) == seed_id);
-            if generation != c.generation || !seed_there || !c.valid(c.idx) {
-                return; // logged out or a new queue was played meanwhile
-            }
-            let mut add = similar_append(&c.queue, &songs);
-            if dj {
-                let batch = i64::from(c.knobs().batch);
-                let room = (batch + 1 - (c.queue.len() as i64 - c.idx - 1)).max(0) as usize; // skips while waiting
-                add.truncate(room);
-            } else {
-                for s in &mut add {
-                    s["auto"] = true.into(); // automatic, not a DJ pick: no DJ badge, but "back" and skips may drop it
-                }
-            }
-            if add.is_empty() {
-                c.extend_retry = c.clock_ms + 15000.0;
-                return;
-            }
-            Arc::make_mut(&mut c.queue).extend(add);
-            c.queue_edited();
-        };
-        let seed_id = text(&seed["id"]);
-        if !self.dj {
-            self.api("getSimilarSongs", q(&[("id", &seed_id)]), true, move |c, r| {
-                let songs = r.map(|r| songs_of(&r, "similarSongs")).unwrap_or_default();
-                if !similar_append(&c.queue, &songs).is_empty() {
-                    return finish(c, songs);
-                }
-                c.api("getRandomSongs", q(&[("size", "10")]), true, move |c, r| {
-                    finish(c, r.map(|r| songs_of(&r, "randomSongs")).unwrap_or_default())
-                });
-            });
+        }
+        if add.is_empty() {
+            self.extend_retry = self.clock_ms + 15000.0;
             return;
         }
-        struct Fetch {
-            pool: Vec<Value>,
-            similar: Vec<String>,
-            pending: usize,
-        }
+        Arc::make_mut(&mut self.queue).extend(add);
+        self.queue_edited();
+    }
+
+    fn extend_plain(&mut self, r: Refill) {
+        self.api("getSimilarSongs", q(&[("id", &r.seed_id)]), true, move |c, a| {
+            let songs = songs_of(a, "similarSongs");
+            if !similar_append(&c.queue, &songs).is_empty() {
+                return c.refill(&r, &songs);
+            }
+            c.api("getRandomSongs", q(&[("size", "10")]), true, move |c, a| c.refill(&r, &songs_of(a, "randomSongs")));
+        });
+    }
+
+    fn extend_dj(&mut self, r: Refill, need: i32) {
         let w = Knobs { batch: need, ..self.knobs() };
         let (now, day) = (self.clock_ms, crate::dj::day(self.clock_ms));
         let searching = self.dj_brain().session.searching(now, &w);
@@ -451,9 +488,7 @@ impl PlayerCore {
         let extra = extra_ids(&self.brain.as_ref().unwrap().1, &history, &self.queue[at..], &w, day, &mut self.rng);
         // bare ({"id"}): fetched only if picked; after Navidrome's songs, so a song both sent stays whole
         let extra: Vec<Value> = extra.iter().map(|id| serde_json::json!({ "id": id })).collect();
-        let fetch = Arc::new(Mutex::new(Fetch { pool: vec![], similar: vec![], pending: 0 }));
-        let finish = Arc::new(Mutex::new(Some(finish)));
-        let mut calls = vec![("getSimilarSongs", q(&[("id", &seed_id), ("count", "50")]), "similarSongs", true)];
+        let mut calls = vec![("getSimilarSongs", q(&[("id", &r.seed_id), ("count", "50")]), "similarSongs", true)];
         // songs of the genre where the music is now (the last song queued), whichever song Navidrome is asked about
         let genre = self.queue.last().map(|m| text(&m["genre"]).to_string()).unwrap_or_default();
         if !genre.is_empty() {
@@ -462,81 +497,72 @@ impl PlayerCore {
         if searching {
             calls.push(("getRandomSongs", q(&[("size", "100")]), "randomSongs", false)); // something else
         }
-        {
-            let mut f = fetch.lock().unwrap();
-            f.pending = calls.len();
-        }
+        let pool = DjPool { r, w, searching, day, extra, songs: vec![], similar: vec![], pending: calls.len() };
+        let pool = Arc::new(Mutex::new(pool));
         for (method, params, key, is_similar) in calls {
-            let (fetch, finish, w, extra, seed_id) = (fetch.clone(), finish.clone(), w.clone(), extra.clone(), seed_id.clone());
-            self.api(method, params, true, move |c, r| {
-                let mut f = fetch.lock().unwrap();
-                let got = r.map(|r| songs_of(&r, key)).unwrap_or_default();
-                for s in got {
-                    if is_similar {
-                        f.similar.push(text(&s["id"]));
-                    }
-                    f.pool.push(s);
+            let pool = pool.clone();
+            self.api(method, params, true, move |c, a| {
+                let mut p = pool.lock().unwrap();
+                let got = songs_of(a, key);
+                if is_similar {
+                    p.similar.extend(got.iter().map(|s| text(&s["id"])));
                 }
-                f.pending -= 1;
-                if f.pending > 0 {
-                    return;
-                }
-                if generation != c.generation || seq != c.extend_seq {
-                    return; // another account or a new direction: these songs are not for this index
-                }
-                let at = ((c.idx + 1).max(0) as usize).min(c.queue.len());
-                f.pool.extend(extra);
-                let pool = similar_append(&c.queue, &f.pool);
-                c.dj_brain();
-                let brain = &mut c.brain.as_mut().unwrap().1;
-                let picked = pick(brain, &pool, &c.queue[..at], &c.queue[at..], &f.similar, &seed_id, &w, searching, day, &mut c.rng);
-                drop(f);
-                let Some(finish) = finish.lock().unwrap().take() else { return };
-                type Finish = Box<dyn FnOnce(&mut PlayerCore, Vec<Value>) + Send>;
-                type Done = Mutex<(Vec<Value>, usize, Option<Finish>)>; // picks, fetches still out, what lands them
-                let finish: Finish = Box::new(finish);
-                // picks from the index came bare: fetch them whole, keep the order, drop the ones that fail
-                let bare: Vec<usize> = (0..picked.len()).filter(|&i| crate::dj::bare(&picked[i])).collect();
-                let done: Arc<Done> = Arc::new(Mutex::new((picked, bare.len(), Some(finish))));
-                fn land(c: &mut PlayerCore, done: &Done) {
-                    let mut d = done.lock().unwrap();
-                    if d.1 > 0 {
-                        return;
-                    }
-                    let mut songs: Vec<Value> = std::mem::take(&mut d.0).into_iter().filter(|s| !crate::dj::bare(s)).collect();
-                    for s in &mut songs {
-                        s["dj"] = true.into(); // so a skip streak can swap the DJ's own picks, never the listener's
-                    }
-                    if let Some(finish) = d.2.take() {
-                        drop(d);
-                        finish(c, songs);
-                    }
-                }
-                if bare.is_empty() {
-                    return land(c, &done);
-                }
-                for i in bare {
-                    let id = text(&done.lock().unwrap().0[i]["id"]);
-                    let done = done.clone();
-                    c.api("getSong", q(&[("id", &id)]), true, move |c, r| {
-                        {
-                            let mut d = done.lock().unwrap();
-                            if let Some(song) = r.map(|r| r["song"].clone()).filter(Value::is_object) {
-                                let why = d.0[i]["djWhy"].clone();
-                                d.0[i] = song;
-                                d.0[i]["djWhy"] = why;
-                            } else if let Some(b) = c.brain.as_mut().filter(|_| generation == c.generation) {
-                                b.1.gone.insert(id.clone());
-                            }
-                            d.1 -= 1;
-                        }
-                        if generation == c.generation && seq == c.extend_seq {
-                            land(c, &done);
-                        }
-                    });
+                p.songs.extend(got);
+                p.pending -= 1;
+                if p.pending == 0 {
+                    c.dj_picks(&mut p);
                 }
             });
         }
+    }
+
+    /// Every answer is in: the DJ picks from them.
+    fn dj_picks(&mut self, p: &mut DjPool) {
+        if p.r.generation != self.generation || p.r.seq != self.extend_seq {
+            return; // another account or a new direction: these songs are not for this index
+        }
+        let at = ((self.idx + 1).max(0) as usize).min(self.queue.len());
+        p.songs.append(&mut p.extra);
+        let pool = similar_append(&self.queue, &p.songs);
+        self.dj_brain();
+        let brain = &mut self.brain.as_mut().unwrap().1;
+        let picked = pick(brain, &pool, &self.queue[..at], &self.queue[at..], &p.similar, &p.r.seed_id, &p.w, p.searching, p.day, &mut self.rng);
+        self.fetch_bare(&p.r, picked);
+    }
+
+    /// Picks from the index came bare: fetch them whole, keep the order, drop the ones that fail.
+    fn fetch_bare(&mut self, r: &Refill, picked: Vec<Value>) {
+        let bare: Vec<usize> = (0..picked.len()).filter(|&i| crate::dj::bare(&picked[i])).collect();
+        if bare.is_empty() {
+            return self.refill_dj(r, picked);
+        }
+        let ids: Vec<String> = bare.iter().map(|&i| text(&picked[i]["id"])).collect();
+        let done = Arc::new(Mutex::new((picked, bare.len()))); // the picks, and the fetches still out
+        for (i, id) in bare.into_iter().zip(ids) {
+            let (done, r) = (done.clone(), r.clone());
+            self.api("getSong", q(&[("id", &id)]), true, move |c, a| {
+                let mut d = done.lock().unwrap();
+                if let Some(song) = a.map(|a| a["song"].clone()).filter(Value::is_object) {
+                    let why = d.0[i]["djWhy"].clone();
+                    d.0[i] = song;
+                    d.0[i]["djWhy"] = why;
+                } else if let Some(b) = c.brain.as_mut().filter(|_| r.generation == c.generation) {
+                    b.1.gone.insert(id);
+                }
+                d.1 -= 1;
+                if d.1 == 0 && r.generation == c.generation && r.seq == c.extend_seq {
+                    c.refill_dj(&r, std::mem::take(&mut d.0));
+                }
+            });
+        }
+    }
+
+    fn refill_dj(&mut self, r: &Refill, picked: Vec<Value>) {
+        let mut songs: Vec<Value> = picked.into_iter().filter(|s| !crate::dj::bare(s)).collect();
+        for s in &mut songs {
+            s["dj"] = true.into(); // so a skip streak can swap the DJ's own picks, never the listener's
+        }
+        self.refill(r, &songs);
     }
 
     /// Keeps the DJ's library index fresh: the whole library (search3, 500 a page) when it is empty or a week old and
