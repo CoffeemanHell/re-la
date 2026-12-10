@@ -28,7 +28,7 @@ For new colors and fonts, a `theme.json` is enough. Default takes its colors fro
 
 `fonts` paths are relative to the theme folder.
 
-To change the layout, copy a built-in theme folder (`crates/rela_desktop/themes/default/`, `nothing/` or `basic/`). A theme may `import org.kde.kirigami` when KDE's Kirigami is installed. `Main.qml` draws the window and each page is its own file (`HomePage.qml`, `AlbumPage.qml`, `NowPlayingPage.qml`, ...).
+To change the layout, copy a built-in theme folder (`crates/rela_desktop/themes/default/`, `nothing/` or `basic/`; `basic/` is whole only after a build, which makes the files listed in its `.gitignore` from `default/`). A theme may `import org.kde.kirigami` when KDE's Kirigami is installed. `Main.qml` draws the window and each page is its own file (`HomePage.qml`, `AlbumPage.qml`, `NowPlayingPage.qml`, ...).
 
 A theme only draws. What a page loads and does lives once, in `crates/rela_desktop/themes/shared/`, and is built into the app, so a copied theme finds it from any folder with `import shared`:
 

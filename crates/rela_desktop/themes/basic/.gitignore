@@ -1,0 +1,35 @@
+# build.rs makes these from default/'s files of the same name (Basic's controls and icons instead of the system's).
+# To give Basic its own version of one: take its line out of here, edit the file and commit it.
+/AlbumCard.qml
+/AlbumsPage.qml
+/ArtistCard.qml
+/ArtistsPage.qml
+/Bars.qml
+/Cover.qml
+/Empty.qml
+/FavoritesPage.qml
+/GenrePage.qml
+/GenresPage.qml
+/Heart.qml
+/Hint.qml
+/InfoDialog.qml
+/ItemMenu.qml
+/Loading.qml
+/Lyrics.qml
+/PageTitle.qml
+/Plain.qml
+/PlaylistMenu.qml
+/PlaylistPage.qml
+/PlaylistsPage.qml
+/RadioPage.qml
+/RequestForm.qml
+/Scroll.qml
+/SearchPage.qml
+/SongRow.qml
+/Stars.qml
+/SwitchRow.qml
+/TogetherDialog.qml
+/TrackHeader.qml
+/TrackRow.qml
+/TracksPage.qml
+/Wave.qml

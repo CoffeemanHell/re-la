@@ -18,6 +18,40 @@ fn builtin_themes(themes: &Path) {
     println!("cargo::rerun-if-changed={}", themes.display());
 }
 
+/// The Basic theme's files that are Default's with Basic's own controls and icons: those its .gitignore lists, written
+/// next to the rest of the theme, so the tests, lupdate and a copied folder find it whole.
+fn basic_from_default(themes: &Path) {
+    let basic = themes.join("basic");
+    for name in std::fs::read_to_string(basic.join(".gitignore")).unwrap().lines().filter_map(|l| l.trim().strip_prefix('/')) {
+        let from = themes.join("default").join(name);
+        let text = std::fs::read_to_string(&from).unwrap_or_else(|e| panic!("{}: {e}", from.display()));
+        let mut out = format!("// Made from ../default/{name} by build.rs: edit that one.\n");
+        for line in text.lines() {
+            if line == "import QtQuick.Controls" {
+                out += "import QtQuick.Controls.Basic\nimport \"controls\"\n";
+                continue;
+            }
+            // icon.name: "x" or Util.icon("x") -> icon.source: "icons/x.svg"
+            let mut parts = line.split("icon.name: ");
+            out += parts.next().unwrap();
+            for p in parts {
+                let (icon, rest) = match p.strip_prefix("Util.icon(\"") {
+                    Some(p) => p.split_once("\")"),
+                    None => p.strip_prefix('"').and_then(|p| p.split_once('"')),
+                }
+                .unwrap_or_else(|| panic!("{}: not a plain icon name, so Basic needs its own file: {line}", from.display()));
+                assert!(basic.join(format!("icons/{icon}.svg")).is_file(), "{}: Basic has no icons/{icon}.svg", from.display());
+                out += &format!("icon.source: \"icons/{icon}.svg\"{rest}");
+            }
+            out.push('\n');
+        }
+        let to = basic.join(name);
+        if std::fs::read_to_string(&to).ok().as_ref() != Some(&out) {
+            std::fs::write(&to, out).unwrap();
+        }
+    }
+}
+
 /// Qt's lrelease: next to the qmake cxx-qt builds with (QMAKE, else qmake6 / qmake on PATH), else on PATH.
 fn lrelease() -> Option<std::path::PathBuf> {
     use std::process::Command;
@@ -67,7 +101,7 @@ fn resources(src: &Path) -> std::path::PathBuf {
     fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
         for e in std::fs::read_dir(dir).unwrap().flatten() {
             let p = e.path();
-            if p.is_dir() { walk(&p, out) } else { out.push(p) }
+            if p.is_dir() { walk(&p, out) } else if p.file_name().is_some_and(|n| n != ".gitignore") { out.push(p) }
         }
     }
     let themes = src.join("themes");
@@ -127,6 +161,7 @@ fn windows_icon(rc: &Path) {
 fn main() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     windows_icon(&root.join("extras/windows/re-la.rc"));
+    basic_from_default(&root.join("themes"));
     builtin_themes(&root.join("themes"));
     build_date();
     version();
