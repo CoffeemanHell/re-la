@@ -156,20 +156,25 @@ enum Reply {
 /// A station's answers are a few KB; a larger one is not read to its end and counts as a bad answer.
 const MAX_REPLY: usize = 1 << 20;
 
+/// None when it is too large or broke off.
+async fn read_body(resp: &mut reqwest::Response) -> Option<Vec<u8>> {
+    let mut bytes = vec![];
+    while let Some(c) = resp.chunk().await.ok()? {
+        bytes.extend_from_slice(&c);
+        if bytes.len() > MAX_REPLY {
+            return None;
+        }
+    }
+    Some(bytes)
+}
+
 async fn fetch(req: reqwest::RequestBuilder) -> Http {
     match req.send().await {
         Err(_) => Http { status: 0, body: Err(Fail::NetDown), raw: None, retry_after: None },
         Ok(mut resp) => {
             let status = resp.status().as_u16();
             let retry_after = resp.headers().get("retry-after").and_then(|v| v.to_str().ok()).map(str::to_string);
-            let mut bytes = vec![];
-            while let Ok(Some(c)) = resp.chunk().await {
-                bytes.extend_from_slice(&c);
-                if bytes.len() > MAX_REPLY {
-                    bytes.clear();
-                    break;
-                }
-            }
+            let bytes = read_body(&mut resp).await.unwrap_or_default();
             let raw = serde_json::from_slice::<Value>(&bytes).ok().filter(Value::is_object);
             let body = match &raw {
                 Some(v) if status < 400 => Ok(v.clone()),
