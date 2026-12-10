@@ -135,15 +135,7 @@ fn write_private(path: &Path, bytes: &[u8]) {
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let tmp = path.with_extension("tmp-re-la");
-    let _ = std::fs::remove_file(&tmp); // a stale one would keep its old mode
-    let mut open = std::fs::OpenOptions::new();
-    open.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
-    if open.open(&tmp).and_then(|mut f| std::io::Write::write_all(&mut f, bytes)).is_ok() {
-        let _ = std::fs::rename(&tmp, path);
-    }
+    let _ = crate::disk::write_atomic_private(path, bytes);
 }
 
 /// A JSON object in a file, flat keys: Android's store.
@@ -154,6 +146,8 @@ pub struct JsonSettings {
 
 impl JsonSettings {
     pub fn open(path: PathBuf) -> JsonSettings {
+        // older versions wrote through this name: one left by a crash holds the token, and no later save takes it over
+        let _ = std::fs::remove_file(path.with_extension("tmp-re-la"));
         let data = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         JsonSettings { path, data: Mutex::new(data) }
     }
@@ -270,6 +264,14 @@ mod tests {
         assert_eq!(s.get_string("user"), " ali, veli = x; \"q\" ");
         s.remove("user");
         assert!(!s.contains("user") && s.get_string("user").is_empty());
+    }
+
+    #[test]
+    fn an_older_versions_half_written_file_goes() {
+        let d = tmp("half");
+        std::fs::write(d.join("settings.tmp-re-la"), "token").unwrap();
+        JsonSettings::open(d.join("settings.json"));
+        assert!(!d.join("settings.tmp-re-la").exists());
     }
 
     #[cfg(unix)]

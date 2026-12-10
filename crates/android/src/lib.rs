@@ -27,6 +27,12 @@ pub fn set_language(lang: String) {
     rela_core::i18n::set_language(&lang);
 }
 
+/// A getLyricsBySongId answer as the lyrics page shows it (`rela_core::lyrics::pick`), JSON in and out.
+#[uniffi::export]
+pub fn lyrics_json(reply_json: String) -> String {
+    rela_core::lyrics::pick(&serde_json::from_str(&reply_json).unwrap_or_default()).to_string()
+}
+
 /// One ExoPlayer: Kotlin runs each call on the player's looper. Calls come from the core's thread.
 #[uniffi::export(with_foreign)]
 pub trait DeckOut: Send + Sync {

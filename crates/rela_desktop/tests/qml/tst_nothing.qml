@@ -162,8 +162,13 @@ Item {
             Subwave.lyrics = lyr || {}
             Subwave.lyricsState = state
         }
+        // The lyrics as the core gives them (rela_core::lyrics, where the parsing is tested): these check what is drawn.
+        function ln(start, value, more) { return Object.assign({ start: start, value: value, side: -1 }, more || {}) }
+        function gapLn(start, until) { return { start: start, value: "", side: 0, gap: true, until: until } }
+        function words(list) { return list.map(w => ({ start: w[0], value: w[1] })) }
+        function navidrome(lines, more) { Player.replies = { getLyricsBySongId: Object.assign({ synced: true, offset: 0, lines: lines }, more || {}) } }
         function test_live_lyrics_follow_clock() {
-            liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 1000, value: "a" }, { start: 5000, value: "b" }] })
+            liveLyrics("ok", { synced: true, offset: 0, lines: [ln(1000, "a"), ln(5000, "b")] })
             Subwave.elapsedMs = 5200
             const l = make(lyrics, { live: true })
             tryCompare(l, "line", 1)
@@ -173,201 +178,99 @@ Item {
             mouseClick(F.text(l, "b"))
             compare(Player.called("seek").length, 0) // a live stream has no seek
         }
-        function test_navidrome_word_cues() {
-            Player.replies = { getLyricsBySongId: { lyricsList: { structuredLyrics: [
-                { kind: "translation", synced: true, line: [{ start: 0, value: "One two" }] },
-                { kind: "main", synced: true, offset: 0, line: [{ start: 1000, value: "Bir iki" }, { start: 3000, value: "üç" }],
-                  cueLine: [{ index: 0, start: 1000, value: "Bir iki", cue: [{ start: 1000, value: "Bir" }, { start: 1400, value: "iki" }] }] }] } } }
+        function test_navidrome_words_light_up() { // the core's answer to getLyricsBySongId is what the page shows
+            navidrome([ln(1000, "Bir iki", { words: words([[1000, "Bir "], [1400, "iki"]]) }), ln(3000, "üç")])
             Player.position = 1.5
             const l = make(lyrics, { song: { id: "s1" } })
             tryCompare(l, "line", 0)
-            compare(l.lines[0].words.map(w => w.value), ["Bir ", "iki"])
             compare(l.word, 1)
             verify(!l.lines[1].words)
+            compare(Player.called("lyricsJson").length, 1)
         }
-        function test_navidrome_syllable_cues() { // the OpenSubsonic example: one cue per syllable, spaces as cues
-            Player.replies = { getLyricsBySongId: { lyricsList: { structuredLyrics: [{ kind: "main", synced: true,
-                line: [{ start: 2747, value: "눈을 뜬 순간" }],
-                cueLine: [{ index: 0, start: 2747, value: "눈을 뜬 순간", cue: [
-                    { start: 2747, value: "눈" }, { start: 3018, value: "을" }, { start: 3179, value: " " },
-                    { start: 3582, value: "뜬" }, { start: 4100, value: " " }, { start: 4500, value: "순" }, { start: 5200, value: "간" }] }] }] } } }
+        function test_syllables_light_up_whole() { // one cue per syllable, spaces as cues
+            navidrome([ln(2747, "눈을 뜬 순간", { words: words([[2747, "눈"], [3018, "을"], [3179, " "], [3582, "뜬"], [4100, " "], [4500, "순"], [5200, "간"]]) })])
             Player.position = 3.1
             const l = make(lyrics, { song: { id: "s1" } })
             tryCompare(l, "word", 1)
-            compare(l.lines[0].words.map(w => w.value).join("|"), "눈|을| |뜬| |순|간")
             verify(l.sung(l.lines[0], 1, "#fff", "#000").indexOf(">눈을</font><font color='#000'> 뜬 순간<") > 0)
         }
-        function test_cues_follow_cue_line_text() { // byte offsets and cues belong to cueLine.value, which may differ from line.value
-            Player.replies = { getLyricsBySongId: { lyricsList: { structuredLyrics: [{ synced: true,
-                line: [{ start: 0, value: "beautiful day" }],
-                cueLine: [{ index: 0, start: 0, value: "beau-ti-ful day", cue: [
-                    { start: 0, value: "beau-" }, { start: 200, value: "ti-" }, { start: 400, value: "ful" }, { start: 800, value: "day" }] }] }] } } }
-            Player.position = 0.3
-            const l = make(lyrics, { song: { id: "s1" } })
-            tryCompare(l, "word", 1)
-            compare(l.lines[0].value, "beau-ti-ful day")
-        }
-        function test_duet_sides() { // songLyrics v2 agents: the main voice left, another right; a shared line splits into parts
-            Player.replies = { getLyricsBySongId: { lyricsList: { structuredLyrics: [{ synced: true,
-                agents: [{ id: "a", role: "main" }, { id: "b", role: "voice" }, { id: "c", role: "group" }],
-                line: [{ start: 0, value: "Ben" }, { start: 1000, value: "Sen" }, { start: 2000, value: "Biz ve onlar" }],
-                cueLine: [{ index: 0, value: "Ben", agentId: "a", cue: [{ start: 0, value: "Ben" }] },
-                          { index: 1, value: "Sen", agentId: "b", cue: [{ start: 1000, value: "Sen" }] },
-                          { index: 2, start: 2000, value: "Biz", agentId: "a", cue: [{ start: 2000, value: "Biz" }] },
-                          { index: 2, start: 2500, value: "ve onlar", agentId: "c", cue: [{ start: 2500, value: "ve" }, { start: 2700, value: "onlar" }] }] }] } } }
+        function test_duet_sides() { // the main voice left, another right, a group in the middle
+            navidrome([ln(0, "Ben"), ln(1000, "Sen", { side: 1 }), ln(2000, "Biz"), ln(2500, "ve onlar", { side: 0, words: words([[2500, "ve "], [2700, "onlar"]]) })])
             Player.position = 2.6
             const l = make(lyrics, { song: { id: "s1" } })
             tryCompare(l, "line", 3)
             verify(l.duet)
-            compare(l.lines.map(x => x.value), ["Ben", "Sen", "Biz", "ve onlar"])
             compare([0, 1, 2, 3].map(i => l.align(i)), [Text.AlignLeft, Text.AlignRight, Text.AlignLeft, Text.AlignHCenter])
             tryVerify(() => F.all(l, it => it.visible && it.text === "Sen" && it.horizontalAlignment === Text.AlignRight).length === 1) // drawn by the theme
         }
-        function test_lrc_voice_prefix() { // "v1:" / "v2:" in a plain LRC; without a second voice every line stays in the middle
-            liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 0, value: "v1: <00:00.00>Ben" }, { start: 1000, value: "v2:Sen" }] })
+        function test_one_voice_has_no_sides() { // without a second voice every line stays in the middle
+            liveLyrics("ok", { synced: true, offset: 0, lines: [ln(0, "Sen", { side: 1 })] })
             const l = make(lyrics, { live: true })
-            tryCompare(l, "duet", true)
-            compare(l.lines.map(x => x.value), ["Ben", "Sen"])
-            compare([l.align(0), l.align(1)], [Text.AlignLeft, Text.AlignRight])
-            liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 0, value: "v1: Ben" }] })
-            tryCompare(l, "duet", false)
-            compare(l.align(0), Text.AlignHCenter)
-            liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 0, value: "v2: Sen" }] }) // one voice, even if not the first
             tryVerify(() => l.lines.length === 1)
             verify(!l.duet)
             compare(l.align(0), Text.AlignHCenter)
         }
-        function test_duet_parts_in_start_order() { // a part starting late must not hold back the next line
-            Player.replies = { getLyricsBySongId: { lyricsList: { structuredLyrics: [{ synced: true,
-                agents: [{ id: "a", role: "main" }, { id: "b", role: "voice" }],
-                line: [{ start: 0, value: "Bir iki" }, { start: 1000, value: "Üç" }],
-                cueLine: [{ index: 0, start: 0, value: "Bir", agentId: "a", cue: [{ start: 0, value: "Bir" }] },
-                          { index: 0, start: 2000, value: "iki", agentId: "b", cue: [{ start: 2000, value: "iki" }] },
-                          { index: 1, start: 1000, value: "Üç", agentId: "a", cue: [{ start: 1000, value: "Üç" }] }] }] } } }
-            Player.position = 1.5
-            const l = make(lyrics, { song: { id: "s1" } })
-            tryVerify(() => l.lines.length === 3)
-            compare(l.lines.map(x => x.value), ["Bir", "Üç", "iki"])
-            compare(l.line, 1)
-        }
         function test_singer_names_and_backing_vocals() { // a name above the line where the voice changes; bg under its line
-            Player.replies = { getLyricsBySongId: { lyricsList: { structuredLyrics: [{ synced: true,
-                agents: [{ id: "a", role: "main", name: "Chester" }, { id: "b", role: "voice", name: "Mike" }, { id: "c", role: "bg" }],
-                line: [{ start: 0, value: "Bir" }, { start: 1000, value: "İki" }, { start: 2000, value: "Üç" }],
-                cueLine: [{ index: 0, value: "Bir", agentId: "a", cue: [{ start: 0, value: "Bir" }] },
-                          { index: 1, value: "İki", agentId: "a", cue: [{ start: 1000, value: "İki" }] },
-                          { index: 2, start: 2000, value: "Üç", agentId: "b", cue: [{ start: 2000, value: "Üç" }] },
-                          { index: 2, start: 2200, value: "(üç <b>)", agentId: "c", cue: [{ start: 2200, value: "(üç" }] }] }] } } }
+            navidrome([ln(0, "Bir", { who: "Chester" }), ln(1000, "İki", { who: "Chester" }), ln(2000, "Üç", { side: 1, who: "Mike", bg: "(üç <b>)" })])
             Player.position = 0.5
             const l = make(lyrics, { song: { id: "s1" } })
             tryVerify(() => l.lines.length === 3)
             compare([0, 1, 2].map(i => l.nameAt(i)), ["Chester", "", "Mike"])
-            compare(l.lines[2].bg, "(üç <b>)")
             verify(l.lineText(2, "#fff", "#888").indexOf("<i>(üç &lt;b&gt;)</i>") > 0)
             verify(l.lineText(0, "#fff", "#888").indexOf(">Chester</font><br>") > 0)
             verify(!l.styled(1))
             verify(l.duet)
-            liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 6000, value: "v1: a" }, { start: 7000, value: "v2: b" }] })
+            liveLyrics("ok", { synced: true, offset: 0, lines: [gapLn(0, 6000), ln(6000, "a"), ln(7000, "b", { side: 1 })] })
             const g = make(lyrics, { live: true })
             tryVerify(() => g.lines.length === 3)
             compare(g.align(0), Text.AlignHCenter) // a break sits in the middle of a duet
+            compare(l.nameAt(1), "") // the same voice again
+            navidrome([ln(0, "a", { who: "Limp Bizkit" })])
+            const one = make(lyrics, { song: { id: "s2" } })
+            tryVerify(() => one.lines.length === 1)
+            compare(one.nameAt(0), "") // one name alone is not shown
         }
-        function test_instrumental_breaks() { // an intro, an empty LRC line, and the time after a line's end become dots
-            liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 6000, value: "a", end: 7000 }, { start: 20000, value: "" },
-                                                                 { start: 30000, value: "b" }, { start: 31000, value: "" }, { start: 32000, value: "c" }] })
+        function test_instrumental_breaks() { // a break's three dots light up as it runs
+            liveLyrics("ok", { synced: true, offset: 0, lines: [gapLn(0, 6000), ln(6000, "a")] })
             Subwave.elapsedMs = 3000
             const l = make(lyrics, { live: true })
-            tryVerify(() => l.lines.length === 7)
-            compare(l.lines.map(x => !!x.gap), [true, false, true, true, false, false, false]) // a 1 s empty line is no break
-            compare(l.lines[2].start, 7000); compare(l.lines[2].until, 20000)
+            tryVerify(() => l.lines.length === 2)
             compare(l.line, 0)
             compare(l.gapDone, 0.5)
             compare(l.lineText(0, "#fff", "#888"), "<font color='#fff'>●</font> <font color='#fff'>●</font> <font color='#888'>●</font>")
+            Subwave.elapsedMs = 6500
+            tryCompare(l, "gapDone", 0) // a sung line
         }
-        function test_server_fields_are_not_the_clients() { // a row's own gap is no break; a bad end is no end
-            liveLyrics("ok", { synced: false, lines: [{ start: 0, value: "a", gap: true, bg: 5 }] })
+        function test_unsynced_lines_are_plain() { // no current line, no styling
+            liveLyrics("ok", { synced: false, offset: 0, lines: [ln(0, "a"), ln(0, "b")] })
             const l = make(lyrics, { live: true })
-            tryVerify(() => l.lines.length === 1)
+            tryVerify(() => l.lines.length === 2)
+            compare(l.line, -1)
             verify(!l.styled(0)); compare(l.lineText(0, "#fff", "#888"), "a")
-            liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 0, value: "a", end: {} }, { start: 9000, value: "b" }] })
-            tryVerify(() => l.lines.length === 2 && l.lines[1].value === "b")
-            compare(l.own([{ start: 5000, value: "x", end: 4000 }])[0].end, undefined) // an end before its start is none
-            Player.replies = { getLyricsBySongId: { lyricsList: { structuredLyrics: [{ synced: true,
-                agents: [{ id: "a", role: "main" }, { id: "b", role: "bg" }], line: [{ start: 0, value: "" }, { start: 9000, value: "b" }],
-                cueLine: [{ index: 0, value: "", agentId: "a", cue: [] }, { index: 0, value: "ooh", agentId: "b", cue: [] }] }] } } }
-            const s = make(lyrics, { song: { id: "s1" } })
-            tryVerify(() => s.lines.length === 2)
-            compare(s.lines[0].bg, "ooh"); verify(!s.lines[0].gap) // backing vocals alone are no break
             compare(l.arr({ length: 1e9 }), []); compare(l.arr("ab"), []); compare(l.arr(null), []); compare(l.arr(["a"]), ["a"])
             compare(l.arr(Qt.application.arguments).length, Qt.application.arguments.length) // a Qt sequence (QStringList)
         }
-        function test_break_edges() { // the offset moves the intro; empty lines in a row are one break; overlapping lines hold it back
-            liveLyrics("ok", { synced: true, offset: 1000, lines: [{ start: 5000, value: "a" }] })
-            const l = make(lyrics, { live: true })
-            tryVerify(() => l.lines.length === 1) // shown at 4 s: no intro break
-            liveLyrics("ok", { synced: true, offset: -2000, lines: [{ start: 4000, value: "a" }] })
-            tryVerify(() => l.lines.length === 2)
-            compare(l.lines[0].start, -2000)
-            liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 0, value: "a" }, { start: 1000, value: "" }, { start: 3000, value: "" }, { start: 7000, value: "b" }] })
-            tryVerify(() => l.lines.length === 3)
-            compare(l.lines[1].until, 7000)
-            liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 0, value: "A", end: 20000 }, { start: 1000, value: "B", end: 2000 },
-                                                                 { start: 10000, value: "C", end: 11000 }, { start: 30000, value: "D" }] })
-            tryVerify(() => l.lines.length === 5)
-            compare(l.lines.map(x => x.gap ? "-" : x.value).join(""), "ABC-D") // no break while A still sings
-            compare(l.lines[3].start, 20000)
-            liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 0, value: "A", end: 20000 }, { start: 1000, value: "" },
-                                                                 { start: 10000, value: "C" }, { start: 12000, value: "" }, { start: 30000, value: "D" }] })
-            tryVerify(() => l.lines.length === 5)
-            compare(l.lines.map(x => x.gap ? "-" : x.value).join(""), "A" + "C-D") // the empty line under A is no break
-            compare(l.lines[1].gap, undefined); compare(l.lines[3].start, 20000)
-        }
-        function test_navidrome_timing() { // cueLine.end ends the line (a break after it); a cue lights up whole
-            Player.replies = { getLyricsBySongId: { lyricsList: { structuredLyrics: [{ synced: true,
-                agents: [{ id: "v1", role: "main", name: "Limp Bizkit" }],
-                line: [{ start: 1000, value: "Abcd efgh" }, { start: 20000, value: "Son" }],
-                cueLine: [{ index: 0, start: 1000, end: 3000, value: "Abcd efgh", agentId: "v1", cue: [
-                    { start: 1000, end: 2000, value: "Abcd " }, { start: 2000, end: 3000, value: "efgh" }] },
-                          { index: 1, start: 20000, end: 21000, value: "Son", agentId: "v1", cue: [{ start: 20000, end: 21000, value: "Son" }] }] }] } } }
+        function test_cue_lights_up_whole() { // the server sends no timing within one cue
+            navidrome([ln(1000, "Abcd efgh", { words: words([[1000, "Abcd "], [2000, "efgh"]]) }), gapLn(3000, 20000), ln(20000, "Son")])
             Player.position = 1.5
             const l = make(lyrics, { song: { id: "s1" } })
             tryVerify(() => l.lines.length === 3)
-            compare(l.lines[0].end, 3000)
-            compare(l.lines[1].gap, true); compare(l.lines[1].start, 3000); compare(l.lines[1].until, 20000)
-            compare(l.nameAt(0), "") // one name alone is not shown
             compare(l.word, 0)
             compare(l.lineText(0, "#fff", "#888"), "<font color='#fff'>Abcd </font><font color='#888'>efgh</font>")
             Player.position = 2.75
             tryCompare(l, "word", 1)
             compare(l.lineText(0, "#fff", "#888"), "<font color='#fff'>Abcd efgh</font><font color='#888'></font>")
         }
-        function test_backing_vocals_hold_the_break() { // the line's end and its backing vocals' end both hold a break back
-            Player.replies = { getLyricsBySongId: { lyricsList: { structuredLyrics: [{ synced: true,
-                agents: [{ id: "a", role: "main" }, { id: "b", role: "bg" }],
-                line: [{ start: 0, value: "Bir (iki)" }, { start: 20000, value: "Üç" }],
-                cueLine: [{ index: 0, start: 0, end: 1000, value: "Bir", agentId: "a", cue: [{ start: 0, end: 1000, value: "Bir" }] },
-                          { index: 0, start: 0, end: 10000, value: "(iki)", agentId: "b", cue: [{ start: 0, end: 10000, value: "(iki)" }] },
-                          { index: 1, start: 20000, end: 21000, value: "Üç", agentId: "a", cue: [{ start: 20000, end: 21000, value: "Üç" }] }] }] } } }
-            Player.position = 0.5
-            const l = make(lyrics, { song: { id: "s1" } })
-            tryVerify(() => l.lines.length === 3)
-            compare(l.lines[0].end, 1000); compare(l.lines[0].bgEnd, 10000)
-            compare(l.lines[1].start, 10000) // the break waits for "(iki)"
-            compare(l.withCues(l.own([{ start: 0, value: "a", end: 12000 }]), [{ index: 0, start: 0, end: 1000, value: "a", cue: [{ start: 0, value: "a" }] }], [])[0].end, 12000) // line.end outlasts its cue
-        }
         function test_word_timed_lyrics() {
-            liveLyrics("ok", { synced: true, offset: 0, lines: [{ start: 1000, value: "<00:01.00>Bir <00:01.50>iki & <00:02.25>üç" }, { start: 5000, value: "düz" }] })
+            liveLyrics("ok", { synced: true, offset: 0, lines: [ln(1000, "Bir iki & üç", { words: words([[1000, "Bir "], [1500, "iki & "], [2250, "üç"]]) }), ln(5000, "düz")] })
             Subwave.elapsedMs = 1600
             const l = make(lyrics, { live: true })
             tryCompare(l, "line", 0)
-            compare(l.lines[0].value, "Bir iki & üç")
-            compare(l.lines[0].words.map(w => w.start), [1000, 1500, 2250])
             compare(l.word, 1)
             verify(l.sung(l.lines[0], 1, "#fff", "#000").indexOf(">Bir iki &amp; </font><font color='#000'>üç<") > 0)
             tryVerify(() => F.all(l, it => it.visible && it.textFormat === Text.StyledText && /iki &amp; <\/font>.*üç/.test(it.text)).length === 1) // drawn by the theme
             Subwave.elapsedMs = 5200
             tryCompare(l, "word", -1) // a plain line has no words
-            verify(!l.lines[1].words)
         }
         function test_live_lyrics_states() {
             liveLyrics("auth")
@@ -652,8 +555,7 @@ Item {
             mouseClick(F.all(m.footer, it => it.objectName === "shuffle")[0]); compare(Player.shuffle, true)
         }
         function test_synced_lyrics_follow_position() {
-            Player.replies = { getLyricsBySongId: { lyricsList: { structuredLyrics: [{ synced: true, offset: 0,
-                line: [{ start: 0, value: "A" }, { start: 5000, value: "B" }, { start: 10000, value: "C" }] }] } } }
+            navidrome([ln(0, "A"), ln(5000, "B"), ln(10000, "C")])
             Player.position = 6
             const l = make(lyrics, { song: { id: "s1" } })
             tryVerify(() => l.line === 1)

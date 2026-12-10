@@ -49,6 +49,16 @@ async fn handle(State(f): State<Shared>, headers: HeaderMap, req: Request) -> Re
     if a.delay_ms > 0 {
         tokio::time::sleep(Duration::from_millis(a.delay_ms)).await;
     }
+    if a.headers.iter().any(|(k, _)| *k == "x-cut-off") {
+        // all of the body, then the connection breaks before its end
+        return axum::body::Body::from_stream(futures_util::stream::unfold(Some(a.body), |b| async {
+            if b.is_none() {
+                tokio::time::sleep(Duration::from_millis(50)).await; // the body is out by then
+            }
+            Some((b.ok_or("cut off"), None))
+        }))
+        .into_response();
+    }
     let mut r = (StatusCode::from_u16(a.status).unwrap(), a.body).into_response();
     for (k, v) in a.headers {
         r.headers_mut().insert(k, v.parse().unwrap());
@@ -236,6 +246,11 @@ fn lyrics_states() {
     lyrics_state_for(vec![code(401, json!({}))], "auth");
     lyrics_state_for(vec![code(403, json!({}))], "off");
     lyrics_state_for(vec![ok(json!({"songId": "abc", "lines": []}))], "none");
+    // far more than any song's: not read
+    lyrics_state_for(vec![ok(json!({"songId": "abc", "lines": [{"startMs": 0, "text": "x".repeat(2 << 20)}]}))], "none");
+    // an answer that broke off, even if what came is whole JSON
+    let cut = Answer { headers: vec![("x-cut-off", String::new())], ..ok(json!({"songId": "abc", "lines": [{"startMs": 0, "text": "la"}]})) };
+    lyrics_state_for(vec![cut], "none");
     // 503 and "pending" are retried until the lyrics are there
     let (_st, _c, rx) = lyrics_state_for(
         vec![code(503, json!({})), ok(json!({"songId": "abc", "lines": [], "pending": true})),
@@ -244,6 +259,8 @@ fn lyrics_states() {
     );
     let s = wait_for(&rx, 3.0, "lyrics after retries", |s| s.lyrics_state == "ok");
     assert_eq!(s.lyrics["lines"][0]["value"], "la");
+    let tick = wait_for(&rx, 3.0, "a tick", |_| true);
+    assert!(Arc::ptr_eq(&s.lyrics, &tick.lyrics), "a tick copies no lyrics");
 }
 
 #[test]

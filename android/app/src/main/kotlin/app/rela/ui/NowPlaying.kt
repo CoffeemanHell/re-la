@@ -110,6 +110,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
 import uniffi.rela.PlayerState
 import uniffi.rela.SubwaveState
 import uniffi.rela.Wave
@@ -156,11 +157,9 @@ fun NowPlaying() {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Player() {
-    val nav = LocalNav.current
     val st by Rela.player.collectAsStateWithLifecycle()
     val queue by Rela.queue.collectAsStateWithLifecycle()
     val s = st ?: return
-    val core = Rela.core
     val song = queueSong(s, queue)
     val station = json(s.stationJson)
     val sw by Rela.subwave.collectAsStateWithLifecycle()
@@ -175,13 +174,7 @@ private fun Player() {
     // one favourite state for ☆ and the ⋯ menu
     val songFav = if (song != null && station.isEmpty()) rememberFav("song", song.json) else null
     if (lyrics && hasLyrics) {
-        // full screen: the lines over the whole page, ⌄ back to the player
-        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-            Box(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
-                if (live) LiveLyrics(sw!!) else LyricsView(song!!.id, s.position)
-            }
-            FilledTonalIconButton({ lyrics = false }, Modifier.padding(12.dp)) { Icon(painterResource(R.drawable.ic_keyboard_arrow_down), str(R.string.close_lyrics)) }
-        }
+        LyricsLayer({ lyrics = false }) { if (live) LiveLyrics(sw!!) else LyricsView(song!!.id, s.position) }
         return
     }
     val ctl = canControl() // following without control: the host decides
@@ -191,85 +184,18 @@ private fun Player() {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            // shortcut: the track's cover from this Navidrome by its subsonic id; a station on another server shows none
+            // shortcut: the track's cover from this Navidrome by its subsonic id; a station on another server shows
+            // none. Ask that server when one should
             val onCover: (() -> Unit)? = when (LocalLook.current.coverTap) { // Settings → Çalan ekran
                 "lyrics" -> if (hasLyrics) ({ lyrics = true }) else null
                 "queue" -> if (station.isEmpty()) ({ sheet = true }) else null
                 else -> null
             }
-            val art = RoundedCornerShape(24.dp)
-            // swipe the cover: left for the next song, right for the previous; it follows the finger and slides out
-            val scope = rememberCoroutineScope()
-            val swipe = remember { Animatable(0f) }
-            val swipeable = ctl && station.isEmpty()
-            Cover(
-                if (live) now!!["id"].text() else song?.coverArt ?: "", 360.dp,
-                Modifier.aspectRatio(1f)
-                    .graphicsLayer { translationX = swipe.value; alpha = 1f - (abs(swipe.value) / size.width).coerceIn(0f, 0.6f) }
-                    .pointerInput(swipeable) {
-                        if (swipeable) detectHorizontalDragGestures(
-                            onDragEnd = {
-                                scope.launch {
-                                    val w = size.width.toFloat()
-                                    val dir = sign(swipe.value)
-                                    if (abs(swipe.value) > w / 4) {
-                                        swipe.animateTo(dir * w, tween(150))
-                                        if (dir < 0) core?.next() else core?.prev()
-                                        swipe.snapTo(-dir * w / 2)
-                                    }
-                                    swipe.animateTo(0f)
-                                }
-                            },
-                            onDragCancel = { scope.launch { swipe.animateTo(0f) } },
-                        ) { change, dx ->
-                            change.consume()
-                            scope.launch { swipe.snapTo(swipe.value + dx) }
-                        }
-                    }
-                    .clip(art).then(if (onCover != null) Modifier.clickable(onClick = onCover) else Modifier), art,
-            )
+            SwipeCover(if (now != null) now["id"].text() else song?.coverArt ?: "", swipeable = ctl && station.isEmpty(), onClick = onCover)
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    now?.get("title").text().ifEmpty { null } ?: song?.title ?: station["name"].text(),
-                    Modifier.clickable(enabled = station.isEmpty() && !song?.albumId.isNullOrEmpty()) {
-                        nav.removeAt(nav.lastIndex)
-                        nav.open(Screen.Album(song!!.albumId))
-                    },
-                    style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    if (live) now!!["artist"].text() else if (station.isNotEmpty()) str(R.string.radio) else song?.artist ?: "",
-                    Modifier.clickable(enabled = !song?.artistId.isNullOrEmpty()) {
-                        nav.removeAt(nav.lastIndex)
-                        nav.open(Screen.Artist(song!!.artistId))
-                    },
-                    style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                val why = song?.str("djWhy").orEmpty() // why the DJ picked it
-                if (!live && why.isNotEmpty()) Text(why, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (live) {
-                    val dj = now!!["dj"].text()
-                    if (dj.isNotEmpty()) Text(
-                        listOf("DJ $dj", now["show"].text(), "${now["listeners"].text().ifEmpty { "0" }} dinleyici").filter { it.isNotEmpty() }.joinToString(" · "),
-                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (!sw!!.online) Text(str(R.string.no_connection), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
-                }
-            }
-            // ☆: the song's favourite; on SUB/WAVE the station's heart
-            if (live) {
-                val w = sw!!
-                FilledTonalIconToggleButton(w.liked, { core?.subwaveLike() }, enabled = w.likeEnabled && !w.liked && w.likeBlockedMs == 0L) {
-                    Text(if (w.liked) "♥" else "♡", style = MaterialTheme.typography.titleLarge)
-                }
-            } else if (songFav != null) {
-                val fav = songFav
-                FilledTonalIconToggleButton(fav.on, { fav.toggle(quiet = true) }) {
-                    Icon(painterResource(if (fav.on) R.drawable.ic_star_fill else R.drawable.ic_star), str(if (fav.on) R.string.remove_favorite else R.string.add_favorite))
-                }
-            }
+            Titles(song, station, now, sw, Modifier.weight(1f))
+            Heart(sw.takeIf { live }, songFav)
             More(song.takeIf { station.isEmpty() }, songFav, live, s.dj, onFade = { fade = true }, onRequest = { request = true })
         }
         // the relay's waveform of this song; a new song drops the old one (the effect of the old id is cancelled)
@@ -277,101 +203,12 @@ private fun Player() {
         var wave by remember(waveId) { mutableStateOf<Wave?>(null) } // a new song: none at once, not the last one's
         LaunchedEffect(waveId) {
             wave = null
-            if (waveId.isNotEmpty()) wave = core?.waveform(waveId)
+            if (waveId.isNotEmpty()) wave = Rela.core?.waveform(waveId)
         }
-        if (station.isEmpty() && s.duration > 0) {
-            // the slider follows the core until the finger lifts, then seeks once
-            val sl = remember(s.duration) { SliderState(0f, 0, 0f..s.duration.toFloat()) }
-            var hold by remember { mutableStateOf<SeekHold?>(null) }
-            if (!sl.isDragging) SideEffect {
-                val h = hold
-                val held = h != null && stillHeld(h, s.position, waveId, SystemClock.uptimeMillis())
-                if (!held) hold = null
-                sl.value = (if (held) h!!.to else s.position).toFloat().coerceIn(0f, s.duration.toFloat())
-            }
-            val pos = sl.value.toDouble()
-            Column {
-                Slider(
-                    state = sl,
-                    onValueChange = { sl.value = it },
-                    enabled = ctl,
-                    onValueChangeFinished = {
-                        hold = SeekHold(sl.value.toDouble(), SystemClock.uptimeMillis(), waveId)
-                        core?.seek(sl.value.toDouble())
-                    },
-                    track = {
-                        val progress = { (sl.value / s.duration.toFloat()).coerceIn(0f, 1f) }
-                        val w = wave
-                        // the song's waveform; until it comes (or without the relay): waves while playing, flat while paused
-                        if (w != null) WaveTrack(w, progress, colours = LocalLook.current.moodbar)
-                        else LinearWavyProgressIndicator(
-                            progress = progress,
-                            modifier = Modifier.fillMaxWidth(),
-                            amplitude = { if (s.playing) 1f else 0f },
-                        )
-                    },
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(clock(pos), style = MaterialTheme.typography.labelMedium)
-                    Text(clock(s.duration), style = MaterialTheme.typography.labelMedium)
-                }
-            }
-        }
+        if (station.isEmpty() && s.duration > 0) SeekBar(s, waveId, wave, ctl)
         val info = if (station.isNotEmpty()) s.streamInfo else song?.let { format(it, s.bitrate) + source(it, wave?.cutoff ?: 0) } ?: ""
-        if (info.isNotEmpty() || s.signalPath.isNotEmpty()) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (info.isNotEmpty()) Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                    Text(info, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (s.signalPath.isNotEmpty() && s.signalPath != info) {
-                    Text(s.signalPath, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-        // a button group: the pressed button widens and its neighbours give way; the play button is a circle
-        // while paused and a rounded square while playing
-        ButtonGroup(overflowIndicator = {}, modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            fun item(content: @Composable (MutableInteractionSource, Modifier) -> Unit) = customItem({
-                val src = remember { MutableInteractionSource() }
-                content(src, Modifier.animateWidth(src).align(Alignment.CenterVertically))
-            }, {})
-            item { src, m ->
-                IconToggleButton(s.shuffle, { core?.setShuffle(it) }, modifier = m, enabled = ctl, shapes = IconButtonDefaults.toggleableShapes(), interactionSource = src) {
-                    Icon(painterResource(if (s.shuffle) R.drawable.ic_shuffle_on_fill else R.drawable.ic_shuffle), str(R.string.shuffle))
-                }
-            }
-            item { src, m ->
-                FilledTonalIconButton({ core?.prev() }, modifier = m.size(64.dp, 56.dp), enabled = ctl && station.isEmpty(), shapes = IconButtonDefaults.shapes(), interactionSource = src) {
-                    Icon(painterResource(R.drawable.ic_skip_previous_fill), str(R.string.previous), Modifier.size(32.dp))
-                }
-            }
-            item { src, m ->
-                val round = if (s.playing) 28.dp else 48.dp
-                FilledIconButton(
-                    { core?.toggle() }, modifier = m.size(96.dp), enabled = ctl, interactionSource = src,
-                    shapes = IconButtonShapes(RoundedCornerShape(animateDpAsState(round).value), RoundedCornerShape(20.dp)),
-                ) {
-                    Icon(playPausePainter(!s.playing), str(if (s.playing) R.string.pause else R.string.play), Modifier.size(44.dp))
-                }
-            }
-            item { src, m ->
-                FilledTonalIconButton({ core?.next() }, modifier = m.size(64.dp, 56.dp), enabled = ctl && station.isEmpty(), shapes = IconButtonDefaults.shapes(), interactionSource = src) {
-                    Icon(painterResource(R.drawable.ic_skip_next_fill), str(R.string.next), Modifier.size(32.dp))
-                }
-            }
-            item { src, m ->
-                IconToggleButton(s.repeat != 0L, { core?.setRepeat((s.repeat + 1) % 3) }, modifier = m, enabled = ctl, shapes = IconButtonDefaults.toggleableShapes(), interactionSource = src) {
-                    Icon(
-                        painterResource(when (s.repeat) {
-                            1L -> R.drawable.ic_repeat_on_fill
-                            2L -> R.drawable.ic_repeat_one_on_fill
-                            else -> R.drawable.ic_repeat
-                        }),
-                        str(R.string.repeat),
-                    )
-                }
-            }
-        }
+        if (info.isNotEmpty() || s.signalPath.isNotEmpty()) Info(info, s.signalPath)
+        Transport(s, ctl, skips = ctl && station.isEmpty())
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalIconButton(rememberBack(), shapes = IconButtonDefaults.shapes()) { Icon(painterResource(R.drawable.ic_keyboard_arrow_down), str(R.string.close)) }
             Text(str(R.string.now_playing), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -382,6 +219,202 @@ private fun Player() {
     if (sheet) QueueSheet(s, queue) { sheet = false }
     if (request && live) RequestSheet(sw!!, s.user) { request = false }
     if (fade) CrossfadeDialog(s.crossfade) { fade = false }
+}
+
+/** Full screen: the lines over the whole page, ⌄ back to the player. */
+@Composable
+private fun LyricsLayer(onClose: () -> Unit, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+        Box(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) { content() }
+        FilledTonalIconButton(onClose, Modifier.padding(12.dp)) { Icon(painterResource(R.drawable.ic_keyboard_arrow_down), str(R.string.close_lyrics)) }
+    }
+}
+
+@Composable
+private fun SwipeCover(id: String, swipeable: Boolean, onClick: (() -> Unit)?) {
+    val art = RoundedCornerShape(24.dp)
+    // swipe the cover: left for the next song, right for the previous; it follows the finger and slides out
+    val scope = rememberCoroutineScope()
+    val swipe = remember { Animatable(0f) }
+    Cover(
+        id, 360.dp,
+        Modifier.aspectRatio(1f)
+            .graphicsLayer { translationX = swipe.value; alpha = 1f - (abs(swipe.value) / size.width).coerceIn(0f, 0.6f) }
+            .pointerInput(swipeable) {
+                if (swipeable) detectHorizontalDragGestures(
+                    onDragEnd = {
+                        scope.launch {
+                            val w = size.width.toFloat()
+                            val dir = sign(swipe.value)
+                            if (abs(swipe.value) > w / 4) {
+                                swipe.animateTo(dir * w, tween(150))
+                                if (dir < 0) Rela.core?.next() else Rela.core?.prev()
+                                swipe.snapTo(-dir * w / 2)
+                            }
+                            swipe.animateTo(0f)
+                        }
+                    },
+                    onDragCancel = { scope.launch { swipe.animateTo(0f) } },
+                ) { change, dx ->
+                    change.consume()
+                    scope.launch { swipe.snapTo(swipe.value + dx) }
+                }
+            }
+            .clip(art).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier), art,
+    )
+}
+
+/** Title, artist, and why the DJ picked the song; of a station, what is on air. */
+@Composable
+private fun Titles(song: Song?, station: JsonObject, now: JsonObject?, sw: SubwaveState?, modifier: Modifier) {
+    val nav = LocalNav.current
+    Column(modifier) {
+        Text(
+            now?.get("title").text().ifEmpty { null } ?: song?.title ?: station["name"].text(),
+            Modifier.clickable(enabled = station.isEmpty() && !song?.albumId.isNullOrEmpty()) {
+                nav.removeAt(nav.lastIndex)
+                nav.open(Screen.Album(song!!.albumId))
+            },
+            style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            if (now != null) now["artist"].text() else if (station.isNotEmpty()) str(R.string.radio) else song?.artist ?: "",
+            Modifier.clickable(enabled = !song?.artistId.isNullOrEmpty()) {
+                nav.removeAt(nav.lastIndex)
+                nav.open(Screen.Artist(song!!.artistId))
+            },
+            style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        val why = song?.str("djWhy").orEmpty() // why the DJ picked it
+        if (now == null && why.isNotEmpty()) Text(why, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (now != null) OnAir(now, sw!!.online)
+    }
+}
+
+@Composable
+private fun OnAir(now: JsonObject, online: Boolean) {
+    val dj = now["dj"].text()
+    if (dj.isNotEmpty()) Text(
+        listOf("DJ $dj", now["show"].text(), "${now["listeners"].text().ifEmpty { "0" }} dinleyici").filter { it.isNotEmpty() }.joinToString(" · "),
+        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (!online) Text(str(R.string.no_connection), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+}
+
+/** ☆: the song's favourite; on SUB/WAVE ([sw]) the station's heart. */
+@Composable
+private fun Heart(sw: SubwaveState?, fav: Fav?) {
+    if (sw != null) {
+        FilledTonalIconToggleButton(sw.liked, { Rela.core?.subwaveLike() }, enabled = sw.likeEnabled && !sw.liked && sw.likeBlockedMs == 0L) {
+            Text(if (sw.liked) "♥" else "♡", style = MaterialTheme.typography.titleLarge)
+        }
+    } else if (fav != null) {
+        FilledTonalIconToggleButton(fav.on, { fav.toggle(quiet = true) }) {
+            Icon(painterResource(if (fav.on) R.drawable.ic_star_fill else R.drawable.ic_star), str(if (fav.on) R.string.remove_favorite else R.string.add_favorite))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SeekBar(s: PlayerState, songId: String, wave: Wave?, enabled: Boolean) {
+    // the slider follows the core until the finger lifts, then seeks once
+    val sl = remember(s.duration) { SliderState(0f, 0, 0f..s.duration.toFloat()) }
+    var hold by remember { mutableStateOf<SeekHold?>(null) }
+    if (!sl.isDragging) SideEffect {
+        val h = hold
+        val held = h != null && stillHeld(h, s.position, songId, SystemClock.uptimeMillis())
+        if (!held) hold = null
+        sl.value = (if (held) h!!.to else s.position).toFloat().coerceIn(0f, s.duration.toFloat())
+    }
+    val pos = sl.value.toDouble()
+    Column {
+        Slider(
+            state = sl,
+            onValueChange = { sl.value = it },
+            enabled = enabled,
+            onValueChangeFinished = {
+                hold = SeekHold(sl.value.toDouble(), SystemClock.uptimeMillis(), songId)
+                Rela.core?.seek(sl.value.toDouble())
+            },
+            track = {
+                val progress = { (sl.value / s.duration.toFloat()).coerceIn(0f, 1f) }
+                // the song's waveform; until it comes (or without the relay): waves while playing, flat while paused
+                if (wave != null) WaveTrack(wave, progress, colours = LocalLook.current.moodbar)
+                else LinearWavyProgressIndicator(
+                    progress = progress,
+                    modifier = Modifier.fillMaxWidth(),
+                    amplitude = { if (s.playing) 1f else 0f },
+                )
+            },
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(clock(pos), style = MaterialTheme.typography.labelMedium)
+            Text(clock(s.duration), style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+private fun Info(info: String, signalPath: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (info.isNotEmpty()) Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Text(info, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (signalPath.isNotEmpty() && signalPath != info) {
+            Text(signalPath, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Transport(s: PlayerState, ctl: Boolean, skips: Boolean) {
+    val core = Rela.core
+    // a button group: the pressed button widens and its neighbours give way; the play button is a circle
+    // while paused and a rounded square while playing
+    ButtonGroup(overflowIndicator = {}, modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        fun item(content: @Composable (MutableInteractionSource, Modifier) -> Unit) = customItem({
+            val src = remember { MutableInteractionSource() }
+            content(src, Modifier.animateWidth(src).align(Alignment.CenterVertically))
+        }, {})
+        item { src, m ->
+            IconToggleButton(s.shuffle, { core?.setShuffle(it) }, modifier = m, enabled = ctl, shapes = IconButtonDefaults.toggleableShapes(), interactionSource = src) {
+                Icon(painterResource(if (s.shuffle) R.drawable.ic_shuffle_on_fill else R.drawable.ic_shuffle), str(R.string.shuffle))
+            }
+        }
+        item { src, m ->
+            FilledTonalIconButton({ core?.prev() }, modifier = m.size(64.dp, 56.dp), enabled = skips, shapes = IconButtonDefaults.shapes(), interactionSource = src) {
+                Icon(painterResource(R.drawable.ic_skip_previous_fill), str(R.string.previous), Modifier.size(32.dp))
+            }
+        }
+        item { src, m ->
+            val round = if (s.playing) 28.dp else 48.dp
+            FilledIconButton(
+                { core?.toggle() }, modifier = m.size(96.dp), enabled = ctl, interactionSource = src,
+                shapes = IconButtonShapes(RoundedCornerShape(animateDpAsState(round).value), RoundedCornerShape(20.dp)),
+            ) {
+                Icon(playPausePainter(!s.playing), str(if (s.playing) R.string.pause else R.string.play), Modifier.size(44.dp))
+            }
+        }
+        item { src, m ->
+            FilledTonalIconButton({ core?.next() }, modifier = m.size(64.dp, 56.dp), enabled = skips, shapes = IconButtonDefaults.shapes(), interactionSource = src) {
+                Icon(painterResource(R.drawable.ic_skip_next_fill), str(R.string.next), Modifier.size(32.dp))
+            }
+        }
+        item { src, m ->
+            IconToggleButton(s.repeat != 0L, { core?.setRepeat((s.repeat + 1) % 3) }, modifier = m, enabled = ctl, shapes = IconButtonDefaults.toggleableShapes(), interactionSource = src) {
+                Icon(
+                    painterResource(when (s.repeat) {
+                        1L -> R.drawable.ic_repeat_on_fill
+                        2L -> R.drawable.ic_repeat_one_on_fill
+                        else -> R.drawable.ic_repeat
+                    }),
+                    str(R.string.repeat),
+                )
+            }
+        }
+    }
 }
 
 /** Now Playing's ⋯: crossfade and DJ (İstek on SUB/WAVE) first, then the song's own menu when a song plays. */
@@ -413,7 +446,7 @@ private fun More(song: Song?, fav: Fav?, live: Boolean, dj: Boolean, onFade: () 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LiveLyrics(sw: SubwaveState) {
-    val ly = remember(sw.lyricsJson) { Lyrics.of(json(sw.lyricsJson)) }
+    val ly = remember(sw.lyricsJson) { Lyrics.read(json(sw.lyricsJson)) }
     when {
         ly.lines.isEmpty() && (sw.lyricsState == "loading" || sw.lyricsState == "retry") -> LoadingIndicator()
         ly.lines.isEmpty() -> Text(str(R.string.no_lyrics), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -493,8 +526,6 @@ private fun LyricsView(songId: String, position: Double) {
 private fun LyricLines(ly: Lyrics, position: Double, seek: Boolean) {
     val cur = ly.lineAt(position)
     val word = ly.wordAt(cur, position)
-    val on = MaterialTheme.colorScheme.onSurface
-    val off = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
     val list = rememberLazyListState()
     LaunchedEffect(cur) {
         if (cur < 0) return@LaunchedEffect
@@ -505,39 +536,45 @@ private fun LyricLines(ly: Lyrics, position: Double, seek: Boolean) {
     }
     // the padding puts the sung line a third down even near the start and end (and clear of the close button)
     BoxWithConstraints(Modifier.fillMaxSize()) { LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = if (ly.synced) maxHeight / 3 else 72.dp, bottom = maxHeight * 2 / 3)) {
-        itemsIndexed(ly.lines) { i, line ->
-            val words = line.words
-            val lit = !ly.synced || i == cur
-            // the line in focus fades in and sharpens instead of snapping
-            val color by animateColorAsState(if (lit) on else off, tween(500))
-            val blur by animateDpAsState(if (lit) 0.dp else 4.dp, tween(500))
-            val who = ly.nameAt(i)
-            Text(
-                buildAnnotatedString {
-                    if (line.gapUntilMs != null) { // a break: three dots that light up one by one as it runs
-                        val done = if (i == cur) ly.gapDone(i, position) else 0f
-                        repeat(3) { k -> if (k > 0) append("  "); withStyle(SpanStyle(color = if (i == cur && done > k / 3f) on else off)) { append("●") } }
-                        return@buildAnnotatedString
-                    }
-                    // the singer's name where the voice changes, backing vocals under the line
-                    if (who != null) { withStyle(SpanStyle(color = off, fontSize = 0.55.em)) { append(who) }; append("\n") }
-                    // each cue (a word or a syllable, as the server times them) lights up whole when it starts
-                    if (i == cur && words != null) words.forEachIndexed { k, w -> withStyle(SpanStyle(color = if (k <= word) on else off)) { append(w.text) } }
-                    else append(line.text.ifEmpty { "♪" })
-                    line.bg?.let { append("\n"); withStyle(SpanStyle(color = off, fontSize = 0.7.em, fontStyle = FontStyle.Italic)) { append(it) } }
-                },
-                Modifier.fillMaxWidth()
-                    .clickable(enabled = seek && ly.synced) { Rela.core?.seek((line.startMs - ly.offsetMs).coerceAtLeast(0) / 1000.0) }
-                    .padding(vertical = 10.dp)
-                    .blur(blur), // the other lines out of focus
-                style = if (ly.synced) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.bodyLarge,
-                // one weight for every synced line: a line turning bold would rewrap and jump
-                fontWeight = if (ly.synced) FontWeight.Bold else null,
-                color = color,
-                textAlign = when (ly.side(i)) { 0 -> if (ly.duet) TextAlign.Center else TextAlign.Start; 1 -> TextAlign.End; else -> TextAlign.Start },
-            )
-        }
+        itemsIndexed(ly.lines) { i, _ -> LyricLine(ly, i, current = i == cur, position, word, seek) }
     } }
+}
+
+@Composable
+private fun LyricLine(ly: Lyrics, i: Int, current: Boolean, position: Double, word: Int, seek: Boolean) {
+    val line = ly.lines[i]
+    val on = MaterialTheme.colorScheme.onSurface
+    val off = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+    val lit = !ly.synced || current
+    // the line in focus fades in and sharpens instead of snapping
+    val color by animateColorAsState(if (lit) on else off, tween(500))
+    val blur by animateDpAsState(if (lit) 0.dp else 4.dp, tween(500))
+    val words = line.words
+    val who = ly.nameAt(i)
+    Text(
+        buildAnnotatedString {
+            if (line.gapUntilMs != null) { // a break: three dots that light up one by one as it runs
+                val done = if (current) ly.gapDone(i, position) else 0f
+                repeat(3) { k -> if (k > 0) append("  "); withStyle(SpanStyle(color = if (current && done > k / 3f) on else off)) { append("●") } }
+                return@buildAnnotatedString
+            }
+            // the singer's name where the voice changes, backing vocals under the line
+            if (who != null) { withStyle(SpanStyle(color = off, fontSize = 0.55.em)) { append(who) }; append("\n") }
+            // each cue (a word or a syllable, as the server times them) lights up whole when it starts
+            if (current && words != null) words.forEachIndexed { k, w -> withStyle(SpanStyle(color = if (k <= word) on else off)) { append(w.text) } }
+            else append(line.text.ifEmpty { "♪" })
+            line.bg?.let { append("\n"); withStyle(SpanStyle(color = off, fontSize = 0.7.em, fontStyle = FontStyle.Italic)) { append(it) } }
+        },
+        Modifier.fillMaxWidth()
+            .clickable(enabled = seek && ly.synced) { Rela.core?.seek((line.startMs - ly.offsetMs).coerceAtLeast(0) / 1000.0) }
+            .padding(vertical = 10.dp)
+            .blur(blur), // the other lines out of focus
+        style = if (ly.synced) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.bodyLarge,
+        // one weight for every synced line: a line turning bold would rewrap and jump
+        fontWeight = if (ly.synced) FontWeight.Bold else null,
+        color = color,
+        textAlign = when (ly.side(i)) { 0 -> if (ly.duet) TextAlign.Center else TextAlign.Start; 1 -> TextAlign.End; else -> TextAlign.Start },
+    )
 }
 
 /** The queue: tap to jump, drag the handle to move, ✕ to remove, clear upcoming. */

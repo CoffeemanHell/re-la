@@ -1335,6 +1335,15 @@ fn local_queue_json_round_trip() {
 }
 
 #[test]
+fn an_older_versions_half_written_queue_goes() {
+    let mut t = T::new("half-queue");
+    t.c.login.token.clear(); // logged out too
+    std::fs::write(t.dir.join("queue.json.tmp"), "{").unwrap();
+    t.c.start();
+    assert!(!t.dir.join("queue.json.tmp").exists());
+}
+
+#[test]
 fn persist_is_debounced_and_skipped_while_following() {
     let mut t = T::new("debounce");
     t.c.start();
@@ -1568,7 +1577,7 @@ fn subwave_now(title: &str) -> crate::subwave::SubwaveSnapshot {
         cover_url: String::new(),
         online: true,
         peeked: Map::new(),
-        lyrics: json!({}),
+        lyrics: Arc::new(json!({})),
         lyrics_state: String::new(),
         like_enabled: false,
         liked: false,

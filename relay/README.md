@@ -26,18 +26,14 @@ differs or that they lack, check the answer and each song against its hash, and 
 In the same pass (the song is downloaded once) a second decode, stereo at 22,050 Hz, gives the song's sound: tempo
 (onset autocorrelation with a harmonic comb, refined to 0.1 BPM), key (chroma against Temperley's profiles, as a
 Camelot number), EBU R128 loudness, and an energy figure for the whole song and its first and last 30 s. It is one
-line of text per song (`<id>.snd`, a few dozen bytes); a new version of the analysis makes them again. Apps post the
-song ids they know to `<navidrome-url>/re-with/sounds` with their login in headers and get those songs' sounds back
-as JSON (`{"id": [bpm, camelot, energy, intro, outro]}`; up to 50,000 ids and 8 MiB a request). A song not yet
-analysed, or with nothing to hear in it, is left out of the answer: ask again later. Checked against the BPM tags of 307 real songs: 77 % within
+line of text per song (`<id>.snd`, a few dozen bytes); a new version of the analysis makes them again. Apps get the sounds in
+`/package` (above), as JSON (`[bpm, camelot, energy, intro, outro, steady, print]`); a song not yet analysed, or
+with nothing to hear in it, has none: ask again later. Checked against the BPM tags of 307 real songs: 77 % within
 4 %, 87 % counting half and double time (the tags come from another analyzer and are not always right either).
 
 Each song's loudness (BS.1770 / EBU R128, true peak) is kept too (`<id>.lu`); `<navidrome-url>/re-with/gains` gives
-each posted song's own gain and its album's to -18 LUFS, held under -1 dBTP. `<navidrome-url>/re-with/library`
-(a POST of `{"etag": ""}`) gives every sound and gain of the songs the caller sees in one answer, zstd-compressed when
-the app asks for it (about 1 MB for 7,500 songs); posting that answer's etag back gives only the etag while nothing
-changed. `/sounds`, `/gains` and `/library` answer only for songs the caller's own login lists in Navidrome (walked
-with search3 and kept for 5 minutes), so a user who sees some libraries learns nothing of the others.
+each posted song's own gain and its album's to -18 LUFS, held under -1 dBTP. `/manifest`, `/package` and `/gains` answer only for songs the caller's own login lists
+in Navidrome (walked with search3 and kept for 5 minutes), so a user who sees some libraries learns nothing of the others.
 
 To turn it on:
 

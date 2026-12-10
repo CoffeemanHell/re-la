@@ -4,6 +4,7 @@ pub mod covers;
 pub mod dj;
 mod disk;
 pub mod i18n;
+pub mod lyrics;
 pub mod player;
 pub mod queue;
 pub mod relay;

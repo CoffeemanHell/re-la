@@ -5,11 +5,7 @@
 //! `POST /package` (a JSON array of song ids, at most 1000): what those songs have, whole, in one answer, zstd when asked
 //! for: per song `id length` u8, the id, then its waveform body (as `/waveform/{id}` gives it), its sound's and its gain's
 //! JSON text, each with a u32 LE length (0: none); the answer ends with the SHA-256 of all before it.
-//! `POST /sounds` (a JSON array of song ids): the sounds of those songs, for a logged-in client.
-//! `POST /gains` (a JSON array of song ids, the same way): {id: [own gain, album gain or null]} in dB, for loudness
-//! normalization.
-//! `POST /library` ({"etag": the last answer's or ""}): every sound and gain of the songs the client sees, zstd when
-//! asked for; only {"etag"} when nothing changed since that answer.
+//! `POST /gains` (a JSON array of song ids): {id: [own gain, album gain or null]} in dB, for loudness normalization.
 //! The bulk answers hold only songs the caller's own login lists in Navidrome (a user may see only some libraries).
 use super::sound::Sound;
 use super::store::levels_body;
@@ -36,7 +32,7 @@ type Seen = Arc<HashSet<String>>;
 
 /// How long a user's list of songs is used before Navidrome is walked again.
 /// shortcut: a song added to or taken from a user's libraries counts only after this; Navidrome's last scan as a stamp
-/// would be exact.
+/// would be exact: use it when the 5 minutes show.
 const SEEN_FOR: Duration = Duration::from_secs(5 * 60);
 
 /// `store` None: waveforms are off and every request is a 404.
@@ -45,9 +41,7 @@ pub fn router(store: Option<Arc<Mutex<Store>>>, http: reqwest::Client, navidrome
         .route("/waveform/{id}", get(waveform))
         .route("/manifest", post(manifest).layer(tower_http::compression::CompressionLayer::new()))
         .route("/package", post(package).layer(tower_http::compression::CompressionLayer::new()))
-        .route("/sounds", post(sounds).layer(axum::extract::DefaultBodyLimit::max(8 << 20))) // MAX_IDS ids
-        .route("/gains", post(gains).layer(axum::extract::DefaultBodyLimit::max(8 << 20)))
-        .route("/library", post(library).layer(tower_http::compression::CompressionLayer::new()))
+        .route("/gains", post(gains).layer(axum::extract::DefaultBodyLimit::max(8 << 20))) // MAX_IDS ids
         .with_state(Ctx { store, http, navidrome, seen: Arc::default() })
 }
 
@@ -182,7 +176,7 @@ async fn manifest(State(c): State<Ctx>, h: HeaderMap, body: axum::body::Bytes) -
     let colours = ask["v"].as_u64() == Some(2); // the waveforms with their colours, as `/waveform/{id}?v=2`
     let mut songs = serde_json::Map::new();
     for id in ids {
-        let (wave, sound, gain) = texts(&mut store.lock().unwrap(), id, colours); // one song at a time, as /library does
+        let (wave, sound, gain) = texts(&mut store.lock().unwrap(), id, colours); // one song at a time: the scanner and other users get in between
         if wave.is_some() || !sound.is_empty() || !gain.is_empty() {
             songs.insert(id.clone(), Value::String(entry_hash(wave.as_deref().unwrap_or_default(), &sound, &gain)));
         }
@@ -255,25 +249,6 @@ fn seal(out: &mut Vec<u8>) {
 /// The most ids one request may ask for; with ids up to ~160 characters they fit the 8 MiB body cap.
 const MAX_IDS: usize = 50_000;
 
-async fn sounds(State(c): State<Ctx>, h: HeaderMap, body: axum::body::Bytes) -> Response {
-    let Some(store) = &c.store else { return StatusCode::NOT_FOUND.into_response() };
-    let Ok(ids) = serde_json::from_slice::<Vec<String>>(&body) else { return StatusCode::BAD_REQUEST.into_response() };
-    if ids.len() > MAX_IDS {
-        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
-    }
-    let seen = match seen_by(&c, &h).await {
-        Ok(s) => s,
-        Err(code) => return code.into_response(),
-    };
-    // Copied out so the store is not held while the answer is built.
-    let found: Vec<(String, Sound)> = {
-        let st = store.lock().unwrap();
-        ids.into_iter().filter(|id| seen.contains(id)).filter_map(|id| heard(&st, &id).map(|s| (id, s))).collect()
-    };
-    let out: serde_json::Map<String, Value> = found.into_iter().map(|(id, s)| (id, sound_json(&s))).collect();
-    json_answer(Value::Object(out).to_string())
-}
-
 /// A song's sound if there is something to hear in it (energy < 0: none).
 fn heard(st: &Store, id: &str) -> Option<Sound> {
     st.sound(id).filter(|s| s.energy >= 0.0)
@@ -309,44 +284,6 @@ async fn gains(State(c): State<Ctx>, h: HeaderMap, body: axum::body::Bytes) -> R
     };
     let out: serde_json::Map<String, Value> = found.into_iter().map(|(id, g)| (id, gain_json(g))).collect();
     json_answer(Value::Object(out).to_string())
-}
-
-async fn library(State(c): State<Ctx>, h: HeaderMap, body: axum::body::Bytes) -> Response {
-    let Some(store) = &c.store else { return StatusCode::NOT_FOUND.into_response() };
-    let Ok(ask) = serde_json::from_slice::<Value>(&body) else { return StatusCode::BAD_REQUEST.into_response() };
-    let seen = match seen_by(&c, &h).await {
-        Ok(s) => s,
-        Err(code) => return code.into_response(),
-    };
-    let mut ids: Vec<&String> = seen.iter().collect();
-    ids.sort(); // the same songs, the same answer, the same etag
-    let (mut sounds, mut gains) = (serde_json::Map::new(), serde_json::Map::new());
-    for id in ids {
-        // the store taken one song at a time (at most one album's gain read from disk): waveforms, other users and the
-        // scanner get in between
-        let (s, g) = {
-            let mut st = store.lock().unwrap();
-            (heard(&st, id), st.gains(id))
-        };
-        if let Some(s) = s {
-            sounds.insert(id.clone(), sound_json(&s));
-        }
-        if let Some(g) = g {
-            gains.insert(id.clone(), gain_json(g));
-        }
-    }
-    let data = serde_json::json!({"sounds": sounds, "gains": gains}).to_string();
-    let etag = {
-        use std::hash::{Hash, Hasher};
-        let mut hs = std::hash::DefaultHasher::new(); // fixed keys: the same in every run of this build
-        data.hash(&mut hs);
-        format!("{:016x}", hs.finish())
-    };
-    if ask["etag"].as_str() == Some(etag.as_str()) {
-        return json_answer(serde_json::json!({"etag": etag}).to_string());
-    }
-    // the data's text as it is, the etag before it: no second pass over a megabyte
-    json_answer(format!("{{\"etag\":\"{etag}\",{}", &data[1..]))
 }
 
 #[cfg(test)]

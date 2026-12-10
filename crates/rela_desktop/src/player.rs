@@ -173,6 +173,10 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "shuffledJson"]
         fn shuffled_json(self: &RustPlayer, songs_json: &QString) -> QString;
+        /// A getLyricsBySongId answer as the lyrics page shows it (`rela_core::lyrics::pick`), JSON in and out.
+        #[qinvokable]
+        #[cxx_name = "lyricsJson"]
+        fn lyrics_json(self: &RustPlayer, reply_json: &QString) -> QString;
         /// The file name a download is saved under (Util.fileName). kind: song, album, playlist.
         #[qinvokable]
         #[cxx_name = "downloadNameJson"]
@@ -467,6 +471,9 @@ impl ffi::RustPlayer {
     }
     fn shuffled_json(&self, songs_json: &QString) -> QString {
         QString::from(Value::Array(rela_core::queue::shuffled(json_list(songs_json))).to_string())
+    }
+    fn lyrics_json(&self, reply_json: &QString) -> QString {
+        QString::from(rela_core::lyrics::pick(&json_value(reply_json)).to_string())
     }
     fn download_name_json(&self, item_json: &QString, kind: &QString) -> QString {
         QString::from(rela_core::queue::download_name(&json_value(item_json), &kind.to_string()))
