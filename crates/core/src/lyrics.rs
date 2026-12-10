@@ -11,9 +11,9 @@ use std::collections::HashMap;
 
 /// Breaks shorter than this stay as they are.
 const MIN_GAP: i64 = 5000;
-/// shortcut: 300 characters of backing vocals per line keep one row's layout small; a real song has far fewer. Raise
-/// it when one is cut
-const MAX_BG: usize = 300;
+/// shortcut: 300 characters of backing vocals per line, and of a singer's name, keep one row's layout small; a real song
+/// has far fewer. Raise it when one is cut
+const MAX_TEXT: usize = 300;
 
 #[derive(Clone, Debug, PartialEq)]
 struct Line {
@@ -166,7 +166,7 @@ fn split(start: i64, raw: &str) -> Line {
 fn with_cues(lines: Vec<Line>, cue_lines: &[&Value], agents: &[&Value]) -> Vec<Line> {
     let role: HashMap<String, String> = agents.iter().map(|a| (text(&a["id"]), text(&a["role"]))).collect();
     let name: HashMap<String, String> =
-        agents.iter().map(|a| (text(&a["id"]), text(&a["name"]))).filter(|(_, n)| !n.is_empty()).collect();
+        agents.iter().map(|a| (text(&a["id"]), text(&a["name"]).chars().take(MAX_TEXT).collect())).filter(|(_, n): &(_, String)| !n.is_empty()).collect();
     let mut parts: HashMap<i64, Vec<&Value>> = HashMap::new();
     for c in cue_lines {
         parts.entry(num(&c["index"]).unwrap_or(-1)).or_default().push(c);
@@ -179,6 +179,7 @@ fn with_cues(lines: Vec<Line>, cue_lines: &[&Value], agents: &[&Value]) -> Vec<L
             continue;
         };
         let mut got: Vec<Line> = vec![];
+        let mut whole = Some(&l.value);
         let mut bgs: HashMap<usize, (String, Option<i64>)> = HashMap::new(); // by the part they go under, and their end
         for c in cs {
             let agent = text(&c["agentId"]);
@@ -188,7 +189,7 @@ fn with_cues(lines: Vec<Line>, cue_lines: &[&Value], agents: &[&Value]) -> Vec<L
             // light up like the lead
             if r == "bg" && !got.is_empty() {
                 let b = bgs.entry(got.len() - 1).or_default();
-                if b.0.chars().take(MAX_BG).count() < MAX_BG && !v.trim().is_empty() {
+                if b.0.chars().take(MAX_TEXT).count() < MAX_TEXT && !v.trim().is_empty() {
                     if !b.0.is_empty() {
                         b.0.push(' ');
                     }
@@ -206,8 +207,14 @@ fn with_cues(lines: Vec<Line>, cue_lines: &[&Value], agents: &[&Value]) -> Vec<L
                 _ => 0,
             };
             let who = name.get(&agent).cloned();
-            // a part's text may differ from the line's, and its cues belong to it; a part without one has the line's
-            let v = if v.is_empty() { l.value.clone() } else { v };
+            // a part's text may differ from the line's, and its cues belong to it; the first part without one has the
+            // line's, the others have nothing to show
+            let v = if v.is_empty() {
+                let Some(w) = whole.take() else { continue };
+                w.clone()
+            } else {
+                v
+            };
             // one of several parts: its own text and start, even without word timing
             let mut base = if cs.len() > 1 {
                 Line { who, end: l.end, ..Line::plain(num(&c["start"]).unwrap_or(l.start), v.clone(), side) }
@@ -241,7 +248,7 @@ fn with_cues(lines: Vec<Line>, cue_lines: &[&Value], agents: &[&Value]) -> Vec<L
         }
         for (k, mut g) in got.into_iter().enumerate() {
             if let Some((b, end)) = bgs.remove(&k).filter(|(b, _)| !b.is_empty()) {
-                g.bg = Some(b.chars().take(MAX_BG).collect());
+                g.bg = Some(b.chars().take(MAX_TEXT).collect());
                 g.bg_end = end.filter(|e| *e > g.start); // apart from `end`, which the words' progress reads
             }
             out.push(g);
@@ -348,8 +355,22 @@ mod tests {
         let mut cue_lines = vec![json!({"index": 0, "value": long, "agentId": "a", "cue": cues}), json!({"index": 0, "value": long, "agentId": "b"})];
         cue_lines.extend(bg);
         let ly = parse(&json!({"agents": [{"id": "b", "role": "bg"}], "line": [{"start": 0, "value": "a"}], "cueLine": cue_lines}));
-        assert_eq!(ly["lines"][0]["bg"].as_str().unwrap().len(), MAX_BG);
+        assert_eq!(ly["lines"][0]["bg"].as_str().unwrap().len(), MAX_TEXT);
         assert!(t.elapsed().as_secs() < 5, "{:?}", t.elapsed());
+    }
+
+    /// Many parts of one long line, or by one singer with a long name, must not multiply the reply in memory.
+    #[test]
+    fn parts_do_not_multiply_the_text() {
+        let long = "x".repeat(10_000);
+        let ly = |part: Value| {
+            let parts = vec![part; 1000];
+            parse(&json!({"agents": [{"id": "a", "role": "main", "name": long}], "line": [{"start": 0, "value": long}], "cueLine": parts}))
+        };
+        assert_eq!(values(&ly(json!({"index": 0}))), [&long], "the line once, not once per part");
+        let named = ly(json!({"index": 0, "value": "a", "agentId": "a"}));
+        assert_eq!(named["lines"].as_array().unwrap().len(), 1000);
+        assert_eq!(named["lines"][0]["who"].as_str().unwrap().len(), MAX_TEXT);
     }
 
     #[test]
@@ -464,7 +485,7 @@ mod tests {
             "line": [{"start": 0, "value": "x"}],
             "cueLine": [{"index": 0, "value": "x", "agentId": "a"}, {"index": 0, "value": long, "agentId": "b"},
                 {"index": 0, "value": long, "agentId": "b"}, {"index": 0, "value": long, "agentId": "b"}]}));
-        assert_eq!(ly["lines"][0]["bg"].as_str().unwrap().chars().count(), MAX_BG);
+        assert_eq!(ly["lines"][0]["bg"].as_str().unwrap().chars().count(), MAX_TEXT);
     }
 
     #[test]
