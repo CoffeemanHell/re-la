@@ -73,7 +73,7 @@ The app is the `Rela` module: `import Rela` gives the singletons `Player`, `Sync
   - `App.buildDate`: when the app was built, as text (`12.11.2026 14:05`, UTC). `App.trayAvailable`: the desktop has a tray.
 - The window (`ApplicationWindow.window`): `go`, `back`, `notify`, `confirm`, `menu(type, item, options)`, `info(songId)`, `download(item, type)`, `openSettings(category)`.
 - Text from outside (song, artist and user names, ...): set `textFormat: Text.PlainText`, as `Plain.qml` (Default) and `Mono.qml` (Nothing) do. A bare `Text` or `Label` reads a tag in a name as HTML, and an `<img>` there fetches from anywhere.
-- Cover art: `Image { source: "image://cover/" + song.coverArt }`. The app downloads it; themes never see the Navidrome token.
+- Cover art: `Image { sourceSize: Qt.size(256, 256); source: "image://cover/" + song.coverArt }`. The app downloads it; themes never see the Navidrome token. Always give `sourceSize`, and have it set before `source` (the built-in `Cover.qml` does): without it the server's full-size original is downloaded and decoded, tens of MB per cover.
 
 **A theme written for an older re-la** (with `player.`, `theme.`, ... and no `import Rela`) no longer loads: those lowercase names were removed. To update it, add `import Rela` to each file and write `Player.` for `player.`, `Sync.` for `sync.`, `Subwave.` for `subwave.`, and `App.theme.` for `theme.` (likewise `App.themeNames`, `App.themeTitles`, `App.trayAvailable`, `App.buildDate`). Until then re-la opens the default theme instead and says why at the bottom.
 

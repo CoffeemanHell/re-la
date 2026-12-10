@@ -21,7 +21,7 @@ Item {
         if (String(source) === "")
             return
         if (!canvas.isImageLoaded(source))
-            canvas.loadImage(source)
+            canvas.loadImage(source, Qt.size(64, 64)) // never the full-size original: 16x16 is all that is drawn
         canvas.requestPaint() // a cover Qt still holds may come back without imageLoaded; onPaint waits for the rest
     }
     Canvas {

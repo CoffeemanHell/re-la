@@ -113,6 +113,83 @@ fn dropping_a_deck_ends_its_threads() {
     gone.recv_timeout(Duration::from_secs(2)).expect("the deck went away within 2 s");
 }
 
+/// The file over HTTP with ranges, as the server streams a song; its URL.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn serve(file: &std::path::Path) -> String {
+    use std::io::{BufRead, BufReader, Write};
+    let body = std::sync::Arc::new(std::fs::read(file).unwrap());
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/song.wav", l.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for s in l.incoming().flatten() {
+            let body = body.clone();
+            std::thread::spawn(move || {
+                let mut r = BufReader::new(s.try_clone().unwrap());
+                let mut s = s;
+                loop {
+                    let (mut from, mut to, mut line) = (0, body.len() - 1, String::new());
+                    while line != "\r\n" {
+                        line.clear();
+                        if r.read_line(&mut line).unwrap_or(0) == 0 {
+                            return;
+                        }
+                        if let Some((a, b)) = line.to_lowercase().strip_prefix("range: bytes=").and_then(|v| v.trim().split_once('-')) {
+                            from = a.parse().unwrap();
+                            to = b.parse().unwrap_or(to).min(to);
+                        }
+                    }
+                    let head = format!(
+                        "HTTP/1.1 206 Partial Content\r\nAccept-Ranges: bytes\r\nContent-Range: bytes {from}-{to}/{}\r\nContent-Length: {}\r\n\r\n",
+                        body.len(),
+                        to + 1 - from
+                    );
+                    if s.write_all(head.as_bytes()).and_then(|()| s.write_all(&body[from..=to])).is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+    });
+    url
+}
+
+/// MB this process holds through malloc.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn held() -> i64 {
+    #[repr(C)]
+    struct Mallinfo2([usize; 10]); // [4] hblkhd: mmapped, [7] uordblks: in use
+    unsafe extern "C" {
+        fn mallinfo2() -> Mallinfo2;
+    }
+    // SAFETY: glibc's (2.33 or newer) own; a struct of ten size_t by value
+    let m = unsafe { mallinfo2() }.0;
+    ((m[4] + m[7]) >> 20) as i64
+}
+
+#[test]
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn a_streamed_song_is_let_go_and_one_on_disk_is_not_copied() {
+    let f = wav("big", 900.0); // 76 MB
+    let url = serve(&f);
+    let (mut d, rx) = deck();
+    let start = held();
+    let wait = |ok: &dyn Fn(i64) -> bool, what: &str| {
+        let end = Instant::now() + Duration::from_secs(10);
+        while !ok(held() - start) {
+            assert!(Instant::now() < end, "{what}: {} MB", held() - start);
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+    d.load(&url, false, 0.0);
+    until(&rx, |e| matches!(e, DeckEvent::FileLoaded));
+    wait(&|mb| mb > 60, "the stream is read ahead whole");
+    d.load(f.to_str().unwrap(), false, 0.0);
+    until(&rx, |e| matches!(e, DeckEvent::FileLoaded));
+    wait(&|mb| mb < 25, "the stream is gone, the file is not in memory");
+    std::thread::sleep(Duration::from_secs(1));
+    wait(&|mb| mb < 25, "and stays out");
+}
+
 /// Not a check: a load for heaptrack (crates/rela_desktop/extras/leak-check.sh). Decks come and go, each gets 50 volume
 /// changes and plays a short file twice, gapless, to the end, for RELA_SOAK_SECS seconds.
 #[test]

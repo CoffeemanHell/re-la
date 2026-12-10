@@ -3,7 +3,7 @@
 use core::pin::Pin;
 use cxx_qt::{CxxQtThread, Threading};
 use cxx_qt_lib::QString;
-use rela_core::player::{Changes, Player, PlayerListener, PlayerSnapshot};
+use rela_core::player::{Changes, DeckEvent, DeckSink, Player, PlayerListener, PlayerSnapshot};
 use rela_core::settings::{Settings, desktop_settings_path, move_once};
 use rela_core::subwave::{SubwaveEvent, SubwaveSnapshot};
 use rela_core::sync::{SyncEvent, SyncSnapshot};
@@ -114,11 +114,36 @@ pub fn player() -> &'static Player {
         }
         // RELA_AO: mpv's audio outputs to try instead (e.g. "null" for a run without a sound device)
         let ao = std::env::var("RELA_AO").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "pipewire,pulse,alsa,".into());
-        let p = Player::new(settings, cache_dir(), data_dir(), move |i, sink| rela_mpv::mpv_deck(i, sink, &ao), Arc::new(Front));
+        let deck = move |i, sink: DeckSink| {
+            let sink: DeckSink = Arc::new(move |k, e| {
+                if e == DeckEvent::FileLoaded {
+                    trim_soon();
+                }
+                sink(k, e);
+            });
+            rela_mpv::mpv_deck(i, sink, &ao)
+        };
+        let p = Player::new(settings, cache_dir(), data_dir(), deck, Arc::new(Front));
         crate::mpris::start(cache_dir());
         p
     })
 }
+
+/// Gives freed memory back to the system, 2 s after a song was loaded: by then mpv has let go of the one before it.
+/// glibc by itself returns only what is free at the very end of its heap, and something always sits after a song.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn trim_soon() {
+    unsafe extern "C" {
+        fn malloc_trim(pad: usize) -> std::ffi::c_int;
+    }
+    let _ = std::thread::Builder::new().name("re-la-trim".into()).spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        // SAFETY: glibc's own, callable from any thread at any time; it touches only memory that is free
+        unsafe { malloc_trim(0) };
+    });
+}
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+fn trim_soon() {}
 
 pub fn to<T: Threading>(slot: &Mutex<Option<CxxQtThread<T>>>, f: impl FnOnce(Pin<&mut T>) + Send + 'static) {
     if let Some(t) = slot.lock().unwrap().as_ref() {
