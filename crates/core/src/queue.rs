@@ -18,7 +18,7 @@ pub fn text(v: &Value) -> String {
     }
 }
 
-fn id_of(v: &Value) -> &str {
+pub(crate) fn id_of(v: &Value) -> &str {
     v["id"].as_str().unwrap_or("")
 }
 

@@ -3,7 +3,7 @@
 //! anchor = relay-clock ms at which the current track was at 0:00.
 use super::deck::Deck;
 use crate::queue::{
-    MAX_QUEUE, find_station, insert_songs, next_index, plain_http_warning, queue_window, shuffle_upcoming, stream_quality_text, text,
+    MAX_QUEUE, find_station, id_of, insert_songs, next_index, plain_http_warning, queue_window, shuffle_upcoming, stream_quality_text, text,
     unshuffle,
 };
 use crate::queue::{RadioPlays, ReportGate};
@@ -999,7 +999,7 @@ impl PlayerCore {
         let (idx, account) = (self.idx, self.brain_key());
         // play now: the queue as it was is remembered, so back can bring it back
         let old = (where_ == 0 && self.valid(idx)).then(|| (self.queue.clone(), self.before.clone()));
-        let n = songs.iter().filter(|s| !text(&s["id"]).is_empty()).count();
+        let n = songs.iter().filter(|s| !id_of(s).is_empty()).count(); // those insert_songs takes
         self.make_room(n);
         let len = self.queue.len();
         if len + n > MAX_QUEUE {
@@ -1245,6 +1245,9 @@ impl PlayerCore {
             let other = 1 - self.cur;
             self.decks[other].out.stop();
             self.decks[other].id.clear();
+            if std::mem::take(&mut self.fading) {
+                self.decks[self.cur].out.set_volume(self.volume); // it was still coming in
+            }
         }
         for d in &mut self.decks {
             d.out.set_exclusive(on);

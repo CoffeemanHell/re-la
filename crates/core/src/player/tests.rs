@@ -1640,6 +1640,16 @@ fn a_full_queue_drops_played_songs_for_new_ones() {
 }
 
 #[test]
+fn a_song_without_a_usable_id_takes_no_room() {
+    let mut t = T::new("add-bad-id");
+    t.c.online = true;
+    t.c.play(songs(MAX_QUEUE), 500);
+    let was = t.ids();
+    t.c.add(vec![json!({"id": 123, "title": "a number is no Subsonic id"})], 2);
+    assert!(t.ids() == was && t.c.snapshot().index == 500, "a played song went for nothing");
+}
+
+#[test]
 fn a_queue_full_of_songs_to_come_says_so() {
     let mut t = T::new("add-full");
     t.c.online = true;
@@ -1752,6 +1762,34 @@ fn own_crossfade_and_exclusive_come_back_after_following() {
     let s = t.c.snapshot();
     assert_eq!((s.exclusive, s.crossfade, s.status.as_str()), (true, 0, ""), "nor does it still say that it is off");
     assert!(t.has("0 exclusive true") && t.has("1 exclusive true"), "{:?}", t.log());
+}
+
+#[test]
+fn own_exclusive_coming_back_keeps_a_newer_status() {
+    let root = json!({"queue": songs(2), "index": 0, "playing": false, "anchor": 0, "xfade": 9, "position": 0, "station": ""});
+    let mut t = T::new("ended-status");
+    t.c.set_exclusive(true);
+    t.follow("root");
+    t.c.on_sync(&SyncEvent::StateReceived(root.as_object().cloned().unwrap()));
+    t.c.download_done(Err("disk".into()));
+    t.follow("");
+    t.c.on_sync(&SyncEvent::Ended("host-left".into()));
+    let s = t.c.snapshot();
+    assert_eq!((s.exclusive, s.status.as_str()), (true, "İndirme başarısız: disk"));
+}
+
+#[test]
+fn exclusive_ends_a_running_crossfade_at_full_volume() {
+    let mut t = T::new("exclusive-fade");
+    t.c.set_crossfade(4);
+    t.c.play(songs(3), 0);
+    t.at(197.0);
+    t.c.advance();
+    assert!(t.c.fading);
+    t.clear();
+    t.c.set_exclusive(true);
+    assert!(!t.c.fading, "only one deck is left: nothing to fade with");
+    assert!(t.has("0 stop") && t.has("1 volume 100.0"), "{:?}", t.log());
 }
 
 #[test]

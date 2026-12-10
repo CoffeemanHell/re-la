@@ -9,6 +9,11 @@ use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+/// The status while a root's crossfade keeps exclusive mode off.
+fn exclusive_off() -> &'static str {
+    tr("Exclusive kapandı: takip edilen kişi crossfade kullanıyor", "Exclusive off: a peer turned crossfade on")
+}
+
 impl PlayerCore {
     /// At start: the queue from disk (paused, so the song is open before the server answers), then connect when a
     /// login is saved.
@@ -253,7 +258,9 @@ impl PlayerCore {
         let exclusive = self.settings.get_bool("exclusive", false);
         if exclusive != self.exclusive {
             self.use_exclusive(exclusive);
-            self.set_status(""); // it said exclusive is off
+            if self.status == exclusive_off() {
+                self.set_status("");
+            }
         }
         self.xfade = if exclusive { 0 } else { self.settings.get_i64("crossfade", 6) };
     }
@@ -317,7 +324,7 @@ impl PlayerCore {
     pub(super) fn apply(&mut self, q: Vec<Value>, mut i: i64, play: bool, xfade: i64, anchor: f64, position: f64) {
         if xfade > 0 && self.exclusive {
             self.use_exclusive(false); // two decks can't share an exclusive device
-            self.set_status(tr("Exclusive kapandı: takip edilen kişi crossfade kullanıyor", "Exclusive off: a peer turned crossfade on"));
+            self.set_status(exclusive_off());
         }
         let k = self.cur;
         let d = &self.decks[k];
