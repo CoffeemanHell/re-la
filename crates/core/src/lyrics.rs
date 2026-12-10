@@ -164,6 +164,81 @@ fn split(start: i64, raw: &str) -> Line {
     Line { words: (!words.is_empty()).then_some(words), ..Line::plain(start, joined.trim().to_string(), side) }
 }
 
+/// The words of `v`: its timed pieces, found in order, each up to the next one; None without any, or when one is not
+/// found.
+fn cue_words(v: &str, cue: &Value) -> Option<Vec<(i64, String)>> {
+    let (mut starts, mut from, mut at) = (vec![], vec![], 0);
+    for q in cue.as_array()? {
+        let piece = text(&q["value"]);
+        let p = at + v[at..].find(&piece)?;
+        at = p + piece.len();
+        starts.push(num(&q["start"]).unwrap_or(0));
+        from.push(p);
+    }
+    *from.first_mut()? = 0; // what stands before the first piece goes with it
+    let to = from.iter().skip(1).copied().chain([v.len()]);
+    Some(starts.into_iter().zip(from.iter().zip(to)).map(|(s, (&f, t))| (s, v[f..t].to_string())).collect())
+}
+
+/// shortcut: backing vocals are shown plain, without word timing; time them word by word when they should light up like
+/// the lead
+fn add_backing(lead: &mut Line, c: &Value, v: &str) {
+    if !v.trim().is_empty() {
+        let b = lead.bg.get_or_insert_default();
+        let gap = if b.is_empty() { "" } else { " " };
+        let room = MAX_TEXT - b.chars().count();
+        b.extend(gap.chars().chain(v.chars()).take(room));
+    }
+    // no break while they still sing; apart from `end`, which the words' progress reads
+    lead.bg_end = lead.bg_end.max(num(&c["end"]).filter(|e| *e > lead.start));
+}
+
+/// One line's cueLines as lines, one per singer's part.
+fn singer_parts(l: &Line, cs: &[&Value], role: &HashMap<String, String>, name: &HashMap<String, String>) -> Vec<Line> {
+    let mut got: Vec<Line> = vec![];
+    let mut copies = std::iter::repeat_n(&l.value, MAX_COPIES);
+    for c in cs {
+        let agent = text(&c["agentId"]);
+        let r = role.get(&agent).map(String::as_str).unwrap_or("");
+        let mut v = text(&c["value"]);
+        if let Some(lead) = got.last_mut().filter(|_| r == "bg") {
+            add_backing(lead, c, &v);
+            continue;
+        }
+        // a part's text may differ from the line's, and its cues belong to it; a part without one has the line's
+        if v.is_empty() {
+            let Some(t) = copies.next() else { continue };
+            v.clone_from(t);
+        }
+        let side = match r {
+            "" => l.side,
+            "main" => -1,
+            "voice" => 1,
+            _ => 0,
+        };
+        let who = name.get(&agent).cloned();
+        // one of several parts: its own text and start, even without word timing
+        let mut part = if cs.len() > 1 {
+            Line { who, end: l.end, ..Line::plain(num(&c["start"]).unwrap_or(l.start), v.clone(), side) }
+        } else {
+            Line { side, who, ..l.clone() }
+        };
+        // the part's end (Navidrome sends it on cueLine only): breaks after the line are found from it, the later of it
+        // and line.end (the line may run on past this part)
+        part.end = part.end.max(num(&c["end"]).filter(|e| *e > part.start));
+        // no cues, or they do not match the text: a plain line
+        if let Some(words) = cue_words(&v, &c["cue"]) {
+            part.value = v;
+            part.words = Some(words);
+        }
+        got.push(part);
+    }
+    for g in got.iter_mut().filter(|g| g.bg.is_none()) {
+        g.bg_end = None; // backing vocals without a text
+    }
+    got
+}
+
 /// cueLine[].cue: timed pieces of line[index], found in order in cueLine.value; a piece not found keeps the line plain.
 /// With agents (songLyrics v2) each cueLine is one singer's part: a line sung by several becomes one line per part,
 /// backing vocals (role bg) go under the part before them unless the line has no other part.
@@ -175,90 +250,15 @@ fn with_cues(lines: Vec<Line>, cue_lines: &[&Value], agents: &[&Value]) -> Vec<L
     for c in cue_lines {
         parts.entry(num(&c["index"]).unwrap_or(-1)).or_default().push(c);
     }
-    let shared = parts.values().any(|p| p.len() > 1);
     let mut out = vec![];
     for (i, l) in lines.into_iter().enumerate() {
-        let Some(cs) = parts.get(&(i as i64)) else {
-            out.push(l);
-            continue;
-        };
-        let mut got: Vec<Line> = vec![];
-        let mut copies = std::iter::repeat_n(&l.value, MAX_COPIES);
-        let mut bgs: HashMap<usize, (String, Option<i64>)> = HashMap::new(); // by the part they go under, and their end
-        for c in cs {
-            let agent = text(&c["agentId"]);
-            let r = role.get(&agent).map(String::as_str).unwrap_or("");
-            let v = text(&c["value"]);
-            // shortcut: backing vocals are shown plain, without word timing; time them word by word when they should
-            // light up like the lead
-            if r == "bg" && !got.is_empty() {
-                let b = bgs.entry(got.len() - 1).or_default();
-                if b.0.chars().take(MAX_TEXT).count() < MAX_TEXT && !v.trim().is_empty() {
-                    if !b.0.is_empty() {
-                        b.0.push(' ');
-                    }
-                    b.0.push_str(&v);
-                }
-                if let Some(e) = num(&c["end"]) {
-                    b.1 = Some(b.1.map_or(e, |x| x.max(e))); // no break while they still sing
-                }
-                continue;
-            }
-            let side = match r {
-                "" => l.side,
-                "main" => -1,
-                "voice" => 1,
-                _ => 0,
-            };
-            let who = name.get(&agent).cloned();
-            // a part's text may differ from the line's, and its cues belong to it; a part without one has the line's
-            let v = if v.is_empty() {
-                let Some(t) = copies.next() else { continue };
-                t.clone()
-            } else {
-                v
-            };
-            // one of several parts: its own text and start, even without word timing
-            let mut base = if cs.len() > 1 {
-                Line { who, end: l.end, ..Line::plain(num(&c["start"]).unwrap_or(l.start), v.clone(), side) }
-            } else {
-                Line { side, who, ..l.clone() }
-            };
-            // the part's end (Navidrome sends it on cueLine only): breaks after the line are found from it, the later
-            // of it and line.end (the line may run on past this part)
-            if let Some(e) = num(&c["end"]).filter(|e| *e > base.start) {
-                base.end = Some(base.end.map_or(e, |x| x.max(e)));
-            }
-            let cues: Vec<(i64, String)> =
-                c["cue"].as_array().into_iter().flatten().map(|q| (num(&q["start"]).unwrap_or(0), text(&q["value"]))).collect();
-            let mut at = 0;
-            let pos: Option<Vec<usize>> = cues
-                .iter()
-                .map(|(_, q)| {
-                    let p = at + v[at..].find(q.as_str())?;
-                    at = p + q.len();
-                    Some(p)
-                })
-                .collect();
-            let Some(pos) = pos.filter(|p| !p.is_empty()) else {
-                got.push(base); // no cues, or they do not match the text: a plain line
-                continue;
-            };
-            let words = (0..cues.len())
-                .map(|k| (cues[k].0, v[if k == 0 { 0 } else { pos[k] }..pos.get(k + 1).copied().unwrap_or(v.len())].to_string()))
-                .collect();
-            got.push(Line { value: v, words: Some(words), ..base });
-        }
-        for (k, mut g) in got.into_iter().enumerate() {
-            if let Some((b, end)) = bgs.remove(&k).filter(|(b, _)| !b.is_empty()) {
-                g.bg = Some(b.chars().take(MAX_TEXT).collect());
-                g.bg_end = end.filter(|e| *e > g.start); // apart from `end`, which the words' progress reads
-            }
-            out.push(g);
+        match parts.get(&(i as i64)) {
+            Some(cs) => out.extend(singer_parts(&l, cs, &role, &name)),
+            None => out.push(l),
         }
     }
     // a later part must not come before the next line: the lines are read in start order (ties keep their order)
-    if shared {
+    if parts.values().any(|p| p.len() > 1) {
         out.sort_by_key(|l| l.start);
     }
     out
