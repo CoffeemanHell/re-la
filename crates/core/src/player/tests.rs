@@ -1779,6 +1779,19 @@ fn own_exclusive_coming_back_keeps_a_newer_status() {
 }
 
 #[test]
+fn own_exclusive_coming_back_clears_its_status_in_either_language() {
+    for said in ["Exclusive kapandı: takip edilen kişi crossfade kullanıyor", "Exclusive off: a peer turned crossfade on"] {
+        let mut t = T::new("ended-language");
+        t.c.set_exclusive(true);
+        t.c.use_exclusive(false);
+        t.c.set_status(said); // the language may have changed since
+        t.c.on_sync(&SyncEvent::Ended("host-left".into()));
+        let s = t.c.snapshot();
+        assert_eq!((s.exclusive, s.status.as_str()), (true, ""));
+    }
+}
+
+#[test]
 fn exclusive_ends_a_running_crossfade_at_full_volume() {
     let mut t = T::new("exclusive-fade");
     t.c.set_crossfade(4);
