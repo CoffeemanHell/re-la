@@ -42,7 +42,7 @@ pub struct SubwaveSnapshot {
     pub cover_url: String,
     pub online: bool,
     pub peeked: Map<String, Value>,
-    pub lyrics: Value,
+    pub lyrics: Arc<Value>, // shared: every tick carries them
     pub lyrics_state: String,
     pub like_enabled: bool,
     pub liked: bool,
@@ -153,13 +153,23 @@ enum Reply {
     RequestPoll { seq: u64, r: Http },
 }
 
+/// A station's answers are a few KB; a larger one is not read to its end and counts as a bad answer.
+const MAX_REPLY: usize = 1 << 20;
+
 async fn fetch(req: reqwest::RequestBuilder) -> Http {
     match req.send().await {
         Err(_) => Http { status: 0, body: Err(Fail::NetDown), raw: None, retry_after: None },
-        Ok(resp) => {
+        Ok(mut resp) => {
             let status = resp.status().as_u16();
             let retry_after = resp.headers().get("retry-after").and_then(|v| v.to_str().ok()).map(str::to_string);
-            let bytes = resp.bytes().await.unwrap_or_default();
+            let mut bytes = vec![];
+            while let Ok(Some(c)) = resp.chunk().await {
+                bytes.extend_from_slice(&c);
+                if bytes.len() > MAX_REPLY {
+                    bytes.clear();
+                    break;
+                }
+            }
             let raw = serde_json::from_slice::<Value>(&bytes).ok().filter(Value::is_object);
             let body = match &raw {
                 Some(v) if status < 400 => Ok(v.clone()),
@@ -186,7 +196,7 @@ struct Worker {
     peeked: Map<String, Value>,
     probed: HashSet<String>,
     track_id: String,
-    lyrics: Value,
+    lyrics: Arc<Value>,
     lyrics_state: String,
     request: Value,
     request_id: String,
@@ -235,7 +245,7 @@ impl Worker {
             peeked: Map::new(),
             probed: HashSet::new(),
             track_id: String::new(),
-            lyrics: json!({}),
+            lyrics: Arc::new(json!({})),
             lyrics_state: String::new(),
             request: json!({}),
             request_id: String::new(),
@@ -350,7 +360,7 @@ impl Worker {
         self.local_at = 0;
         self.buffer_ms = 0;
         self.track_id.clear();
-        self.lyrics = json!({});
+        self.lyrics = Arc::new(json!({}));
         self.lyrics_state.clear();
         self.lyrics_at = None;
         self.like_enabled = false;
@@ -401,7 +411,7 @@ impl Worker {
         self.lyrics_at = None;
         let id = self.track_id.clone();
         let url = sw_api(&self.home, &format!("/lyrics/current?songId={id}"));
-        self.lyrics = json!({});
+        self.lyrics = Arc::new(json!({}));
         self.lyrics_state = if id.is_empty() || url.is_none() { String::new() } else { "loading".into() };
         self.changed();
         let Some(url) = url.filter(|_| !self.lyrics_state.is_empty()) else { return };
@@ -523,7 +533,7 @@ impl Worker {
                     (503, _) | (_, Err(Fail::NetDown)) => "retry".into(),
                     (_, Err(_)) => "none".into(),
                     (_, Ok(obj)) => {
-                        self.lyrics = sw_lyrics(obj);
+                        self.lyrics = Arc::new(sw_lyrics(obj));
                         if self.lyrics["lines"].as_array().is_some_and(|l| !l.is_empty()) {
                             "ok".into()
                         } else if self.lyrics["pending"] == true {

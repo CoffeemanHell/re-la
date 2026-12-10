@@ -1568,7 +1568,7 @@ fn subwave_now(title: &str) -> crate::subwave::SubwaveSnapshot {
         cover_url: String::new(),
         online: true,
         peeked: Map::new(),
-        lyrics: json!({}),
+        lyrics: Arc::new(json!({})),
         lyrics_state: String::new(),
         like_enabled: false,
         liked: false,

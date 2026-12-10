@@ -236,6 +236,8 @@ fn lyrics_states() {
     lyrics_state_for(vec![code(401, json!({}))], "auth");
     lyrics_state_for(vec![code(403, json!({}))], "off");
     lyrics_state_for(vec![ok(json!({"songId": "abc", "lines": []}))], "none");
+    // far more than any song's: not read
+    lyrics_state_for(vec![ok(json!({"songId": "abc", "lines": [{"startMs": 0, "text": "x".repeat(2 << 20)}]}))], "none");
     // 503 and "pending" are retried until the lyrics are there
     let (_st, _c, rx) = lyrics_state_for(
         vec![code(503, json!({})), ok(json!({"songId": "abc", "lines": [], "pending": true})),
@@ -244,6 +246,8 @@ fn lyrics_states() {
     );
     let s = wait_for(&rx, 3.0, "lyrics after retries", |s| s.lyrics_state == "ok");
     assert_eq!(s.lyrics["lines"][0]["value"], "la");
+    let tick = wait_for(&rx, 3.0, "a tick", |_| true);
+    assert!(Arc::ptr_eq(&s.lyrics, &tick.lyrics), "a tick copies no lyrics");
 }
 
 #[test]
