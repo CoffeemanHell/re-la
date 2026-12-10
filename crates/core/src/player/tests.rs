@@ -1792,6 +1792,33 @@ fn own_exclusive_coming_back_clears_its_status_in_either_language() {
 }
 
 #[test]
+fn exclusive_switched_while_following_leaves_nothing_stale() {
+    let root = json!({"queue": songs(2), "index": 0, "playing": false, "anchor": 0, "xfade": 9, "position": 0, "station": ""});
+    let mut t = T::new("ended-switched");
+    t.c.set_crossfade(3);
+    t.c.set_exclusive(true);
+    t.settings.set("crossfade", 3.into()); // as a file from before may hold it
+    t.follow("root");
+    t.c.on_sync(&SyncEvent::StateReceived(root.as_object().cloned().unwrap()));
+    t.c.set_exclusive(true);
+    assert_eq!(t.settings.get_i64("crossfade", 6), 0, "exclusive turns crossfade off, also while following");
+    t.c.set_exclusive(false);
+    t.follow("");
+    t.c.on_sync(&SyncEvent::Ended("host-left".into()));
+    let s = t.c.snapshot();
+    assert_eq!((s.exclusive, s.crossfade, s.status.as_str()), (false, 0, ""));
+}
+
+#[test]
+fn crossfade_picked_again_is_saved() {
+    let mut t = T::new("xfade-saved");
+    t.c.set_crossfade(0);
+    t.settings.set("crossfade", 3.into()); // the file and what is in use differ
+    t.c.set_crossfade(0);
+    assert_eq!(t.settings.get_i64("crossfade", 6), 0);
+}
+
+#[test]
 fn exclusive_ends_a_running_crossfade_at_full_volume() {
     let mut t = T::new("exclusive-fade");
     t.c.set_crossfade(4);

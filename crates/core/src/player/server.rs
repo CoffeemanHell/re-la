@@ -256,10 +256,10 @@ impl PlayerCore {
         let exclusive = self.settings.get_bool("exclusive", false);
         if exclusive != self.exclusive {
             self.use_exclusive(exclusive);
-            // either one: Android may have changed the language since
-            if EXCLUSIVE_OFF.contains(&self.status.as_str()) {
-                self.set_status("");
-            }
+        }
+        // either one: Android may have changed the language since
+        if EXCLUSIVE_OFF.contains(&self.status.as_str()) {
+            self.set_status("");
         }
         self.xfade = if exclusive { 0 } else { self.settings.get_i64("crossfade", 6) };
     }

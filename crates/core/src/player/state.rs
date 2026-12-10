@@ -1215,12 +1215,12 @@ impl PlayerCore {
             return; // the root's crossfade applies while following
         }
         let s = if self.exclusive { 0 } else { seconds.clamp(0, 12) };
+        self.settings.set("crossfade", s.into()); // also when already in use: the file may hold another one
         if s == self.xfade {
             return;
         }
         self.xfade = s;
         self.drop_prefetch();
-        self.settings.set("crossfade", s.into());
         self.publish();
         self.state_changed();
     }
@@ -1233,6 +1233,7 @@ impl PlayerCore {
         self.settings.set("exclusive", on.into());
         self.use_exclusive(on);
         if on {
+            self.settings.set("crossfade", 0.into()); // set_crossfade saves nothing while following
             self.set_crossfade(0);
         }
         self.state_changed();
