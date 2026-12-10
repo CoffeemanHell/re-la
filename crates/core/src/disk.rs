@@ -2,7 +2,7 @@
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::SystemTime;
 
 pub(crate) fn hashed(key: &str) -> String {
@@ -18,12 +18,14 @@ pub(crate) fn write_atomic_private(path: &Path, bytes: &[u8]) -> std::io::Result
     write_whole(path, bytes, true)
 }
 
-/// Through a temp file of this write alone and a rename: two writes of one file at once (a cover asked for twice, a
-/// waveform from the package and from its own request) each rename a whole file, never a mix of both.
+/// Through a temp file and a rename, one write at a time: two of one file at once (a cover asked for twice, a waveform
+/// from the package and from its own request) would mix in the temp file. Its name is fixed, so the next write takes over
+/// what a crashed run left.
 fn write_whole(path: &Path, bytes: &[u8], private: bool) -> std::io::Result<()> {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let tmp = path.with_extension(format!("{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
-    let _ = std::fs::remove_file(&tmp); // left by a crashed run with this pid: it would keep its old mode
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let tmp = path.with_extension("tmp");
+    let _ = std::fs::remove_file(&tmp); // a stale one would keep its old mode
     let mut open = std::fs::OpenOptions::new();
     open.write(true).create_new(true);
     #[cfg(unix)]
@@ -79,9 +81,10 @@ mod tests {
     /// Two threads writing one file over and over: it always holds one of them whole.
     #[test]
     fn writes_at_once_never_mix() {
-        let d = std::env::temp_dir().join(format!("re-la-disk-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("re-la-disk-{}-{}", std::process::id(), fastrand::u64(..)));
         std::fs::create_dir_all(&d).unwrap();
         let (f, m) = (d.join("x.img"), d.join("x.meta"));
+        std::fs::write(d.join("x.tmp"), b"half").unwrap(); // left by a crashed run: the next write takes it over
         let (a, b) = (vec![b'a'; 64 * 1024], vec![b'b'; 32 * 1024]);
         std::thread::scope(|s| {
             s.spawn(|| (0..300).for_each(|_| write_atomic(&f, &a).unwrap()));

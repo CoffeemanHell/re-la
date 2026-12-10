@@ -118,7 +118,7 @@ fn voice(raw: &str) -> Option<(i64, &str)> {
 /// An enhanced LRC tag `<mm:ss.xx>` at the start of `s`: its time in ms and its length.
 fn tag(s: &str) -> Option<(i64, usize)> {
     let inner = s.strip_prefix('<')?;
-    let close = inner.find('>')?;
+    let close = inner.bytes().take(32).position(|b| b == b'>')?; // a tag is short: not the rest of a long line each time
     let (min, sec) = inner[..close].split_once(':')?;
     let (whole, frac) = sec.split_once('.').unwrap_or((sec, "0"));
     let digits = |d: &str| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit());
@@ -188,7 +188,7 @@ fn with_cues(lines: Vec<Line>, cue_lines: &[&Value], agents: &[&Value]) -> Vec<L
             // light up like the lead
             if r == "bg" && !got.is_empty() {
                 let b = bgs.entry(got.len() - 1).or_default();
-                if b.0.chars().count() < MAX_BG && !v.trim().is_empty() {
+                if b.0.chars().take(MAX_BG).count() < MAX_BG && !v.trim().is_empty() {
                     if !b.0.is_empty() {
                         b.0.push(' ');
                     }
@@ -206,6 +206,8 @@ fn with_cues(lines: Vec<Line>, cue_lines: &[&Value], agents: &[&Value]) -> Vec<L
                 _ => 0,
             };
             let who = name.get(&agent).cloned();
+            // a part's text may differ from the line's, and its cues belong to it; a part without one has the line's
+            let v = if v.is_empty() { l.value.clone() } else { v };
             // one of several parts: its own text and start, even without word timing
             let mut base = if cs.len() > 1 {
                 Line { who, end: l.end, ..Line::plain(num(&c["start"]).unwrap_or(l.start), v.clone(), side) }
@@ -217,26 +219,21 @@ fn with_cues(lines: Vec<Line>, cue_lines: &[&Value], agents: &[&Value]) -> Vec<L
             if let Some(e) = num(&c["end"]).filter(|e| *e > base.start) {
                 base.end = Some(base.end.map_or(e, |x| x.max(e)));
             }
-            // cues belong to cueLine.value, which may differ from the line's; a lone part without one has the line's
-            let v = if v.is_empty() && cs.len() == 1 { l.value.clone() } else { v };
             let cues: Vec<(i64, String)> =
                 c["cue"].as_array().into_iter().flatten().map(|q| (num(&q["start"]).unwrap_or(0), text(&q["value"]))).collect();
             let mut at = 0;
-            let pos: Vec<Option<usize>> = cues
+            let pos: Option<Vec<usize>> = cues
                 .iter()
                 .map(|(_, q)| {
-                    let p = v[at..].find(q.as_str()).map(|p| at + p);
-                    if let Some(p) = p {
-                        at = p + q.len();
-                    }
-                    p
+                    let p = at + v[at..].find(q.as_str())?;
+                    at = p + q.len();
+                    Some(p)
                 })
                 .collect();
-            if cues.is_empty() || pos.contains(&None) {
-                got.push(base); // the cues do not match the text: a plain line
+            let Some(pos) = pos.filter(|p| !p.is_empty()) else {
+                got.push(base); // no cues, or they do not match the text: a plain line
                 continue;
-            }
-            let pos: Vec<usize> = pos.into_iter().flatten().collect();
+            };
             let words = (0..cues.len())
                 .map(|k| (cues[k].0, v[if k == 0 { 0 } else { pos[k] }..pos.get(k + 1).copied().unwrap_or(v.len())].to_string()))
                 .collect();
@@ -324,6 +321,35 @@ mod tests {
         assert_eq!(values(&pick(&reply(json!([translation])))), ["çeviri"], "only a translation: shown");
         assert_eq!(pick(&json!({})), json!({"synced": false, "offset": 0, "lines": []}));
         assert_eq!(pick(&reply(json!("nope")))["lines"], json!([]));
+    }
+
+    #[test]
+    fn a_part_without_text_keeps_the_lines() {
+        let ly = |cue: Value| {
+            parse(&json!({"synced": true, "agents": [{"id": "a", "role": "main"}, {"id": "b", "role": "bg"}],
+                "line": [{"start": 0, "value": "Hey there"}],
+                "cueLine": [{"index": 0, "agentId": "a", "cue": cue}, {"index": 0, "value": "ooh", "agentId": "b"}]}))
+        };
+        let timed = ly(json!([{"start": 0, "value": "Hey"}, {"start": 500, "value": "there"}]));
+        assert_eq!((values(&timed), &timed["lines"][0]["bg"]), (vec!["Hey there"], &json!("ooh")));
+        assert_eq!(words(&timed["lines"][0]), [(0, "Hey "), (500, "there")]);
+        assert_eq!(values(&ly(json!([]))), ["Hey there"], "without cues too");
+    }
+
+    /// A broken or hostile server's text must not stall the station's worker: read again for every `<`, cue and part, this took 27 s.
+    #[test]
+    fn huge_broken_text_is_read_in_one_pass() {
+        let t = std::time::Instant::now();
+        let n = 1 << 20;
+        assert_eq!(split(0, &"<".repeat(n)).value.len(), n);
+        let cues: Vec<Value> = (0..20_000).map(|_| json!({"start": 0, "value": "y"})).collect();
+        let bg: Vec<Value> = (0..20_000).map(|_| json!({"index": 0, "value": "x".repeat(50), "agentId": "b"})).collect();
+        let long = "x".repeat(n);
+        let mut cue_lines = vec![json!({"index": 0, "value": long, "agentId": "a", "cue": cues}), json!({"index": 0, "value": long, "agentId": "b"})];
+        cue_lines.extend(bg);
+        let ly = parse(&json!({"agents": [{"id": "b", "role": "bg"}], "line": [{"start": 0, "value": "a"}], "cueLine": cue_lines}));
+        assert_eq!(ly["lines"][0]["bg"].as_str().unwrap().len(), MAX_BG);
+        assert!(t.elapsed().as_secs() < 5, "{:?}", t.elapsed());
     }
 
     #[test]
