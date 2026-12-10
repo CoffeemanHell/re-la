@@ -163,7 +163,7 @@ fn on_mobile_data_the_saved_song_opens_in_its_quality() {
     let (url, _log, _rt) = server();
     let (player, front, _, dir) = start("mobile");
     player.call(|c| c.set_option("transcodeMobile", json!("opus-128")));
-    player.call(move |c| c.login(&url, "ana", "pw"));
+    player.call(move |c| c.login(&url, "ana", &fastrand::u64(..).to_string())); // the fake server takes any password
     wait_for("online with the server's queue", || online_with_queue(&front));
     player.persist_now();
     drop(player);
