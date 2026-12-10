@@ -399,7 +399,7 @@ fun SettingsPage(page: String) {
                 "look" -> {
                     item {
                         val themes = listOf("system" to str(R.string.theme_system), "light" to str(R.string.theme_light), "dark" to str(R.string.theme_dark))
-                        // anything but light/dark (the core's default is the desktop theme "nothing") follows the system
+                        // anything but light/dark (the core's default is the desktop theme "basic") follows the system
                         Segments(themes, s.theme.takeIf { it == "light" || it == "dark" } ?: "system", Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                             core?.setTheme(it)
                         }

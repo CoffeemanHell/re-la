@@ -189,14 +189,17 @@ jobs:
           $env:RELA_AO = "null"; $env:APPDATA = "C:\smoke\appdata"; $env:LOCALAPPDATA = "C:\smoke\local"
           $env:QT_FORCE_STDERR_LOGGING = "1"
           $env:QT_DEBUG_PLUGINS = "1" # a plugin that cannot load says so: the Breeze style and Kirigami's platform plugin are checked below
-          $p = Start-Process C:/smoke/re-la.exe -ArgumentList '--demo' -PassThru -RedirectStandardError C:/smoke/err.txt
-          Start-Sleep 15
-          if ($p.HasExited) { Get-Content C:/smoke/err.txt; throw "re-la.exe ended by itself (exit $($p.ExitCode))" }
-          # the app itself, from the unpacked folder (the launcher alone also stays up, behind its error box)
-          $running = @(Get-Process re-la | Where-Object { $_.Path -like 'C:\smoke\local\re-la\app\*' })
-          Get-Process re-la | Stop-Process # the launcher and the app it started
-          if ($running.Count -ne 1) { Get-Content C:/smoke/err.txt; throw "the app did not start from the unpacked folder" }
-          Get-Content C:/smoke/err.txt
+          # as a new install (Basic), then with Default, which draws with KDE's modules
+          foreach ($arguments in '--demo', '--demo --theme=default') {
+            $p = Start-Process C:/smoke/re-la.exe -ArgumentList $arguments -PassThru -RedirectStandardError C:/smoke/run.txt
+            Start-Sleep 15
+            if ($p.HasExited) { Get-Content C:/smoke/run.txt; throw "re-la.exe $arguments ended by itself (exit $($p.ExitCode))" }
+            # the app itself, from the unpacked folder (the launcher alone also stays up, behind its error box)
+            $running = @(Get-Process re-la | Where-Object { $_.Path -like 'C:\smoke\local\re-la\app\*' })
+            Get-Process re-la | Stop-Process -PassThru | Wait-Process # the launcher and the app it started
+            Get-Content C:/smoke/run.txt | Tee-Object -Append C:/smoke/err.txt
+            if ($running.Count -ne 1) { throw "the app did not start from the unpacked folder ($arguments)" }
+          }
           $app = @(Get-ChildItem C:/smoke/local/re-la/app -Directory)
           if ($app.Count -ne 1) { throw "expected one unpacked build under LOCALAPPDATA, found $($app.Count)" }
           $app = $app[0].FullName

@@ -417,8 +417,8 @@ impl PlayerCore {
             client: None,
             status: String::new(),
             theme: match s.contains("theme").then(|| s.get_string("theme")) {
-                Some(t) if t != "kirigami" => t, // a theme that was removed: back to Default
-                _ => "default".into(),
+                Some(t) if t != "kirigami" => t, // a theme that was removed: as if none was chosen
+                _ => "basic".into(),
             },
             qhash: String::new(),
             queue: Arc::default(),
