@@ -9,6 +9,9 @@ use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+/// The status while a root's crossfade keeps exclusive mode off: Turkish, English.
+const EXCLUSIVE_OFF: [&str; 2] = ["Exclusive kapandı: takip edilen kişi crossfade kullanıyor", "Exclusive off: a peer turned crossfade on"];
+
 impl PlayerCore {
     /// At start: the queue from disk (paused, so the song is open before the server answers), then connect when a
     /// login is saved.
@@ -67,6 +70,7 @@ impl PlayerCore {
         self.set_login(l);
         self.sync.stop(true);
         self.leaving = false;
+        self.own_modes(); // stopped, sync says no Ended
         let _ = std::fs::remove_file(self.local_queue_file());
         self.local_key.clear();
         self.settings.remove("token");
@@ -229,18 +233,35 @@ impl PlayerCore {
                 if std::mem::take(&mut self.leaving) {
                     self.stop_here();
                 }
-                self.shuffle = self.settings.get_bool("shuffle", false);
-                self.repeat = self.settings.get_i64("repeat", 0);
+                self.own_modes();
                 self.before.clear();
                 self.drop_prefetch(); // the root's repeat may have queued the wrong next song
                 self.publish();
                 self.state_changed();
             }
             SyncEvent::Failed(code) => {
-                self.set_status(if code == "denied" { "Host doesn't allow control".to_string() } else { format!("Sync: {code}") })
+                self.set_status(match code.as_str() {
+                    "denied" => tr("Takip edilen kişi kontrole izin vermiyor", "Host doesn't allow control").to_string(),
+                    _ => format!("{} {code}", tr("Eşitleme:", "Sync:")),
+                })
             }
             _ => {}
         }
+    }
+
+    /// The saved modes again: a root's were in use while following it.
+    fn own_modes(&mut self) {
+        self.shuffle = self.settings.get_bool("shuffle", false);
+        self.repeat = self.settings.get_i64("repeat", 0);
+        let exclusive = self.settings.get_bool("exclusive", false);
+        if exclusive != self.exclusive {
+            self.use_exclusive(exclusive);
+        }
+        // either one: Android may have changed the language since
+        if EXCLUSIVE_OFF.contains(&self.status.as_str()) {
+            self.set_status("");
+        }
+        self.xfade = if exclusive { 0 } else { self.settings.get_i64("crossfade", 6) };
     }
 
     fn on_state(&mut self, s: &Map<String, Value>) {
@@ -291,7 +312,7 @@ impl PlayerCore {
             "move" => self.move_song(i("from"), i("to")),
             "clearUpcoming" => self.clear_upcoming(),
             "play" => self.play(songs(), i("start")),
-            "add" => self.add(songs(), i("where") as i32),
+            "add" => self.add(songs(), i("where")),
             "station" => self.play_station(&text(&a["id"])),
             "shuffle" => self.set_shuffle(a["on"].as_bool().unwrap_or(false)),
             "repeat" => self.set_repeat(i("mode")),
@@ -301,8 +322,8 @@ impl PlayerCore {
 
     pub(super) fn apply(&mut self, q: Vec<Value>, mut i: i64, play: bool, xfade: i64, anchor: f64, position: f64) {
         if xfade > 0 && self.exclusive {
-            self.set_exclusive(false); // two decks can't share an exclusive device
-            self.set_status("Exclusive off: a peer turned crossfade on");
+            self.use_exclusive(false); // two decks can't share an exclusive device
+            self.set_status(tr(EXCLUSIVE_OFF[0], EXCLUSIVE_OFF[1]));
         }
         let k = self.cur;
         let d = &self.decks[k];
@@ -439,7 +460,7 @@ impl PlayerCore {
         l.token.clear(); // in memory only: demo songs must never reach a real server's play queue
         self.set_login(l);
         self.sync.demo();
-        self.set_status("Demo · sunucu yok");
+        self.set_status(tr("Demo · sunucu yok", "Demo · no server"));
         self.state_changed();
     }
 

@@ -160,10 +160,22 @@ fn end_reason(r: libmpv2::EndFileReason) -> EndReason {
     }
 }
 
+/// mpv's own default for demuxer-max-back-bytes.
+const BACK_BYTES: i64 = 50 << 20;
+
 /// mpv's events, translated, until mpv shuts down.
 fn pump(mpv: Arc<Mpv>, index: usize, sink: DeckSink) {
+    let mut back = BACK_BYTES;
     loop {
-        let ev = match mpv.wait_event(-1.0) {
+        let ev = mpv.wait_event(-1.0);
+        if let Some(Ok(Event::FileLoaded)) = ev {
+            // mpv 0.41 keeps the packets of every finished song for reuse, so a deck held its biggest song (often
+            // 100 MB) until the app ended. It lets go of them when this limit shrinks while a file is open: one byte
+            // per song does it. Later versions free them by themselves (mpv's demux/packet_pool.c).
+            back -= 1;
+            let _ = mpv.set_property("demuxer-max-back-bytes", back);
+        }
+        let ev = match ev {
             None => None,
             Some(Ok(Event::Shutdown)) => return,
             Some(Ok(Event::StartFile)) => Some(DeckEvent::StartFile),
@@ -209,7 +221,9 @@ pub fn mpv_deck(index: usize, sink: DeckSink, ao: &str) -> Box<dyn Deck> {
         i.set_option("audio-exclusive", "no")?;
         // gapless-audio stays at mpv's default "weak": gapless only when formats match, never resamples.
         i.set_option("prefetch-playlist", "yes")?;
-        i.set_option("cache", "yes")?;
+        // "cache" stays at mpv's default "auto": only what comes over the network is kept in RAM. A song on disk (the
+        // song cache) is read as it plays, 10 s ahead for a disk that has to wake up, not copied whole into each deck.
+        i.set_option("demuxer-readahead-secs", "10")?;
         i.set_option("demuxer-max-bytes", "256MiB")?; // a typical hi-res FLAC fits in RAM whole; a longer one streams the rest
         // A FLAC seek (resume, timeline click) is ~10 range reads; on one kept-alive connection instead of a new TLS one
         // each, a mid-song start went 4.6 s -> 2.2 s (measured). Live streams ignore the range.

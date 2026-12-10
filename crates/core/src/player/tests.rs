@@ -5,6 +5,7 @@ use crate::sync::SyncEvent;
 use md5::Digest;
 use crate::settings::{JsonSettings, Settings};
 use crate::subsonic::Failure;
+use crate::queue::MAX_QUEUE;
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -1101,7 +1102,7 @@ fn three_errors_stop_playback() {
     t.c.play(songs(5), 0);
     let err = || DeckEvent::EndFile { reason: EndReason::Error, error: "loading failed".into() };
     ev(&mut t, 0, err());
-    assert_eq!(t.c.snapshot().status, "Can't play T s0: loading failed");
+    assert_eq!(t.c.snapshot().status, "Çalınamadı: T s0: loading failed");
     assert_eq!(t.current(), "s1");
     ev(&mut t, 0, err());
     ev(&mut t, 0, err());
@@ -1615,6 +1616,59 @@ fn station_opens_subwave_and_resumes_queue_on_stop() {
     assert_eq!(s.position, 30.0);
     assert_eq!(t.station.0.lock().unwrap().last().unwrap(), "close");
 }
+#[test]
+fn a_full_queue_drops_played_songs_for_new_ones() {
+    let mut t = T::new("extend-full");
+    t.c.online = true;
+    t.c.play(songs(MAX_QUEUE), MAX_QUEUE as i64 - 1);
+    t.c.tick();
+    t.run(false, |m, _| if m == "getSimilarSongs" { similar(&["x1", "x2"]) } else { None });
+    let ids = t.ids();
+    assert_eq!((ids.len(), ids[0].as_str(), ids[MAX_QUEUE - 1].as_str()), (MAX_QUEUE, "s2", "x2"));
+    assert_eq!((t.c.snapshot().index, t.current()), (MAX_QUEUE as i64 - 3, "s999".into()));
+    // the listener's own songs too
+    t.c.add(vec![song("mine")], 1);
+    let ids = t.ids();
+    assert_eq!((ids.len(), ids[0].as_str(), ids[MAX_QUEUE - 3].as_str()), (MAX_QUEUE, "s3", "mine"));
+    assert_eq!(t.current(), "s999");
+    // play now, then back: the queue as it was
+    let was = t.ids();
+    t.c.add(vec![song("now")], 0);
+    assert_eq!((t.current(), t.ids().len() <= MAX_QUEUE), ("now".into(), true));
+    t.c.prev();
+    assert_eq!((t.ids(), t.current()), (was, "s999".into()));
+}
+
+#[test]
+fn a_song_without_a_usable_id_takes_no_room() {
+    let mut t = T::new("add-bad-id");
+    t.c.online = true;
+    t.c.play(songs(MAX_QUEUE), 500);
+    let was = t.ids();
+    t.c.add(vec![json!({"id": 123, "title": "a number is no Subsonic id"})], 2);
+    assert!(t.ids() == was && t.c.snapshot().index == 500, "a played song went for nothing");
+}
+
+#[test]
+fn a_queue_full_of_songs_to_come_says_so() {
+    let mut t = T::new("add-full");
+    t.c.online = true;
+    t.c.play(songs(MAX_QUEUE), 0);
+    assert!(!t.c.changes.refused);
+    t.c.add(vec![song("x")], 2);
+    assert!(t.c.changes.refused, "Android shows the status only then");
+    assert_eq!((t.ids().len(), t.ids().contains(&"x".to_string())), (MAX_QUEUE, false));
+    assert_eq!(t.c.snapshot().status, "Kuyruk dolu: en çok 1000 şarkı");
+    // repeat all: the played ones come again, so they stay
+    let mut t = T::new("add-full-repeat");
+    t.c.online = true;
+    t.c.play(songs(MAX_QUEUE), 500);
+    t.c.set_repeat(1);
+    t.c.add(vec![song("x")], 2);
+    assert_eq!((t.ids()[0].as_str(), t.ids().len()), ("s0", MAX_QUEUE));
+    assert_eq!(t.c.snapshot().status, "Kuyruk dolu: en çok 1000 şarkı");
+}
+
 
 #[test]
 fn logout_during_station_unloads_stream() {
@@ -1679,7 +1733,116 @@ fn exclusive_turned_off_by_peer_crossfade() {
     let s = t.c.snapshot();
     assert!(!s.exclusive);
     assert_eq!(s.crossfade, 6);
-    assert_eq!(s.status, "Exclusive off: a peer turned crossfade on");
+    assert_eq!(s.status, "Exclusive kapandı: takip edilen kişi crossfade kullanıyor");
+}
+
+#[test]
+fn own_crossfade_and_exclusive_come_back_after_following() {
+    let root = json!({"queue": songs(2), "index": 0, "playing": false, "anchor": 0, "xfade": 9, "position": 0, "station": ""});
+    let root = || SyncEvent::StateReceived(root.as_object().cloned().unwrap());
+    let mut t = T::new("ended-xfade");
+    t.c.set_crossfade(3);
+    t.follow("root");
+    t.c.on_sync(&root());
+    assert_eq!(t.c.snapshot().crossfade, 9);
+    t.follow("");
+    t.c.on_sync(&SyncEvent::Ended("host-left".into()));
+    assert_eq!(t.c.snapshot().crossfade, 3);
+    assert_eq!(t.published().last().unwrap()["xfade"], 3);
+
+    let mut t = T::new("ended-exclusive");
+    t.c.set_exclusive(true);
+    t.follow("root");
+    t.c.on_sync(&root());
+    assert!(!t.c.snapshot().exclusive);
+    assert!(t.settings.get_bool("exclusive", false), "only while following");
+    t.clear();
+    t.follow("");
+    t.c.on_sync(&SyncEvent::Ended("host-left".into()));
+    let s = t.c.snapshot();
+    assert_eq!((s.exclusive, s.crossfade, s.status.as_str()), (true, 0, ""), "nor does it still say that it is off");
+    assert!(t.has("0 exclusive true") && t.has("1 exclusive true"), "{:?}", t.log());
+}
+
+#[test]
+fn own_exclusive_coming_back_keeps_a_newer_status() {
+    let root = json!({"queue": songs(2), "index": 0, "playing": false, "anchor": 0, "xfade": 9, "position": 0, "station": ""});
+    let mut t = T::new("ended-status");
+    t.c.set_exclusive(true);
+    t.follow("root");
+    t.c.on_sync(&SyncEvent::StateReceived(root.as_object().cloned().unwrap()));
+    t.c.download_done(Err("disk".into()));
+    t.follow("");
+    t.c.on_sync(&SyncEvent::Ended("host-left".into()));
+    let s = t.c.snapshot();
+    assert_eq!((s.exclusive, s.status.as_str()), (true, "İndirme başarısız: disk"));
+}
+
+#[test]
+fn own_exclusive_coming_back_clears_its_status_in_either_language() {
+    for said in ["Exclusive kapandı: takip edilen kişi crossfade kullanıyor", "Exclusive off: a peer turned crossfade on"] {
+        let mut t = T::new("ended-language");
+        t.c.set_exclusive(true);
+        t.c.use_exclusive(false);
+        t.c.set_status(said); // the language may have changed since
+        t.c.on_sync(&SyncEvent::Ended("host-left".into()));
+        let s = t.c.snapshot();
+        assert_eq!((s.exclusive, s.status.as_str()), (true, ""));
+    }
+}
+
+#[test]
+fn exclusive_switched_while_following_leaves_nothing_stale() {
+    let root = json!({"queue": songs(2), "index": 0, "playing": false, "anchor": 0, "xfade": 9, "position": 0, "station": ""});
+    let mut t = T::new("ended-switched");
+    t.c.set_crossfade(3);
+    t.c.set_exclusive(true);
+    t.settings.set("crossfade", 3.into()); // as a file from before may hold it
+    t.follow("root");
+    t.c.on_sync(&SyncEvent::StateReceived(root.as_object().cloned().unwrap()));
+    t.c.set_exclusive(true);
+    assert_eq!(t.settings.get_i64("crossfade", 6), 0, "exclusive turns crossfade off, also while following");
+    t.c.set_exclusive(false);
+    t.follow("");
+    t.c.on_sync(&SyncEvent::Ended("host-left".into()));
+    let s = t.c.snapshot();
+    assert_eq!((s.exclusive, s.crossfade, s.status.as_str()), (false, 0, ""));
+}
+
+#[test]
+fn crossfade_picked_again_is_saved() {
+    let mut t = T::new("xfade-saved");
+    t.c.set_crossfade(0);
+    t.settings.set("crossfade", 3.into()); // the file and what is in use differ
+    t.c.set_crossfade(0);
+    assert_eq!(t.settings.get_i64("crossfade", 6), 0);
+}
+
+#[test]
+fn exclusive_ends_a_running_crossfade_at_full_volume() {
+    let mut t = T::new("exclusive-fade");
+    t.c.set_crossfade(4);
+    t.c.play(songs(3), 0);
+    t.at(197.0);
+    t.c.advance();
+    assert!(t.c.fading);
+    t.clear();
+    t.c.set_exclusive(true);
+    assert!(!t.c.fading, "only one deck is left: nothing to fade with");
+    assert!(t.has("0 stop") && t.has("1 volume 100.0"), "{:?}", t.log());
+}
+
+#[test]
+fn logout_while_following_brings_own_modes_back() {
+    let root = json!({"queue": songs(2), "index": 0, "playing": false, "anchor": 0, "xfade": 9, "position": 0, "station": "", "shuffle": true, "repeat": 1});
+    let mut t = T::new("logout-following");
+    t.c.set_exclusive(true);
+    t.follow("root");
+    t.c.on_sync(&SyncEvent::StateReceived(root.as_object().cloned().unwrap()));
+    t.c.logout(); // the relay is left without an Ended
+    let s = t.c.snapshot();
+    assert_eq!((s.exclusive, s.crossfade, s.shuffle, s.repeat), (true, 0, false, 0));
+    assert_eq!(s.status, "Çıkış yapıldı");
 }
 
 #[test]
@@ -1691,7 +1854,7 @@ fn commands_from_followers_act_here() {
     t.c.on_sync(&SyncEvent::CommandReceived { op: "add".into(), args: json!({"songs": [song("x")], "where": 2}) });
     assert_eq!(t.ids().last().unwrap(), "x");
     t.c.on_sync(&SyncEvent::Failed("denied".into()));
-    assert_eq!(t.c.snapshot().status, "Host doesn't allow control");
+    assert_eq!(t.c.snapshot().status, "Takip edilen kişi kontrole izin vermiyor");
     let n = t.published().len();
     t.c.on_sync(&SyncEvent::Connected);
     assert_eq!(t.published().len(), n + 1);

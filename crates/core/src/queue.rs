@@ -18,7 +18,7 @@ pub fn text(v: &Value) -> String {
     }
 }
 
-fn id_of(v: &Value) -> &str {
+pub(crate) fn id_of(v: &Value) -> &str {
     v["id"].as_str().unwrap_or("")
 }
 
@@ -97,12 +97,12 @@ pub fn stream_quality_text(props: &HashMap<String, String>, bits_per_second: f64
         if t.contains('.') {
             t = t.trim_end_matches('0').trim_end_matches('.').to_string();
         }
-        parts.push(format!("{} kHz", t.replace('.', ",")));
+        parts.push(format!("{} kHz", t.replace('.', tr(",", "."))));
     }
     match props.get("audio-params/channel-count").and_then(|c| c.trim().parse::<i64>().ok()).unwrap_or(0) {
         1 => parts.push("mono".into()),
         2 => parts.push("stereo".into()),
-        n if n > 2 => parts.push(format!("{n} kanal")),
+        n if n > 2 => parts.push(format!("{n} {}", tr("kanal", "channels"))),
         _ => {}
     }
     if bits_per_second >= 500.0 {
@@ -159,7 +159,7 @@ pub fn for_themes(method: &str, mut reply: Value) -> Value {
 
 /// Inserts songs (those with an id) into queue, up to MAX_QUEUE in total. where 0/1: right after cur (at 0 when
 /// cur < 0), 2: at the end. Returns the index of the first inserted song, -1 when nothing was inserted.
-pub fn insert_songs(queue: &mut Vec<Value>, cur: i64, songs: &[Value], where_: i32) -> i64 {
+pub fn insert_songs(queue: &mut Vec<Value>, cur: i64, songs: &[Value], where_: i64) -> i64 {
     let mut add = vec![];
     for s in songs {
         if !id_of(s).is_empty() && queue.len() + add.len() < MAX_QUEUE {

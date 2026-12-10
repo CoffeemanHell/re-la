@@ -96,6 +96,11 @@ async fn pass(
         set(Phase::Waiting);
         return false;
     }
+    if songs.is_empty() && !store.lock().unwrap().ids().is_empty() {
+        // the account lost its libraries, or the music disk is not mounted: hours of work are not thrown away for that
+        set(Phase::Empty);
+        return false;
+    }
     let todo: Vec<_> = {
         let mut st = store.lock().unwrap();
         let live: HashSet<&str> = songs.iter().map(|s| s.id.as_str()).collect();

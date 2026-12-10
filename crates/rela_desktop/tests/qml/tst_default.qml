@@ -44,7 +44,6 @@ Item {
     Component { id: mainWindow; Main {} }
     Component { id: stars; Stars {} }
     Component { id: heart; Heart {} }
-    Component { id: share; Share {} }
     Component { id: lyrics; Lyrics {} }
     Component { id: itemMenu; ItemMenu { w: win } }
     Component { id: trackRow; TrackRow { index: 0; song: ({ id: "s1", title: "T", album: "A", year: 1979, bitRate: 900 }); list: [] } }
@@ -743,8 +742,8 @@ Item {
         }
         function test_share_copies_link() {
             Player.replies = { createShare: { shares: { share: [{ url: "https://m/share/abc" }] } } }
-            const b = make(share, { itemId: "s1", label: hd("Paylaş") })
-            mouseClick(b)
+            const m = make(itemMenu, { kind: "song", item: { id: "s1", title: "S" } })
+            m.popup(); mi(m, "Paylaş…").triggered()
             tryVerify(() => Player.called("copy").length === 1)
             compare(Player.called("set")[0], ["set", "createShare", { id: "s1" }])
             compare(Player.called("copy")[0][1], "https://m/share/abc")

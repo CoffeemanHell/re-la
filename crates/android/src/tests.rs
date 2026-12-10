@@ -90,7 +90,7 @@ fn deck_events_reach_the_core_and_queue_comes_once() {
     let dir = scratch("decks");
     let decks = vec![Arc::new(Rec::default()), Arc::new(Rec::default())];
     let (tx, rx) = mpsc::channel();
-    let core = Core::new(dir.join("files").display().to_string(), dir.join("cache").display().to_string(), Arc::new(Decks(decks.clone())), Arc::new(Ui(tx)));
+    let core = Core::new(dir.join("files").display().to_string(), dir.join("cache").display().to_string(), false, Arc::new(Decks(decks.clone())), Arc::new(Ui(tx)));
     core.demo();
     let s = until(&rx, |c, _, q| c.queue && q.as_deref().is_some_and(|q| q.contains("Gidiyorum")));
     assert_eq!(s.queue_length, 7);

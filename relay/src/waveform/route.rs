@@ -171,18 +171,23 @@ async fn manifest(State(c): State<Ctx>, h: HeaderMap, body: axum::body::Bytes) -
         Ok(s) => s,
         Err(code) => return code.into_response(),
     };
-    let mut ids: Vec<&String> = seen.iter().collect();
-    ids.sort(); // the same songs, the same answer, the same etag
     let colours = ask["v"].as_u64() == Some(2); // the waveforms with their colours, as `/waveform/{id}?v=2`
-    let mut songs = serde_json::Map::new();
-    for id in ids {
-        let (wave, sound, gain) = texts(&mut store.lock().unwrap(), id, colours); // one song at a time: the scanner and other users get in between
-        if wave.is_some() || !sound.is_empty() || !gain.is_empty() {
-            songs.insert(id.clone(), Value::String(entry_hash(wave.as_deref().unwrap_or_default(), &sound, &gain)));
+    let store = store.clone();
+    // the first one after a start reads every waveform file: not on the threads listening together runs on
+    let work = tokio::task::spawn_blocking(move || {
+        let mut ids: Vec<&String> = seen.iter().collect();
+        ids.sort(); // the same songs, the same answer, the same etag
+        let mut songs = serde_json::Map::new();
+        for id in ids {
+            let (wave, sound, gain) = texts(&mut store.lock().unwrap(), id, colours); // one song at a time: the scanner and other users get in between
+            if wave.is_some() || !sound.is_empty() || !gain.is_empty() {
+                songs.insert(id.clone(), Value::String(entry_hash(wave.as_deref().unwrap_or_default(), &sound, &gain)));
+            }
         }
-    }
-    let data = Value::Object(songs).to_string();
-    let etag = super::store::hash(data.as_bytes());
+        let data = Value::Object(songs).to_string();
+        (super::store::hash(data.as_bytes()), data)
+    });
+    let Ok((etag, data)) = work.await else { return StatusCode::INTERNAL_SERVER_ERROR.into_response() };
     // `v` says the colours were taken: the package may then be asked for with them (an older relay says nothing)
     let v = if colours { ",\"v\":2" } else { "" };
     if ask["etag"].as_str() == Some(etag.as_str()) {

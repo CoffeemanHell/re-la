@@ -33,6 +33,7 @@ first build downloads the crates, so it needs the network once.
 ```bash
 cargo build --release --locked -p rela_desktop   # target/release/re-la
 cargo test --workspace   # Rust: core, mpv deck (plays generated WAVs to mpv's null output), relay, desktop objects
+# after a build, which makes some of Basic's files from Default's (listed in themes/basic/.gitignore: edit those in default/)
 # QML click tests: the themes' pages against fake singletons (crates/rela_desktop/tests/qml/Rela/)
 QT_QPA_PLATFORM=offscreen QML_XHR_ALLOW_FILE_READ=1 XDG_CONFIG_HOME=$(mktemp -d) \
   /usr/lib64/qt6/bin/qmltestrunner -input crates/rela_desktop/tests/qml -import crates/rela_desktop/tests/qml -import crates/rela_desktop/themes
@@ -48,7 +49,7 @@ The interface is Turkish on a Turkish system and English on any other. Turkish i
 
 - **Desktop (QML):** every text is `qsTr("Türkçe")` (`qsTr("%n şarkı", "", n)` for counts, `qsTr("… %1").arg(x)` for
   values, never a sentence glued with `+`). The English is `crates/rela_desktop/i18n/qml_en.ts`, one context per QML
-  file name; edit it with Qt Linguist, or refresh it after QML changes with
+  file name; edit it with Qt Linguist, or refresh it after QML changes and a build with
   `lupdate crates/rela_desktop/themes crates/rela_desktop/qml -ts crates/rela_desktop/i18n/qml_en.ts`. The build runs
   `lrelease` (Qt Linguist tools: Fedora `qt6-linguist`, MSYS2 `qt6-tools`) and puts the `.qm` in the binary; without
   it re-la builds Turkish only, with a warning. `main.rs` picks the language and sets the engine's `uiLanguage`, which

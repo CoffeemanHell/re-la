@@ -12,13 +12,17 @@ Item {
     // Decode size: the layout size rounded up to a power of two. Qt multiplies sourceSize by the screen's scale,
     // and equal buckets let the same cover share one download and one cache entry across the app.
     readonly property int decodePx: width > 0 ? Math.max(64, Math.pow(2, Math.ceil(Math.log2(Math.max(width, height))))) : 0
+    // sourceSize as the Image has it. source waits for this, not for decodePx: a source set before its size loads the
+    // server's full-size original first (tens of MB decoded, for each cover).
+    property int sizedPx: 0
     property bool mono: true
     Rectangle { anchors.fill: parent; color: App.theme.surface; border.color: App.theme.line }
     Image {
         id: img
         anchors.fill: parent; anchors.margins: 1
-        source: !cv.decodePx ? "" : cv.url ? cv.url : cv.art ? "image://cover/" + cv.art : ""
+        source: !cv.sizedPx ? "" : cv.url ? cv.url : cv.art ? "image://cover/" + cv.art : ""
         sourceSize: Qt.size(cv.decodePx, cv.decodePx)
+        onSourceSizeChanged: cv.sizedPx = sourceSize.width
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
         visible: false

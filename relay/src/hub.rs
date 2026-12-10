@@ -78,6 +78,7 @@ impl Hub {
                 u.name = user.to_string();
                 u.hidden = hidden;
                 u.grace_until = None;
+                u.following = None; // maybe another device; the same one asks to follow again by itself
             }
             None => {
                 let u = User {
@@ -520,6 +521,19 @@ mod tests {
         assert!(out.iter().any(|o| matches!(o, Out::Close(1))));
         let out = h.handle(3, state(1, Some(json!([])), false), 0);
         assert!(of_type(&out, 2, "state").is_some());
+    }
+
+    #[test]
+    fn another_device_of_a_follower_follows_nobody() {
+        let mut h = Hub::new();
+        h.join(1, "a", false, 0);
+        h.join(2, "b", false, 0);
+        h.handle(2, follow("a"), 0);
+        h.join(3, "b", false, 0); // b's other device: it never asked to follow
+        let out = h.handle(1, follow("b"), 0);
+        assert_eq!(of_type(&out, 1, "following").unwrap()["root"], "b");
+        let out = h.handle(3, state(1, Some(json!([])), false), 0);
+        assert!(of_type(&out, 1, "state").is_some());
     }
 
     #[test]

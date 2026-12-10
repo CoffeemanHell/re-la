@@ -79,6 +79,8 @@ pub struct PlayerChanges {
     pub status: bool,
     pub options: bool,
     pub stream_info: bool,
+    /// The status says why what the listener asked for was not done.
+    pub refused: bool,
 }
 
 /// What the app shows; `current`, `station`, `options` as JSON objects.
@@ -193,6 +195,7 @@ fn player_changes(c: Changes) -> PlayerChanges {
         status: c.status,
         options: c.options,
         stream_info: c.stream_info,
+        refused: c.refused,
     }
 }
 
@@ -366,14 +369,14 @@ pub struct Core {
 #[uniffi::export]
 impl Core {
     /// Settings in `<files_dir>/settings.json`, the DJ's memory under files_dir; queue and covers in cache_dir. A saved
-    /// login connects at once.
+    /// login connects at once. mobile: on mobile data now, as in set_mobile.
     #[uniffi::constructor]
-    pub fn new(files_dir: String, cache_dir: String, decks: Arc<dyn DeckFactory>, listener: Arc<dyn CoreListener>) -> Arc<Core> {
+    pub fn new(files_dir: String, cache_dir: String, mobile: bool, decks: Arc<dyn DeckFactory>, listener: Arc<dyn CoreListener>) -> Arc<Core> {
         let files_dir = PathBuf::from(files_dir);
         let settings: Arc<dyn Settings> = Arc::new(JsonSettings::open(files_dir.join("settings.json")));
         let sink: Arc<Mutex<Option<DeckSink>>> = Arc::default();
         let keep = sink.clone();
-        let player = Player::new(settings, PathBuf::from(cache_dir), files_dir, move |i, s| {
+        let player = Player::new(settings, PathBuf::from(cache_dir), files_dir, mobile, move |i, s| {
             *keep.lock().unwrap() = Some(s);
             Box::new(Out(decks.make_deck(i as u32)))
         }, Arc::new(Front(listener)));
@@ -428,7 +431,7 @@ impl Core {
     /// where_: as Player.add (0 play now, 1 next, 2 end).
     pub fn add_json(&self, songs_json: String, where_: i32) {
         let songs = json_list(&songs_json);
-        self.player.call(move |c| c.add(songs, where_));
+        self.player.call(move |c| c.add(songs, where_.into()));
     }
     pub fn play_station(&self, id: String) {
         self.player.call(move |c| c.play_station(&id));

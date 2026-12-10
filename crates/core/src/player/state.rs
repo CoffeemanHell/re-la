@@ -3,13 +3,14 @@
 //! anchor = relay-clock ms at which the current track was at 0:00.
 use super::deck::Deck;
 use crate::queue::{
-    find_station, insert_songs, next_index, plain_http_warning, queue_window, shuffle_upcoming, stream_quality_text, text,
+    MAX_QUEUE, find_station, id_of, insert_songs, next_index, plain_http_warning, queue_window, shuffle_upcoming, stream_quality_text, text,
     unshuffle,
 };
 use crate::queue::{RadioPlays, ReportGate};
 use crate::dj::Brain;
 use crate::dj::listen::classify;
 use crate::settings::{Settings, migrate_settings};
+use crate::i18n::tr;
 use crate::songs::SongCache;
 use crate::subsonic::{Failure, Login, Subsonic};
 use md5::{Digest, Md5};
@@ -86,6 +87,7 @@ pub struct Changes {
     pub options: bool,
     pub theme: bool,
     pub stream_info: bool,
+    pub refused: bool, // the status, just set, says why what the listener asked for was not done
 }
 
 impl Changes {
@@ -93,7 +95,7 @@ impl Changes {
         self.state || self.queue || self.volume || self.position || self.status || self.options || self.theme || self.stream_info
     }
     pub fn all() -> Changes {
-        Changes { state: true, queue: true, volume: true, position: true, status: true, options: true, theme: true, stream_info: true }
+        Changes { state: true, queue: true, volume: true, position: true, status: true, options: true, theme: true, stream_info: true, refused: false }
     }
 }
 
@@ -610,6 +612,12 @@ impl PlayerCore {
         self.changes.status = true;
     }
 
+    /// What the listener asked for is not done (not whole): the status says why, also where it is not always in sight.
+    fn refuse(&mut self, why: impl Into<String>) {
+        self.set_status(why);
+        self.changes.refused = true;
+    }
+
     /// A Subsonic call; then gets the reply or None. Not quiet: a failure of this generation sets the status line and
     /// last_error.
     pub(super) fn api(
@@ -964,8 +972,24 @@ impl PlayerCore {
         self.jump(start as i64);
     }
 
+    /// Lets played songs go from the front until n more fit under MAX_QUEUE. Repeat all plays them again: they stay.
+    /// shortcut: the DJ's anchor (the listener's own last song) goes too once 1000 picks came after it, and the DJ then
+    /// follows its own last pick; keep that song here if such long sittings drift.
+    pub(super) fn make_room(&mut self, n: usize) {
+        let over = (self.queue.len() + n).saturating_sub(MAX_QUEUE);
+        let k = over.min(self.idx.max(0) as usize);
+        if k == 0 || self.repeat == 1 {
+            return;
+        }
+        Arc::make_mut(&mut self.queue).drain(..k);
+        self.idx -= k as i64;
+        if let Some(s) = &mut self.swap {
+            s.first -= k as i64; // below 0: its song is gone, "back" no longer finds it
+        }
+    }
+
     /// where: 0 play now, 1 next, 2 end.
-    pub fn add(&mut self, songs: Vec<Value>, where_: i32) {
+    pub fn add(&mut self, songs: Vec<Value>, where_: i64) {
         if songs.is_empty() || self.remote("add", json!({"songs": songs_json(&songs), "where": where_})) {
             return;
         }
@@ -975,8 +999,13 @@ impl PlayerCore {
         let (idx, account) = (self.idx, self.brain_key());
         // play now: the queue as it was is remembered, so back can bring it back
         let old = (where_ == 0 && self.valid(idx)).then(|| (self.queue.clone(), self.before.clone()));
+        let n = songs.iter().filter(|s| !id_of(s).is_empty()).count(); // those insert_songs takes
+        self.make_room(n);
         let len = self.queue.len();
-        let first = insert_songs(Arc::make_mut(&mut self.queue), idx, &songs, where_);
+        if len + n > MAX_QUEUE {
+            self.refuse(format!("{} {MAX_QUEUE} {}", tr("Kuyruk dolu: en çok", "The queue is full: at most"), tr("şarkı", "songs")));
+        }
+        let first = insert_songs(Arc::make_mut(&mut self.queue), self.idx, &songs, where_);
         if first < 0 {
             return;
         }
@@ -995,7 +1024,7 @@ impl PlayerCore {
     fn refused_offline(&mut self, id: &str) -> bool {
         let no = self.offline && !SongCache::holds(&self.held, &self.login.server, id);
         if no {
-            self.set_status(crate::i18n::tr("Çevrimdışı: bu şarkı inmemiş", "Offline: this song is not saved"));
+            self.refuse(tr("Çevrimdışı: bu şarkı inmemiş", "Offline: this song is not saved"));
         }
         no
     }
@@ -1186,12 +1215,12 @@ impl PlayerCore {
             return; // the root's crossfade applies while following
         }
         let s = if self.exclusive { 0 } else { seconds.clamp(0, 12) };
+        self.settings.set("crossfade", s.into()); // also when already in use: the file may hold another one
         if s == self.xfade {
             return;
         }
         self.xfade = s;
         self.drop_prefetch();
-        self.settings.set("crossfade", s.into());
         self.publish();
         self.state_changed();
     }
@@ -1201,18 +1230,29 @@ impl PlayerCore {
         if on == self.exclusive {
             return;
         }
-        self.exclusive = on;
         self.settings.set("exclusive", on.into());
+        self.use_exclusive(on);
         if on {
+            self.settings.set("crossfade", 0.into()); // set_crossfade saves nothing while following
             self.set_crossfade(0);
+        }
+        self.state_changed();
+    }
+
+    /// The decks switched without saving it: following someone with crossfade turns exclusive off only meanwhile.
+    pub(super) fn use_exclusive(&mut self, on: bool) {
+        self.exclusive = on;
+        if on {
             let other = 1 - self.cur;
             self.decks[other].out.stop();
             self.decks[other].id.clear();
+            if std::mem::take(&mut self.fading) {
+                self.decks[self.cur].out.set_volume(self.volume); // it was still coming in
+            }
         }
         for d in &mut self.decks {
             d.out.set_exclusive(on);
         }
-        self.state_changed();
     }
 
     /// The DJ's numbers as the options set them now.
