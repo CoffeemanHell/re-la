@@ -87,7 +87,7 @@ pub fn sw_server_at(np: &Value) -> i64 {
     iso_ms(&np["context"]["at"])
 }
 
-/// songId, synced (needs a start time on every line), offset (ms), lines [{start, value}], pending.
+/// songId, synced (needs a start time on every line), offset (ms), lines as `lyrics::parse` gives them, pending.
 pub fn sw_lyrics(r: &Value) -> Value {
     let mut timed = true;
     let lines: Vec<Value> = r["lines"]
@@ -101,11 +101,13 @@ pub fn sw_lyrics(r: &Value) -> Value {
                 .collect()
         })
         .unwrap_or_default();
+    let synced = r["synced"].as_bool().unwrap_or(false) && timed && !lines.is_empty();
+    let parsed = crate::lyrics::parse(&json!({"synced": synced, "offset": int(&r["offsetMs"]), "lines": lines}));
     json!({
         "songId": text(&r["songId"]),
-        "synced": r["synced"].as_bool().unwrap_or(false) && timed && !lines.is_empty(),
-        "offset": int(&r["offsetMs"]),
-        "lines": lines,
+        "synced": synced,
+        "offset": parsed["offset"],
+        "lines": parsed["lines"],
         "pending": r["pending"].as_bool().unwrap_or(false),
     })
 }
@@ -223,6 +225,9 @@ mod tests {
             "lines": [{"startMs": 1000, "text": "a"}, {"startMs": 5000, "text": "b"}]}));
         assert!(ly["synced"] == true && ly["offset"] == -200 && ly["lines"].as_array().unwrap().len() == 2);
         assert!(ly["lines"][0]["value"] == "a" && ly["lines"][1]["start"] == 5000);
+        let tagged = sw_lyrics(&json!({"synced": true, "lines": [{"startMs": 6000, "text": "<00:06.00>a <00:06.50>b"}]}));
+        assert_eq!(tagged["lines"][0]["gap"], true, "parsed as Navidrome's are: an intro break");
+        assert_eq!(tagged["lines"][1]["words"].as_array().map(Vec::len), Some(2));
         let mixed = sw_lyrics(&json!({"songId": "abc", "synced": true,
             "lines": [{"startMs": 1000, "text": "a"}, {"startMs": null, "text": "b"}]}));
         assert_eq!(mixed["synced"], false);

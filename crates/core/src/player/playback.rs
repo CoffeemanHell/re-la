@@ -322,7 +322,8 @@ impl PlayerCore {
         let shared = self.following() || self.sync.has_listeners();
         let off = pos - expected;
         // shortcut: a live transcode seeks by a new stream, in whole seconds and after the server's start: up to 5 s is
-        // made up by speed, or it would seek forever
+        // made up by speed, or it would seek forever. Seek inside the stream when followers on a transcode stay
+        // audibly apart
         let nudge = self.decks[k].live_transcode && off.abs() < 5.0;
         match drift_action(off, shared) {
             Drift::Seek if nudge => self.set_speed(k, if off > 0.0 { 0.98 } else { 1.02 }),

@@ -15,7 +15,8 @@ fn text(v: &Value) -> &str {
 /// Turkish genre tag ("tr"), Turkish letters or a non-Latin script (its name: "Cyrillic", "Arabic", ...). Weak:
 /// letters only a few languages use (German ä/ß, Spanish ñ, Portuguese ã/õ, French é/è/ê/œ), since an English band
 /// names songs "Rêverie" or "Sœur angelique" too, and common words of Turkish or English in the title or album. ("", false) when there is no clue.
-/// shortcut: letters and a short word list; an artist's songs vote together (Index::lang), which covers most titles.
+/// shortcut: letters and a short word list; an artist's songs vote together (Index::lang), which covers most titles. A
+/// language detector when the DJ mixes languages it should keep apart.
 pub fn guess_language(song: &Value) -> (String, bool) {
     let names = song["genres"].as_array().into_iter().flatten().map(|g| text(&g["name"]));
     let genre = std::iter::once(text(&song["genre"])).chain(names).collect::<Vec<_>>().join(" ").to_lowercase();
@@ -198,10 +199,6 @@ impl Index {
 
     pub fn path(&self) -> &std::path::Path {
         &self.path
-    }
-
-    pub fn words_len(&self) -> usize {
-        self.words.len()
     }
 
     pub fn word(&self, i: u32) -> &str {

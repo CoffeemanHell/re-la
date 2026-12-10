@@ -191,7 +191,8 @@ private fun Player() {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            // shortcut: the track's cover from this Navidrome by its subsonic id; a station on another server shows none
+            // shortcut: the track's cover from this Navidrome by its subsonic id; a station on another server shows
+            // none. Ask that server when one should
             val onCover: (() -> Unit)? = when (LocalLook.current.coverTap) { // Settings → Çalan ekran
                 "lyrics" -> if (hasLyrics) ({ lyrics = true }) else null
                 "queue" -> if (station.isEmpty()) ({ sheet = true }) else null
@@ -413,7 +414,7 @@ private fun More(song: Song?, fav: Fav?, live: Boolean, dj: Boolean, onFade: () 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LiveLyrics(sw: SubwaveState) {
-    val ly = remember(sw.lyricsJson) { Lyrics.of(json(sw.lyricsJson)) }
+    val ly = remember(sw.lyricsJson) { Lyrics.read(json(sw.lyricsJson)) }
     when {
         ly.lines.isEmpty() && (sw.lyricsState == "loading" || sw.lyricsState == "retry") -> LoadingIndicator()
         ly.lines.isEmpty() -> Text(str(R.string.no_lyrics), color = MaterialTheme.colorScheme.onSurfaceVariant)

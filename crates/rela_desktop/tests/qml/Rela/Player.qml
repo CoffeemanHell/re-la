@@ -73,6 +73,8 @@ QtObject {
     function resetDjSettings() { rec(["resetDjSettings"]) }
     function setting(k) { return "" }
     function setOption(k, v) { rec(["setOption", k, v]); const o = Object.assign({}, options); o[k] = v; options = o }
+    // replies.getLyricsBySongId stands for the core's answer: the parsing itself is rela_core::lyrics's, tested in Rust
+    function lyricsJson(reply) { rec(["lyricsJson"]); return reply }
     function shuffledJson(songs) { rec(["shuffledJson"]); return JSON.stringify(JSON.parse(songs).reverse()) } // reversed: a test can tell
     function downloadNameJson(item, kind) { rec(["downloadNameJson", JSON.parse(item), kind]); return "file" }
     function download(id, f) { rec(["download", id, f]) }
