@@ -13,6 +13,8 @@ impl PlayerCore {
     /// At start: the queue from disk (paused, so the song is open before the server answers), then connect when a
     /// login is saved.
     pub fn start(&mut self) {
+        // older versions wrote the queue through this name: one left by a crash would outlive the logout
+        let _ = std::fs::remove_file(self.local_queue_file().with_extension("json.tmp"));
         if self.login.token.is_empty() {
             return;
         }
