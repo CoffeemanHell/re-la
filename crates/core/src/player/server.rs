@@ -312,7 +312,7 @@ impl PlayerCore {
             "move" => self.move_song(i("from"), i("to")),
             "clearUpcoming" => self.clear_upcoming(),
             "play" => self.play(songs(), i("start")),
-            "add" => self.add(songs(), i("where") as i32),
+            "add" => self.add(songs(), i("where")),
             "station" => self.play_station(&text(&a["id"])),
             "shuffle" => self.set_shuffle(a["on"].as_bool().unwrap_or(false)),
             "repeat" => self.set_repeat(i("mode")),

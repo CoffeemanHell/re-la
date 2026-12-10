@@ -431,7 +431,7 @@ impl Core {
     /// where_: as Player.add (0 play now, 1 next, 2 end).
     pub fn add_json(&self, songs_json: String, where_: i32) {
         let songs = json_list(&songs_json);
-        self.player.call(move |c| c.add(songs, where_));
+        self.player.call(move |c| c.add(songs, where_.into()));
     }
     pub fn play_station(&self, id: String) {
         self.player.call(move |c| c.play_station(&id));

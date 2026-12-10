@@ -467,7 +467,7 @@ impl ffi::RustPlayer {
     }
     fn add_json(&self, songs_json: &QString, where_: i32) {
         let songs = json_list(songs_json);
-        player().call(move |c| c.add(songs, where_));
+        player().call(move |c| c.add(songs, where_.into()));
     }
     fn shuffled_json(&self, songs_json: &QString) -> QString {
         QString::from(Value::Array(rela_core::queue::shuffled(json_list(songs_json))).to_string())

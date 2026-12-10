@@ -159,7 +159,7 @@ pub fn for_themes(method: &str, mut reply: Value) -> Value {
 
 /// Inserts songs (those with an id) into queue, up to MAX_QUEUE in total. where 0/1: right after cur (at 0 when
 /// cur < 0), 2: at the end. Returns the index of the first inserted song, -1 when nothing was inserted.
-pub fn insert_songs(queue: &mut Vec<Value>, cur: i64, songs: &[Value], where_: i32) -> i64 {
+pub fn insert_songs(queue: &mut Vec<Value>, cur: i64, songs: &[Value], where_: i64) -> i64 {
     let mut add = vec![];
     for s in songs {
         if !id_of(s).is_empty() && queue.len() + add.len() < MAX_QUEUE {

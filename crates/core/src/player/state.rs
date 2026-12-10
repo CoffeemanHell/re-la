@@ -989,7 +989,7 @@ impl PlayerCore {
     }
 
     /// where: 0 play now, 1 next, 2 end.
-    pub fn add(&mut self, songs: Vec<Value>, where_: i32) {
+    pub fn add(&mut self, songs: Vec<Value>, where_: i64) {
         if songs.is_empty() || self.remote("add", json!({"songs": songs_json(&songs), "where": where_})) {
             return;
         }
