@@ -277,6 +277,27 @@ async fn failed_listing_deletes_nothing() {
 }
 
 #[tokio::test]
+async fn an_empty_listing_deletes_nothing() {
+    let src = temp("empty-src");
+    let lib = new_lib(&src, &[("a", "flac", 0.5), ("b", "flac", 0.25)]);
+    let (dir, _store) = run("empty", lib.clone()).await;
+    until(&dir, &["a", "b"]).await;
+    let songs = {
+        let mut l = lib.lock().unwrap();
+        l.last_scan = "2026-11-22T11:00:00Z".into();
+        std::mem::take(&mut l.songs) // re-with's user lost its libraries: an ok answer with nothing in it
+    };
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    until(&dir, &["a", "b"]).await;
+    {
+        let mut l = lib.lock().unwrap();
+        l.songs = songs; // given back, without a new scan
+        song(&mut l, &src, "c", "flac", 0.75);
+    }
+    until(&dir, &["a", "b", "c"]).await;
+}
+
+#[tokio::test]
 async fn changed_size_reprocesses() {
     let src = temp("size-src");
     let lib = new_lib(&src, &[("a", "flac", 0.5)]);
@@ -476,6 +497,23 @@ async fn status_socket_shows_the_pass() {
     assert_eq!(w["scanning"], false);
     assert_eq!(v["sync"]["online"], 0);
     assert!(v["version"].is_string() && v["uptime_s"].is_u64());
+}
+
+#[tokio::test]
+async fn status_says_the_library_is_empty() {
+    let src = temp("status-empty-src");
+    let lib = new_lib(&src, &[("a", "flac", 0.5)]);
+    let sock = temp("status-empty").join("status.sock");
+    let dir = temp("status-empty-data").join("waveforms");
+    let w = WaveformConfig { dir, account: account(), ffmpeg: "ffmpeg".into(), poll: Duration::from_millis(100), workers: 1 };
+    let _relay = serve(app(Config { navidrome: navidrome(lib.clone()).await, waveforms: Some(w), status_socket: Some(sock.clone()) })).await;
+    until_phase(&sock, "current").await;
+    {
+        let mut l = lib.lock().unwrap();
+        l.songs.clear();
+        l.last_scan = "2026-11-22T11:00:00Z".into();
+    }
+    until_phase(&sock, "empty").await;
 }
 
 #[tokio::test]

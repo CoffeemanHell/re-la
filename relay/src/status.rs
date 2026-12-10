@@ -13,6 +13,7 @@ pub enum Phase {
     Listing,
     Working,
     Unreachable,
+    Empty,
     DownloadsOff,
     Current,
 }
@@ -25,6 +26,7 @@ impl Phase {
             Phase::Listing => "listing",
             Phase::Working => "working",
             Phase::Unreachable => "unreachable",
+            Phase::Empty => "empty",
             Phase::DownloadsOff => "downloads-off",
             Phase::Current => "current",
         }
@@ -192,6 +194,7 @@ pub fn view(v: &Value) -> View {
         "listing" => ("Navidrome'dan şarkı listesi alınıyor", Tone::Plain),
         "working" => ("çalışıyor: şarkılar indirilip işleniyor", Tone::Good),
         "unreachable" => ("Navidrome'a ulaşılamıyor; kalan şarkılar bir sonraki denemede", Tone::Bad),
+        "empty" => ("duruyor: Navidrome hiç şarkı göstermiyor; re-with hesabının kütüphane iznine bak (diskteki analizler duruyor)", Tone::Bad),
         "downloads-off" => ("duruyor: Navidrome'da indirme kapalı (EnableDownloads)", Tone::Bad),
         "current" if failed + sound_failed > 0 => {
             ("tur bitti, bazı şarkılar yapılamadı (aşağıda); Navidrome yeniden tarayınca yeniden denenir", Tone::Warn)
