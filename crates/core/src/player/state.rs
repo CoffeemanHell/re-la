@@ -786,10 +786,7 @@ impl PlayerCore {
         let body = json!({"server": self.login.server, "user": self.login.user, "queue": *self.queue, "index": self.idx, "position": self.position()});
         let path = self.local_queue_file();
         let _ = std::fs::create_dir_all(&self.cache_dir);
-        let tmp = path.with_extension("json.tmp");
-        if std::fs::write(&tmp, body.to_string()).is_ok() {
-            let _ = std::fs::rename(tmp, path);
-        }
+        let _ = crate::disk::write_atomic(&path, body.to_string().as_bytes());
     }
 
     /// Playback is over (quit, logout, reports switched off): the server's now playing clears at once instead of running
@@ -862,7 +859,9 @@ impl PlayerCore {
         let (cur, other, v) = (self.cur, 1 - self.cur, self.volume);
         self.decks[cur].out.set_paused(!p);
         if p && !self.fading {
-            self.decks[cur].out.set_volume(v); // shortcut: unexplained "time runs, no sound" reports; a deck never stays silent after play
+            // shortcut: unexplained "time runs, no sound" reports; a deck never stays silent after play. Drop it once
+            // RELA_AUDIO_LOG shows the cause
+            self.decks[cur].out.set_volume(v);
         }
         if p && std::env::var("RELA_AUDIO_LOG").is_ok_and(|v| v != "0") {
             // tells a silent mpv from a muted / missing PipeWire stream
