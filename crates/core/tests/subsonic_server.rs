@@ -1,7 +1,7 @@
 //! The Subsonic client against a fake server (axum): token auth, failures, the QML guards.
 use axum::Router;
 use axum::extract::{Path, RawQuery, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use rela_core::queue::{NO_SERVER, NOT_SUBSONIC};
 use rela_core::subsonic::{Login, Subsonic};
@@ -19,6 +19,9 @@ async fn handle(State(log): State<Log>, Path(method): Path<String>, RawQuery(q):
             return (StatusCode::URI_TOO_LONG, "414").into_response();
         }
         let all = [q, String::from_utf8(body.to_vec()).unwrap()].concat();
+        if !all.contains("u=") {
+            return no_login();
+        }
         log.lock().unwrap().push((method, format!("{} {all}", kind.unwrap_or_default())));
         return axum::Json(json!({"subsonic-response": {"status": "ok"}})).into_response();
     }
@@ -46,9 +49,31 @@ async fn handle(State(log): State<Log>, Path(method): Path<String>, RawQuery(q):
     }
 }
 
+fn no_login() -> Response {
+    axum::Json(json!({"subsonic-response": {"status": "failed", "error": {"code": 10, "message": "missing parameter: 'u'"}}})).into_response()
+}
+
+/// Servers and proxies a form does not get through: `noform` reads only the query, `nopost` refuses a POST, `moved` sends
+/// every call on with a 302, which makes a POST a GET without its body (http to https, as a proxy does it).
+async fn formless(State(log): State<Log>, Path((how, method)): Path<(String, String)>, m: Method, RawQuery(q): RawQuery) -> Response {
+    let q = q.unwrap_or_default();
+    match how.as_str() {
+        "moved" => (StatusCode::FOUND, [("location", format!("/rest/{method}?{q}"))]).into_response(),
+        "nopost" if m == Method::POST => StatusCode::METHOD_NOT_ALLOWED.into_response(),
+        _ if !q.contains("u=") => no_login(),
+        _ => {
+            log.lock().unwrap().push((method, q));
+            axum::Json(json!({"subsonic-response": {"status": "ok"}})).into_response()
+        }
+    }
+}
+
 async fn server() -> (String, Log) {
     let log: Log = Default::default();
-    let app = Router::new().route("/rest/{method}", axum::routing::any(handle)).with_state(log.clone());
+    let app = Router::new()
+        .route("/rest/{method}", axum::routing::any(handle))
+        .route("/{how}/rest/{method}", axum::routing::any(formless))
+        .with_state(log.clone());
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = l.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
@@ -173,6 +198,20 @@ async fn a_long_call_goes_in_the_body() {
     assert!(long.starts_with("application/x-www-form-urlencoded id="), "{}", &long[..80]);
     assert_eq!(long.matches("id=").count(), 1000);
     assert!(long.contains("&u=ana&") && long.contains(&format!("&t={}&", s.login().token)) && long.ends_with("&f=json"));
+}
+
+#[tokio::test]
+async fn a_long_call_goes_as_before_where_a_form_does_not_get_through() {
+    let (url, log) = server().await;
+    let ids: Vec<_> = (0..200).map(|i| ("id".to_string(), format!("{i:022}"))).collect();
+    let login = |base: String| Subsonic::new(Login::from_password(&base, "ana", &fastrand::u64(..).to_string()).unwrap());
+    for how in ["noform", "nopost", "moved"] {
+        login(format!("{url}/{how}")).call("savePlayQueue", &ids).await.unwrap_or_else(|f| panic!("{how}: {f:?}"));
+        assert_eq!(log.lock().unwrap().pop().unwrap().1.matches("id=").count(), 200, "{how}");
+    }
+    // any other answer stands: a write must not go twice
+    assert_eq!(login(url).call("wrong", &ids).await.unwrap_err().code, 40);
+    assert_eq!(log.lock().unwrap().iter().filter(|c| c.0 == "wrong").count(), 1);
 }
 
 #[tokio::test]

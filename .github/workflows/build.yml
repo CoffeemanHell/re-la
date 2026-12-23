@@ -38,10 +38,14 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ $EVENT == push ]]; then
-            # what the last release lacks, not only this push: the run of the push before may have been cancelled or have failed
-            BASE=$(git describe --tags --abbrev=0 --match 'v[0-9]*') || BASE= # no release yet: the script says true
+          if [[ $EVENT == push && $GITHUB_REF == refs/heads/main ]]; then
+            # what the last release lacks, not only this push: the run of the push before may have been cancelled or have
+            # failed. A tag alone is no release: its run may have failed too
+            released=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq '.[] | select(.draft | not) | .tag_name | select(test("^v[0-9]")) | "--match=" + .') || released=
+            [[ -n $released ]] && BASE=$(git describe --tags --abbrev=0 $released) || BASE= # none, or no answer: the script says true
           fi
           if [[ $EVENT == pull_request || ($EVENT == push && $GITHUB_REF == refs/heads/main) ]]; then
             app=$(python3 .github/scripts/app-changed.py "$BASE" "$GITHUB_SHA") || app=true # a broken script builds

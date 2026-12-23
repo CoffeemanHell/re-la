@@ -50,10 +50,10 @@ fn header(headers: &reqwest::header::HeaderMap, name: &str) -> Option<String> {
     headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_string)
 }
 
-/// A Subsonic error comes as JSON or XML with status 200, a proxy's page as HTML: no picture.
-fn error_page(headers: &reqwest::header::HeaderMap) -> bool {
-    let t = header(headers, "content-type").unwrap_or_default().to_lowercase();
-    !t.starts_with("image/") && (t.starts_with("text/") || t.contains("json") || t.contains("xml"))
+/// A Subsonic error comes as JSON or XML with status 200, a proxy's page as HTML. Only the body tells: a picture may come
+/// with another type.
+fn error_page(content_type: Option<&str>, body: &[u8]) -> bool {
+    !content_type.is_some_and(|t| t.starts_with("image/")) && matches!(body.trim_ascii_start().first(), Some(b'{' | b'<'))
 }
 
 impl CoverCache {
@@ -141,12 +141,13 @@ impl CoverCache {
             }
         }
         let resp = match req.send().await {
-            Ok(r) if !error_page(r.headers()) => r,
-            _ => return cached.map(|(b, _)| b),
+            Ok(r) => r,
+            Err(_) => return cached.map(|(b, _)| b),
         };
         let (keep, fresh) = freshness(resp.headers());
         let etag = header(resp.headers(), "etag");
         let last_modified = header(resp.headers(), "last-modified");
+        let content_type = header(resp.headers(), "content-type");
         match resp.status().as_u16() {
             304 => {
                 let (body, mut m) = cached?;
@@ -159,6 +160,9 @@ impl CoverCache {
             }
             200 => {
                 let body = resp.bytes().await.ok()?.to_vec();
+                if error_page(content_type.as_deref(), &body) {
+                    return cached.map(|(b, _)| b);
+                }
                 if keep {
                     self.store(&key, &body, &Meta { key: key.clone(), expires_ms: now_ms() + fresh, etag, last_modified });
                 } else {

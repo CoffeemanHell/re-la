@@ -1524,6 +1524,29 @@ fn report_playback_gate_holds() {
     assert!(!has_call(&calls, "scrobble?id=s0&submission=false"), "the report is the now playing: {calls:?}");
 }
 
+#[test]
+fn the_end_is_reported_as_stopped() {
+    // the last report once it has held for a second
+    fn report(t: &mut T) -> String {
+        t.c.tick();
+        t.advance(1001.0);
+        t.c.tick();
+        t.run(false, answers).into_iter().rfind(|c| c.starts_with("reportPlayback")).unwrap_or_default()
+    }
+    for fails in [false, true] {
+        let mut t = T::new(if fails { "report-error" } else { "report-end" });
+        t.c.online = true;
+        t.c.playback_report = true;
+        t.c.play(songs(2), if fails { 0 } else { 1 });
+        t.at(5.0);
+        assert!(report(&mut t).contains("state=playing"));
+        let reason = if fails { t.c.jump(1); EndReason::Error } else { EndReason::Eof }; // the last song: does not open, or ends
+        ev(&mut t, 0, DeckEvent::EndFile { reason, error: "x".into() });
+        let last = report(&mut t);
+        assert!(last.contains("state=stopped"), "fails={fails}: {last:?}");
+    }
+}
+
 fn similar(ids: &[&str]) -> Option<Value> {
     ok(json!({"similarSongs": {"song": ids.iter().map(|i| song(i)).collect::<Vec<_>>()}}))
 }

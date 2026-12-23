@@ -44,8 +44,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.compose.viewModel
 import app.rela.R
 import app.rela.core.Rela
 import app.rela.core.Song
@@ -208,21 +206,15 @@ fun Playlist(id: String) {
     val songs = remember(pl) { pl?.songs("entry") ?: emptyList() }
     val user = Rela.player.collectAsStateWithLifecycle().value?.user ?: ""
     val mine = pl != null && pl["owner"].text() == user
-    var busy by remember { mutableStateOf(false) } // one removal at a time: indexes shift after each
     var confirm by remember { mutableStateOf(false) }
-    val keep = viewModel { Kept() }.viewModelScope // a removal's answer also counts when another page is open by then
 
     fun removeAt(i: Int) {
-        if (busy || l.loading || pl == null) return
-        busy = true
-        l.put(pl.without("entry", i)) // what is kept, not only what is shown: back on this page the rows must be the server's
-        keep.launch {
+        if (pl == null) return
+        if (l.failed) return ctx.say(str(R.string.action_failed)) // the rows may not be the server's: pull to refresh first
+        l.edit(pl, pl.without("entry", i)) {
             val ok = Rela.set("updatePlaylist", mapOf("playlistId" to id, "songIndexToRemove" to listOf(i))) != null
-            busy = false
-            if (!ok) {
-                l.put(pl)
-                ctx.say(str(R.string.action_failed))
-            }
+            if (!ok) ctx.say(str(R.string.action_failed))
+            ok
         }
     }
 

@@ -91,15 +91,22 @@ impl Subsonic {
     }
 
     /// The `subsonic-response` object when its status is "ok". A long call (a queue's ids) goes as a form body
-    /// (OpenSubsonic formPost): a proxy may refuse a request line over 8 KB.
+    /// (OpenSubsonic formPost): a proxy may refuse a request line over 8 KB. Where a form does not get through (a server
+    /// that reads only the query, a proxy that refuses a POST or whose redirect drops its body) it goes as a short one.
     pub async fn call(&self, method: &str, params: &[(String, String)]) -> Result<Value, Failure> {
-        let mut url = self.url(method, params);
+        let url = self.url(method, params);
         let query = url.query().unwrap_or("").to_string();
-        if query.len() <= LONG_QUERY {
-            return self.answer(self.http.get(url)).await;
+        if query.len() > LONG_QUERY {
+            let mut bare = url.clone();
+            bare.set_query(None);
+            let form = self.http.post(bare).header("Content-Type", "application/x-www-form-urlencoded").body(query);
+            match self.answer(form).await {
+                // 10: a parameter is missing. The login did not arrive, so nothing was done and a write is not done twice
+                Err(f) if f.code == 10 || (f.code == NOT_SUBSONIC && (400..500).contains(&f.http)) => {}
+                r => return r,
+            }
         }
-        url.set_query(None);
-        self.answer(self.http.post(url).header("Content-Type", "application/x-www-form-urlencoded").body(query)).await
+        self.answer(self.http.get(url)).await
     }
 
     /// The formats this server transcodes to. The Subsonic API has no list, so each is asked for (OpenSubsonic

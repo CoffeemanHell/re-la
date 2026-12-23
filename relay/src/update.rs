@@ -151,8 +151,12 @@ fn update(status: &Path, force: bool) -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     // replaced while this one runs: Linux names the old file "<path> (deleted)"; the path is still where re-with lives
     let exe = exe.to_str().and_then(|p| p.strip_suffix(" (deleted)")).map_or(exe.clone(), std::path::PathBuf::from);
-    if !force && failed_before(&exe, &version) {
-        return Ok(format!("{version} did not come back up last time: waiting for a newer one (--force tries it again); running {}", crate::VERSION));
+    let given_up = || {
+        let why = format!("{version} did not come back up last time: waiting for a newer one (--force tries it again); running {}", crate::VERSION);
+        (!force && failed_before(&exe, &version)).then_some(why)
+    };
+    if let Some(why) = given_up() {
+        return Ok(why);
     }
     if !force && !idle(status) {
         return Ok(format!("{version} is out, but a listen-together session is on (or re-with does not answer): next time"));
@@ -169,7 +173,10 @@ fn update(status: &Path, force: bool) -> Result<String, String> {
     if lock.try_lock().is_err() {
         return Ok("another update is running".into());
     }
-    // another run may have installed something newer since this one started
+    // another run may have tried this version, or installed something newer, since this one started
+    if let Some(why) = given_up() {
+        return Ok(why);
+    }
     if let Some(installed) = version_of(&exe).filter(|v| !newer(&version, v)) {
         return Ok(format!("up to date ({installed} installed)"));
     }

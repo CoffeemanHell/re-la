@@ -406,7 +406,8 @@ impl PlayerCore {
             return;
         }
         let d = &self.decks[self.cur];
-        let song = self.station.is_empty() && self.valid(self.idx);
+        let over = d.id.is_empty() && !self.playing; // the queue's end, or a last song that did not open: it stays current
+        let song = self.station.is_empty() && self.valid(self.idx) && !over;
         let radio = !self.station.is_empty() && !self.radio_id.is_empty() && self.radio_pos_ms > 0.0; // a library track the listener reached
         if song && (d.loading || d.pos < 0.0) {
             return; // wait for the real position
