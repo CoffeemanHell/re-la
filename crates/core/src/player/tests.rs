@@ -1115,6 +1115,85 @@ fn three_errors_stop_playback() {
 }
 
 #[test]
+fn a_failing_last_song_stays_current_and_play_tries_it_again() {
+    let mut t = T::new("last-error");
+    t.c.online = true;
+    t.c.play(songs(2), 1);
+    ev(&mut t, 0, DeckEvent::EndFile { reason: EndReason::Error, error: "x".into() });
+    let s = t.c.snapshot();
+    assert_eq!((s.index, t.current(), s.playing), (1, "s1".into(), false));
+    t.clear();
+    t.c.toggle();
+    assert!(t.has("0 load s1 paused=false"), "{:?}", t.log());
+    // repeat all: the first song comes after it
+    t.c.set_repeat(1);
+    ev(&mut t, 0, DeckEvent::EndFile { reason: EndReason::Error, error: "x".into() });
+    assert_eq!((t.current(), t.c.snapshot().playing), ("s0".into(), true));
+}
+
+#[test]
+fn repeat_one_moves_past_a_song_that_fails() {
+    let mut t = T::new("one-error");
+    t.c.online = true;
+    t.c.play(songs(2), 0);
+    t.c.set_repeat(2);
+    ev(&mut t, 0, DeckEvent::EndFile { reason: EndReason::Error, error: "x".into() });
+    assert_eq!(t.current(), "s1");
+}
+
+#[test]
+fn followers_hear_of_a_skipped_song_and_of_the_queues_end() {
+    let mut t = T::new("end-published");
+    t.c.online = true;
+    t.c.set_option("autoContinue", json!(false));
+    t.c.play(songs(2), 0);
+    let state = |t: &T| {
+        let p = t.published().last().cloned().unwrap();
+        (p["index"].as_i64().unwrap(), p["playing"].as_bool().unwrap(), p["position"].as_f64().unwrap())
+    };
+    ev(&mut t, 0, DeckEvent::EndFile { reason: EndReason::Error, error: "x".into() });
+    assert_eq!(state(&t), (1, true, 0.0));
+    t.at(199.0);
+    t.c.take_jobs();
+    let n = t.published().len();
+    ev(&mut t, 0, eof());
+    assert_eq!(t.published().len(), n, "not at once: a follower a little behind hears its last seconds");
+    t.run(true, |_, _| None);
+    assert_eq!(state(&t), (1, false, 0.0));
+    // a last song that fails says so at once
+    t.c.toggle();
+    ev(&mut t, 0, DeckEvent::EndFile { reason: EndReason::Error, error: "x".into() });
+    assert_eq!(state(&t), (1, false, 0.0));
+}
+
+#[test]
+fn the_third_error_in_a_row_reaches_followers() {
+    let mut t = T::new("errors-published");
+    t.c.online = true;
+    t.c.play(songs(5), 0);
+    for _ in 0..3 {
+        ev(&mut t, 0, DeckEvent::EndFile { reason: EndReason::Error, error: "x".into() });
+    }
+    let p = t.published().last().cloned().unwrap();
+    assert_eq!((p["index"].as_i64(), p["playing"].as_bool()), (Some(2), Some(false)));
+}
+
+#[test]
+fn a_song_removed_during_a_station_leaves_no_place_for_the_next() {
+    let mut t = T::new("station-remove");
+    t.c.play(songs(3), 0);
+    t.at(200.0);
+    t.c.start_station(&station());
+    t.c.remove(1); // another song: the place stays
+    assert_eq!(t.c.snapshot().position, 200.0);
+    t.c.remove(0);
+    t.clear();
+    t.c.toggle();
+    assert_eq!((t.current(), t.c.snapshot().position), ("s2".into(), 0.0));
+    assert!(t.has("0 load s2 paused=true"), "{:?}", t.log());
+}
+
+#[test]
 fn error_before_online_waits() {
     let mut t = T::new("offline-error");
     t.c.play(songs(2), 0);
@@ -1234,6 +1313,27 @@ fn login_saves_after_ping_and_starts_sync() {
     assert_eq!(token, want);
     assert_eq!(t.sync.0.lock().unwrap().started, ["wss://music.example.com/re-with"]);
     assert!(t.c.playback_report);
+}
+
+#[test]
+fn a_plain_relay_under_an_https_server_is_not_connected() {
+    let mut t = T::new("weaker-relay");
+    t.c.set_option("relayUrl", json!("ws://relay.example:4534/"));
+    t.c.login("https://music.example.com", "ana", &fastrand::u64(..).to_string()); // any password will do
+    t.run(false, answers);
+    assert!(t.c.online);
+    assert!(t.sync.0.lock().unwrap().started.is_empty(), "the login must not travel weaker than to the server");
+    let s = t.c.snapshot().status;
+    assert!(s.contains("ws://") && s.contains("wss://"), "{s}");
+}
+
+#[test]
+fn a_theme_sets_known_options_but_not_the_relays_address() {
+    for k in ["columns", "keyNext", "themeBg", "djSmooth"] {
+        assert!(super::theme_may_set(k), "{k}");
+    }
+    assert!(!super::theme_may_set("relayUrl"), "the login goes to that address");
+    assert!(!super::theme_may_set("token") && !super::theme_may_set("relayUrl\n"));
 }
 
 #[test]
@@ -1422,6 +1522,29 @@ fn report_playback_gate_holds() {
     let calls = t.run(false, answers);
     assert!(has_call(&calls, "reportPlayback?mediaId=s0&mediaType=song&positionMs=5000&state=playing"), "{calls:?}");
     assert!(!has_call(&calls, "scrobble?id=s0&submission=false"), "the report is the now playing: {calls:?}");
+}
+
+#[test]
+fn the_end_is_reported_as_stopped() {
+    // the last report once it has held for a second
+    fn report(t: &mut T) -> String {
+        t.c.tick();
+        t.advance(1001.0);
+        t.c.tick();
+        t.run(false, answers).into_iter().rfind(|c| c.starts_with("reportPlayback")).unwrap_or_default()
+    }
+    for fails in [false, true] {
+        let mut t = T::new(if fails { "report-error" } else { "report-end" });
+        t.c.online = true;
+        t.c.playback_report = true;
+        t.c.play(songs(2), if fails { 0 } else { 1 });
+        t.at(5.0);
+        assert!(report(&mut t).contains("state=playing"));
+        let reason = if fails { t.c.jump(1); EndReason::Error } else { EndReason::Eof }; // the last song: does not open, or ends
+        ev(&mut t, 0, DeckEvent::EndFile { reason, error: "x".into() });
+        let last = report(&mut t);
+        assert!(last.contains("state=stopped"), "fails={fails}: {last:?}");
+    }
 }
 
 fn similar(ids: &[&str]) -> Option<Value> {
@@ -2804,9 +2927,64 @@ fn incremental_newest() {
     });
     assert!(has_call(&calls, "getAlbumList2?type=newest&size=50&offset=0"), "{calls:?}");
     let albums: Vec<&String> = calls.iter().filter(|c| c.starts_with("getAlbum?")).collect();
-    assert_eq!(albums, ["getAlbum?id=new1", "getAlbum?id=new2"]);
+    assert_eq!(albums, ["getAlbum?id=new2", "getAlbum?id=new1"], "the oldest first: what is known has nothing missing under it");
     assert!(t.c.dj_brain().index.get("new2-s").is_some());
     assert!(!has_call(&calls, "search3"));
+}
+
+#[test]
+fn an_album_known_by_one_song_does_not_end_the_refresh() {
+    let mut t = indexing("ix-partial");
+    t.set_now(20_000.0 * 86_400_000.0);
+    let day = crate::dj::day(t.c.clock_ms);
+    {
+        let b = t.c.dj_brain();
+        b.index.upsert(&json!({"id": "old", "albumId": "known"}), day);
+        b.index.upsert(&json!({"id": "heard", "albumId": "new1"}), day); // played, or from a DJ pool
+        b.index.full_day = day;
+    }
+    t.c.tick();
+    let calls = t.run(false, |m, q| match m {
+        "getAlbumList2" => ok(json!({"albumList2": {"album": [
+            {"id": "new1", "songCount": 2}, {"id": "new2", "songCount": 1}, {"id": "known", "songCount": 1}, {"id": "older", "songCount": 1}]}})),
+        "getAlbum" => ok(json!({"album": {"song": [song(&format!("{}-s", param(q, "id")))]}})),
+        _ => None,
+    });
+    let albums: Vec<&String> = calls.iter().filter(|c| c.starts_with("getAlbum?")).collect();
+    assert_eq!(albums, ["getAlbum?id=new2", "getAlbum?id=new1"]);
+}
+
+#[test]
+fn an_album_that_did_not_come_is_asked_for_again() {
+    let mut t = indexing("ix-gap");
+    t.set_now(20_000.0 * 86_400_000.0);
+    let day = crate::dj::day(t.c.clock_ms);
+    {
+        let b = t.c.dj_brain();
+        b.index.upsert(&json!({"id": "old", "albumId": "known"}), day);
+        b.index.full_day = day;
+    }
+    let answer = |down: bool| {
+        move |m: &str, q: &[(String, String)]| match m {
+            "getAlbumList2" => ok(json!({"albumList2": {"album": [
+                {"id": "new1", "songCount": 1}, {"id": "new2", "songCount": 1}, {"id": "new3", "songCount": 1}, {"id": "known", "songCount": 1}]}})),
+            "getAlbum" if down && param(q, "id") == "new2" => None,
+            "getAlbum" => {
+                let id = param(q, "id");
+                ok(json!({"album": {"song": [{"id": format!("{id}-s"), "albumId": id}]}}))
+            }
+            _ => None,
+        }
+    };
+    t.c.tick();
+    t.run(false, answer(true));
+    t.advance(16.0 * 60_000.0); // a failed refresh tries again after 15 minutes
+    t.c.tick();
+    t.run(false, answer(false));
+    let ix = &t.c.dj_brain().index;
+    for id in ["new1-s", "new2-s", "new3-s"] {
+        assert!(ix.get(id).is_some(), "{id}");
+    }
 }
 
 #[test]

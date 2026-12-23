@@ -9,7 +9,7 @@ mod state;
 
 pub use actor::{Player, PlayerListener};
 pub use deck::{Deck, DeckEvent, DeckSink, EndReason};
-pub use state::{ApiThen, Changes, Job, PlayerCore, PlayerSnapshot, StationPort, SyncPort};
+pub use state::{ApiThen, Changes, Job, PlayerCore, PlayerSnapshot, StationPort, SyncPort, theme_may_set};
 #[cfg(test)]
 pub(crate) use state::default_options;
 

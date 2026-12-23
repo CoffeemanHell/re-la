@@ -201,6 +201,7 @@ impl SyncMachine {
                     fx.extend(self.end_following("host-left")); // root didn't come back
                 }
                 if matches!(code.as_str(), "auth" | "version" | "replaced") {
+                    fx.extend(self.end_following("host-left")); // nobody to send our buttons to any more
                     fx.push(Effect::GiveUp);
                 }
                 fx.push(Effect::Event(SyncEvent::Failed(code)));
@@ -472,6 +473,21 @@ mod tests {
             assert!(fx.contains(&Effect::Event(SyncEvent::Failed(code.into()))));
         }
         assert!(!m.on_text(r#"{"type":"error","code":"denied"}"#, 0).contains(&Effect::GiveUp));
+    }
+
+    // It never reconnects by itself: a follow left standing would send every button to a closed socket.
+    #[test]
+    fn giving_up_ends_the_follow() {
+        for code in ["auth", "version", "replaced"] {
+            let mut m = SyncMachine::new(false, false);
+            m.on_text(r#"{"type":"welcome","you":"me","now":0}"#, 0);
+            m.on_text(r#"{"type":"following","root":"Ali"}"#, 0);
+            let fx = m.on_text(&format!(r#"{{"type":"error","code":"{code}"}}"#), 0);
+            assert!(m.following().is_empty(), "{code}");
+            assert!(m.can_control());
+            let at = |e: SyncEvent| fx.iter().position(|f| *f == Effect::Event(e.clone())).unwrap();
+            assert!(at(SyncEvent::Ended("host-left".into())) < at(SyncEvent::Failed(code.into())), "the reason stays on the status line");
+        }
     }
 
     #[test]

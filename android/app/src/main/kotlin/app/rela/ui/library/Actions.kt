@@ -53,8 +53,11 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
-/** What a screen fetched. [value] stays while a refresh runs; [failed] when the last fetch failed. */
-class Loaded<T>(val value: T?, val loading: Boolean, val failed: Boolean, val refresh: () -> Unit)
+/** What a screen fetched. [value] stays while a refresh runs; [failed] when the last fetch failed; [edit]: see [LoadState.edit]. */
+class Loaded<T>(
+    val value: T?, val loading: Boolean, val failed: Boolean, val refresh: () -> Unit,
+    val edit: (from: T, to: T, send: suspend () -> Boolean) -> Unit,
+)
 
 /** What a screen keeps while it is on the back stack, one per nav entry; cleared when the entry is popped. */
 class Kept : ViewModel() {
@@ -70,28 +73,58 @@ private fun <T : Any> kept(vararg keys: Any?, make: (CoroutineScope) -> T): T {
     return remember(k) { vm.values.getOrPut(k) { make(vm.viewModelScope) } as T }
 }
 
-private class LoadState<T> {
+/** What [load] keeps of a screen: what it fetched, the fetches that read it and the edits that change it, never two at a time. */
+internal class LoadState<T>(private val scope: CoroutineScope) {
     var value by mutableStateOf<T?>(null)
+        private set
     var loading by mutableStateOf(true)
+        private set
     var failed by mutableStateOf(false)
+        private set
     var gen by mutableIntStateOf(0)
-    var done = -1 // the gen last fetched to the end; a screen gone mid-fetch fetches again when back
+        private set
+    private var done = -1 // the gen last fetched to the end; a screen gone mid-fetch fetches again when back
+    private var editing: Job? = null
+
+    fun refresh() {
+        loading = true
+        gen++
+    }
+
+    suspend fun fetched(fetch: suspend () -> T?) {
+        if (done == gen) return
+        loading = true
+        editing?.join() // an answer from before the edit would bring back what it changed
+        val v = fetch()
+        failed = v == null
+        if (v != null) value = v
+        loading = false
+        done = gen
+    }
+
+    /**
+     * Shows [to] in place of [from] at once and asks the server with [send]; the screen may be gone when it answers.
+     * Refused, [from] is back and read again: the answer may be lost, not the edit. Does nothing while [from] may not be what
+     * the server has: another edit or a fetch is on its way, the last fetch failed, or [from] is no longer the value.
+     */
+    fun edit(from: T, to: T, send: suspend () -> Boolean) {
+        if (loading || failed || value !== from || editing?.isActive == true) return
+        value = to
+        editing = scope.launch {
+            if (!send()) {
+                value = from
+                refresh()
+            }
+        }
+    }
 }
 
 /** Runs [fetch] when the screen first shows (again for new [keys]) and on refresh. A gone screen drops its reply. */
 @Composable
 fun <T : Any> load(vararg keys: Any?, fetch: suspend () -> T?): Loaded<T> {
-    val st = kept(*keys) { LoadState<T>() }
-    LaunchedEffect(st, st.gen) {
-        if (st.done == st.gen) return@LaunchedEffect
-        st.loading = true
-        val v = fetch()
-        st.failed = v == null
-        if (v != null) st.value = v
-        st.loading = false
-        st.done = st.gen
-    }
-    return Loaded(st.value, st.loading, st.failed) { st.gen++ }
+    val st = kept(*keys) { scope -> LoadState<T>(scope) }
+    LaunchedEffect(st, st.gen) { st.fetched(fetch) }
+    return Loaded(st.value, st.loading, st.failed, st::refresh, st::edit)
 }
 
 /** A list fetched [size] at a time while scrolling (albums, tracks). */

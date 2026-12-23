@@ -20,6 +20,11 @@ pub fn relay_url(server: &str, override_url: &str) -> String {
     u.to_string()
 }
 
+/// `relay` (a WebSocket address) would carry the login unencrypted although the server itself is https.
+pub fn weaker(server: &str, relay: &str) -> bool {
+    server.trim_start().to_ascii_lowercase().starts_with("https:") && url::Url::parse(relay).is_ok_and(|u| u.scheme() == "ws")
+}
+
 /// One clock sample: client send ms, relay ms, client receive ms.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ClockSample {

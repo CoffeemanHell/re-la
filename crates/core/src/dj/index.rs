@@ -150,7 +150,8 @@ pub struct Index {
     word_ids: HashMap<String, u32>,
     pub songs: Vec<Song>,
     by_id: HashMap<String, usize>,
-    albums: HashSet<u32>,
+    /// Songs per album.
+    albums: HashMap<u32, usize>,
     /// votes per artist and language: strong clues count 3, weak ones 1
     artist_lang: HashMap<u32, HashMap<u32, u32>>,
     /// Day of the last complete library walk.
@@ -179,7 +180,7 @@ impl Index {
             words: f.words,
             songs: vec![],
             by_id: HashMap::new(),
-            albums: HashSet::new(),
+            albums: HashMap::new(),
             artist_lang: HashMap::new(),
             full_day: f.full_day,
         };
@@ -223,7 +224,6 @@ impl Index {
     }
 
     fn put(&mut self, s: Song) {
-        self.albums.insert(s.album);
         let vote = |ix: &mut Index, s: &Song, sign: i64| {
             let (lang, n) = if s.lang != 0 { (s.lang, 3) } else { (s.lang_hint, 1) };
             if lang == 0 {
@@ -237,10 +237,12 @@ impl Index {
             }
         };
         vote(self, &s, 1);
+        *self.albums.entry(s.album).or_default() += 1;
         match self.by_id.get(&s.id) {
             Some(&i) => {
                 let old = std::mem::replace(&mut self.songs[i], s);
                 vote(self, &old, -1);
+                *self.albums.entry(old.album).or_default() -= 1;
             }
             None => {
                 self.by_id.insert(s.id.clone(), self.songs.len());
@@ -310,7 +312,7 @@ impl Index {
             word_ids: HashMap::new(),
             songs: self.songs.clone(),
             by_id: HashMap::new(),
-            albums: HashSet::new(),
+            albums: HashMap::new(),
             artist_lang: HashMap::new(),
             full_day: self.full_day,
         }
@@ -320,8 +322,9 @@ impl Index {
         self.by_id.get(id).map(|&i| &self.songs[i])
     }
 
-    pub fn has_album(&self, album_id: &str) -> bool {
-        self.word_id(album_id).is_some_and(|w| self.albums.contains(&w))
+    /// At least this many songs of the album: one song alone may have come from a DJ pool or from being played.
+    pub fn has_album(&self, album_id: &str, songs: usize) -> bool {
+        self.word_id(album_id).is_some_and(|w| self.albums.get(&w).is_some_and(|&n| n >= songs))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -405,7 +408,21 @@ mod tests {
         assert_eq!(names(&s.moods), ["dark"]);
         assert_eq!((s.bpm, s.year, s.starred, s.rating), (120, 1982, true, 4));
         assert_eq!(s.created_day, 20_758); // 2026-11-01
-        assert!(ix.has_album("al9") && !ix.has_album("al1"));
+        assert!(ix.has_album("al9", 1) && !ix.has_album("al1", 1));
+    }
+
+    #[test]
+    fn songs_of_an_album_are_counted() {
+        let mut ix = Index::open(tmp("albums"));
+        let on = |id: &str, album: &str| json!({"id": id, "albumId": album});
+        for (id, album) in [("a", "al1"), ("b", "al1"), ("b", "al1"), ("c", "al2")] {
+            ix.upsert(&on(id, album), 1);
+        }
+        assert!(ix.has_album("al1", 2) && !ix.has_album("al1", 3), "the same song again counts once");
+        ix.upsert(&on("b", "al2"), 1); // moved
+        assert!(!ix.has_album("al1", 2) && ix.has_album("al2", 2));
+        ix.retain(&["a".to_string()].into());
+        assert!(ix.has_album("al1", 1) && !ix.has_album("al2", 1));
     }
 
     #[test]
@@ -511,7 +528,7 @@ mod tests {
         assert_eq!((ix.songs.len(), ix.full_day, ix.is_empty()), (2, 9, false));
         assert_eq!(ix.word(ix.get("y").unwrap().genres[0]), "Rock");
         assert_eq!(ix.lang(ix.get("y").unwrap()), ix.word_id("tr").unwrap());
-        assert!(ix.has_album("al1"));
+        assert!(ix.has_album("al1", 1) && !ix.has_album("al1", 99));
     }
 
     #[test]

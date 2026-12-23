@@ -280,6 +280,11 @@ pub(crate) fn default_options() -> Map<String, Value> {
     o
 }
 
+/// Options a theme may set: those re-la has, but not the relay's address. The login goes there, and themes never see it.
+pub fn theme_may_set(key: &str) -> bool {
+    key != "relayUrl" && default_options().contains_key(key)
+}
+
 pub struct PlayerCore {
     /// Wall clock in ms, set by whoever drives the core before each call.
     pub clock_ms: f64,
@@ -1049,6 +1054,9 @@ impl PlayerCore {
             return;
         }
         self.swap = None;
+        if i == self.idx {
+            self.resume_pos = 0.0; // where it was says nothing about the song a station gives way to
+        }
         Arc::make_mut(&mut self.queue).remove(i as usize);
         if i < self.idx {
             self.idx -= 1;

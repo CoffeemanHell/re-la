@@ -31,7 +31,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,6 +51,7 @@ import app.rela.core.length
 import app.rela.core.listOf
 import app.rela.core.songs
 import app.rela.core.text
+import app.rela.core.without
 import app.rela.plural
 import app.rela.str
 import app.rela.ui.Cover
@@ -203,23 +203,18 @@ fun Playlist(id: String) {
     val scope = rememberCoroutineScope()
     val l = load(id) { getObj("getPlaylist", mapOf("id" to id), "playlist") }
     val pl = l.value
-    val songs = remember(pl) { mutableStateListOf<Song>().apply { addAll(pl?.songs("entry") ?: emptyList()) } }
+    val songs = remember(pl) { pl?.songs("entry") ?: emptyList() }
     val user = Rela.player.collectAsStateWithLifecycle().value?.user ?: ""
     val mine = pl != null && pl["owner"].text() == user
-    var busy by remember { mutableStateOf(false) } // one removal at a time: indexes shift after each
     var confirm by remember { mutableStateOf(false) }
 
     fun removeAt(i: Int) {
-        if (busy) return
-        busy = true
-        val s = songs.removeAt(i)
-        scope.launch {
+        if (pl == null) return
+        if (l.failed) return ctx.say(str(R.string.action_failed)) // the rows may not be the server's: pull to refresh first
+        l.edit(pl, pl.without("entry", i)) {
             val ok = Rela.set("updatePlaylist", mapOf("playlistId" to id, "songIndexToRemove" to listOf(i))) != null
-            busy = false
-            if (!ok) {
-                songs.add(i, s)
-                ctx.say(str(R.string.action_failed))
-            }
+            if (!ok) ctx.say(str(R.string.action_failed))
+            ok
         }
     }
 
@@ -232,9 +227,9 @@ fun Playlist(id: String) {
                     Hero(
                         pl["coverArt"].text(), coverShape(LocalLook.current.coverShape), pl["name"].text(), pl["comment"].text(),
                         sub = plural(R.plurals.n_songs, songs.size) + " · " + length(songs.sumOf { it.duration }),
-                    ) { PlayButtons(songs.toList()) }
+                    ) { PlayButtons(songs) }
                 }
-                itemsIndexed(songs) { i, s -> SongRow(s, { play(songs.toList(), i) }, remove = if (mine) ({ removeAt(i) }) else null, card = true) }
+                itemsIndexed(songs) { i, s -> SongRow(s, { play(songs, i) }, remove = if (mine) ({ removeAt(i) }) else null, card = true) }
             }
         }
     }

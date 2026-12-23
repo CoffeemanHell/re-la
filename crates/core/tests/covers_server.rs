@@ -14,6 +14,7 @@ struct Fake {
     cache_control: String,
     etag: Option<String>,
     size: usize,
+    instead: Option<(&'static str, &'static [u8])>, // content type and body, with status 200
     requests: Vec<Option<String>>, // If-None-Match of each request
 }
 type Shared = Arc<Mutex<Fake>>;
@@ -22,6 +23,9 @@ async fn cover(State(f): State<Shared>, headers: HeaderMap) -> Response {
     let mut f = f.lock().unwrap();
     let inm = headers.get("if-none-match").map(|v| v.to_str().unwrap().to_string());
     f.requests.push(inm.clone());
+    if let Some((kind, body)) = f.instead {
+        return ([("content-type", kind)], body).into_response();
+    }
     if inm.is_some() && inm == f.etag {
         return StatusCode::NOT_MODIFIED.into_response();
     }
@@ -42,7 +46,7 @@ struct Server {
 }
 
 async fn server(cache_control: &str, etag: Option<&str>, size: usize) -> Server {
-    let fake: Shared = Arc::new(Mutex::new(Fake { cache_control: cache_control.into(), etag: etag.map(str::to_string), size, requests: vec![] }));
+    let fake: Shared = Arc::new(Mutex::new(Fake { cache_control: cache_control.into(), etag: etag.map(str::to_string), size, instead: None, requests: vec![] }));
     let app = Router::new().route("/rest/getCoverArt", get(cover)).with_state(fake.clone());
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", l.local_addr().unwrap());
@@ -118,6 +122,32 @@ async fn offline_serves_stale() {
     s.task.abort();
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert_eq!(c.get(&http(), &s.url("a", "t"), false).await, Some(a));
+}
+
+#[tokio::test]
+async fn an_error_page_with_status_200_is_no_cover() {
+    let s = server("no-cache", None, 10).await;
+    let c = CoverCache::open(fresh("failed"), 1 << 20);
+    let a = c.get(&http(), &s.url("a", "t"), false).await.unwrap();
+    for f in [
+        ("application/json", &br#"{"subsonic-response":{"status":"failed","error":{"code":0,"message":"busy"}}}"#[..]),
+        ("application/xml; charset=utf-8", b"\n<subsonic-response status=\"failed\"/>"),
+        ("text/html", b"<html>gateway</html>"),
+    ] {
+        s.fake.lock().unwrap().instead = Some(f);
+        assert_eq!(c.get(&http(), &s.url("a", "t"), false).await, Some(a.clone()), "{}: the cover it had", f.0);
+        assert_eq!(c.get(&http(), &s.url("b", "t"), false).await, None, "{}", f.0);
+    }
+}
+
+#[tokio::test]
+async fn a_picture_counts_whatever_its_type_says() {
+    let s = server("no-cache", None, 10).await;
+    let c = CoverCache::open(fresh("types"), 1 << 20);
+    for f in [("image/png", &b"\x89PNG\r\n"[..]), ("text/plain", b"\x89PNG\r\n"), ("image/svg+xml", b"<svg/>")] {
+        s.fake.lock().unwrap().instead = Some(f);
+        assert_eq!(c.get(&http(), &s.url(&f.0.replace('/', "-"), "t"), false).await.as_deref(), Some(f.1), "{}", f.0);
+    }
 }
 
 #[tokio::test]

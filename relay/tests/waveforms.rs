@@ -15,18 +15,20 @@ use std::time::Duration;
 use tokio::net::TcpListener;
 
 const PASSWORD: &str = "pw";
+const NO_SIZE: u64 = u64::MAX;
 
 #[derive(Default)]
 struct Lib {
     scanning: bool,
     last_scan: String,
-    songs: Vec<(String, u64, String)>, // id, size, suffix
+    songs: Vec<(String, u64, String)>, // id, size (NO_SIZE: the row has none), suffix
     audio: HashMap<String, Vec<u8>>,
     fail_search: bool,
     downloads_off: bool,
     downloads: usize,
     hidden: Vec<String>, // getSong says "not found", search3 leaves out for "ana" (another user's library)
     crash: Option<String>, // download of this id drops the connection (Navidrome going away)
+    cut: Option<String>,   // download of this id breaks off in the middle (a file the disk can't read), Navidrome stays up
     listings: usize,       // of the transcoding profiles
     scan_on_list: bool,    // a scan starts while search3 is being read
 }
@@ -79,7 +81,7 @@ async fn search3(State(l): State<Shared>, Query(q): Q) -> Response {
         .take(n)
         .take(if shifted { l.songs.len() - 1 } else { usize::MAX })
         .filter(|s| q["u"] != "ana" || !l.hidden.contains(&s.0))
-        .map(|(id, size, suffix)| json!({"id": id, "title": id, "size": size, "suffix": suffix, "albumId": "al"}))
+        .map(|(id, size, suffix)| json!({"id": id, "title": id, "size": (*size != NO_SIZE).then_some(size), "suffix": suffix, "albumId": "al"}))
         .collect();
     ok(json!({"searchResult3": {"song": page}}))
 }
@@ -97,6 +99,16 @@ async fn download(State(l): State<Shared>, Query(q): Q) -> Response {
         panic!("stub Navidrome drops the connection"); // hyper closes it without an answer
     }
     l.downloads += 1;
+    if l.cut.as_ref() == Some(&q["id"]) {
+        let parts = futures_util::stream::unfold(0, |n| async move {
+            if n == 0 {
+                return Some((Ok(vec![0u8; 100]), 1));
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await; // the first part is on its way
+            Some((Err(std::io::Error::other("bad sector")), 2))
+        });
+        return ([("content-type", "audio/flac")], axum::body::Body::from_stream(parts)).into_response();
+    }
     match l.audio.get(&q["id"]) {
         Some(b) => ([("content-type", "audio/flac")], b.clone()).into_response(),
         None => failed(70),
@@ -362,6 +374,21 @@ async fn pages_through_the_library() {
     assert_eq!(songs[1099].key.suffix, "mp3");
 }
 
+#[tokio::test]
+async fn rows_left_out_do_not_shift_the_pages() {
+    let mut l = Lib::default();
+    for i in 0..1100 {
+        l.songs.push((format!("s{i}"), if i < 500 { NO_SIZE } else { i }, "mp3".into())); // a whole page without sizes
+    }
+    l.songs.push(("s1099".into(), 1099, "mp3".into())); // a row that comes twice
+    let base = navidrome(Arc::new(Mutex::new(l))).await;
+    let nd = Navidrome::new(reqwest::Client::new(), base, account());
+    let songs = tokio::time::timeout(Duration::from_secs(10), nd.songs()).await.expect("the listing ends").unwrap();
+    let ids: Vec<&str> = songs.iter().map(|s| s.id.as_str()).collect();
+    let want: Vec<String> = (500..1100).map(|i| format!("s{i}")).collect();
+    assert_eq!(ids, want, "each song once");
+}
+
 /// The relay with waveforms on; returns its base URL and the waveform folder.
 async fn relay(name: &str, lib: Shared) -> (String, PathBuf) {
     let base = navidrome(lib).await;
@@ -438,6 +465,22 @@ async fn navidrome_going_away_mid_pass_is_retried_without_a_new_scan() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     lib.lock().unwrap().crash = None; // back, same lastScan
     until(&dir, &["a", "b"]).await;
+}
+
+#[tokio::test]
+async fn a_song_that_breaks_off_does_not_stop_the_pass() {
+    let src = temp("cut-src");
+    let lib = new_lib(&src, &[("a", "flac", 0.5), ("b", "flac", 0.25)]);
+    lib.lock().unwrap().cut = Some("a".into());
+    let base = navidrome(lib).await;
+    let dir = temp("cut").join("waveforms");
+    let cfg = WaveformConfig { dir: dir.clone(), account: account(), ffmpeg: "ffmpeg".into(), poll: Duration::from_millis(100), workers: 1 };
+    let progress: Arc<Mutex<re_with::status::Progress>> = Default::default();
+    let _store = start(cfg, reqwest::Client::new(), base, progress.clone()).unwrap();
+    until(&dir, &["b"]).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let v = progress.lock().unwrap().json(None, None);
+    assert_eq!((v["phase"].as_str(), v["failed"].as_u64()), (Some("current"), Some(1)), "{v}");
 }
 
 #[tokio::test]

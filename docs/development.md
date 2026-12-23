@@ -126,7 +126,9 @@ settings in `%APPDATA%\re-la\re-la.ini`, brought over once from the C++ app's re
   the key above) and `rela-android-debug` artifacts.
 - `security.yml` runs `cargo deny check` (dependencies: known holes, licenses, sources; rules in `deny.toml`) and zizmor
   (the workflows), when they change and every Monday. Actions are pinned to commits; Dependabot moves the pins.
-- Every push to `main` that changes the app publishes a release: the last `v*` tag's last number goes up by one.
+- Every push to `main` that changes the app publishes a release: the last `v*` tag's last number goes up by one. What
+  counts is the change since the last published release, so a push whose run a newer push cancelled is in the newer
+  one's release, and a tag whose run failed does not hide its changes.
 - To pick a version yourself, push a tag: `git tag v0.1.0 && git push origin v0.1.0`. Tags with a dash (`-alpha`) are pre-releases.
 
 ## Relay protocol (v1)

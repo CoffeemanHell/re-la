@@ -66,6 +66,13 @@ fn error(code: &str) -> Message {
 }
 
 impl Shared {
+    /// Changes the hub and sends what comes of it, still under the hub's lock: a state another connection makes later
+    /// never leaves before this one.
+    fn step(&self, change: impl FnOnce(&mut Hub) -> Vec<Out>) {
+        let mut hub = self.hub.lock().unwrap();
+        self.dispatch(change(&mut hub));
+    }
+
     /// A full outbox drops the connection at once: its writer is aborted, so its loop ends and cleans up.
     fn dispatch(&self, out: Vec<Out>) {
         let mut conns = self.conns.lock().unwrap();
@@ -130,8 +137,7 @@ pub fn app(cfg: Config) -> Router {
         let mut every = interval(Duration::from_secs(1));
         loop {
             every.tick().await;
-            let out = ticker.hub.lock().unwrap().tick(now());
-            ticker.dispatch(out);
+            ticker.step(|h| h.tick(now()));
         }
     });
     Router::new().route("/", get(upgrade)).with_state(shared).merge(waveforms).merge(transcodings)
@@ -175,8 +181,7 @@ async fn connection(s: Arc<Shared>, socket: WebSocket) {
         }
     });
     s.conns.lock().unwrap().insert(id, (out_tx, writer.abort_handle()));
-    let out = s.hub.lock().unwrap().join(id, &u, hidden, now());
-    s.dispatch(out);
+    s.step(|h| h.join(id, &u, hidden, now()));
 
     let mut ping = interval_at(Instant::now() + PING_EVERY, PING_EVERY);
     let mut missed = 0;
@@ -189,8 +194,7 @@ async fn connection(s: Arc<Shared>, socket: WebSocket) {
                         continue;
                     }
                     let Ok(msg) = serde_json::from_str::<In>(&t) else { continue }; // unknown or malformed: ignored
-                    let out = s.hub.lock().unwrap().handle(id, msg, now());
-                    s.dispatch(out);
+                    s.step(|h| h.handle(id, msg, now()));
                 }
                 Some(Ok(Message::Pong(_))) => missed = 0,
                 Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
@@ -211,6 +215,33 @@ async fn connection(s: Arc<Shared>, socket: WebSocket) {
     }
     writer.abort(); // it may be stuck on a peer that stopped reading
     s.conns.lock().unwrap().remove(&id);
-    let out = s.hub.lock().unwrap().disconnect(id, now());
-    s.dispatch(out);
+    s.step(|h| h.disconnect(id, now()));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn messages_leave_in_the_order_the_hub_made_them() {
+        const EACH: u64 = 20_000;
+        let s = Shared {
+            hub: Mutex::new(Hub::new()),
+            conns: Mutex::new(HashMap::new()),
+            next_id: AtomicU64::new(1),
+            http: reqwest::Client::new(),
+            navidrome: String::new(),
+        };
+        let (tx, mut rx) = channel(4 * EACH as usize);
+        s.conns.lock().unwrap().insert(1, (tx, tokio::spawn(async {}).abort_handle()));
+        let made = AtomicU64::new(0);
+        std::thread::scope(|t| {
+            for _ in 0..4 {
+                t.spawn(|| (0..EACH).for_each(|_| s.step(|_| vec![Out::To(1, json!(made.fetch_add(1, Ordering::Relaxed)))])));
+            }
+        });
+        for want in 0..4 * EACH {
+            assert_eq!(rx.recv().await, Some(text(json!(want))));
+        }
+    }
 }

@@ -59,6 +59,9 @@ pub fn subsonic_url(l: &Login, method: &str, params: &[(String, String)]) -> Opt
     url::Url::parse(&format!("{}/rest/{method}?{}", l.server, encode_query(&q))).ok()
 }
 
+/// Bytes of query a call may have and still be a GET.
+const LONG_QUERY: usize = 4000;
+
 /// The transcodes a phone plays and a bitrate makes smaller.
 pub const TRANSCODES: [&str; 4] = ["opus", "mp3", "aac", "ogg"];
 
@@ -87,9 +90,23 @@ impl Subsonic {
         &self.http
     }
 
-    /// The `subsonic-response` object when its status is "ok".
+    /// The `subsonic-response` object when its status is "ok". A long call (a queue's ids) goes as a form body
+    /// (OpenSubsonic formPost): a proxy may refuse a request line over 8 KB. Where a form does not get through (a server
+    /// that reads only the query, a proxy that refuses a POST or whose redirect drops its body) it goes as a short one.
     pub async fn call(&self, method: &str, params: &[(String, String)]) -> Result<Value, Failure> {
-        self.answer(self.http.get(self.url(method, params))).await
+        let url = self.url(method, params);
+        let query = url.query().unwrap_or("").to_string();
+        if query.len() > LONG_QUERY {
+            let mut bare = url.clone();
+            bare.set_query(None);
+            let form = self.http.post(bare).header("Content-Type", "application/x-www-form-urlencoded").body(query);
+            match self.answer(form).await {
+                // 10: a parameter is missing. The login did not arrive, so nothing was done and a write is not done twice
+                Err(f) if f.code == 10 || (f.code == NOT_SUBSONIC && (400..500).contains(&f.http)) => {}
+                r => return r,
+            }
+        }
+        self.answer(self.http.get(url)).await
     }
 
     /// The formats this server transcodes to. The Subsonic API has no list, so each is asked for (OpenSubsonic

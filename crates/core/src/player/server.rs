@@ -4,7 +4,7 @@ use crate::queue::{apply_rating, apply_star, for_themes, login_error, next_index
 use crate::i18n::{english, tr};
 use crate::subsonic::Login;
 use crate::subwave::SubwaveSnapshot;
-use crate::sync::{SyncEvent, relay_url};
+use crate::sync::{SyncEvent, relay_url, weaker};
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -128,7 +128,14 @@ impl PlayerCore {
             c.fresh = false;
             c.set_status(plain_http_warning(&l.server)); // connected: nothing to say, unless the link is readable
             let relay = relay_url(&l.server, &text(c.options.get("relayUrl").unwrap_or(&Value::Null)));
-            c.sync.start(relay, l.user, l.token, l.salt);
+            if weaker(&l.server, &relay) {
+                c.set_status(tr(
+                    "Birlikte dinleme kapalı: sunucu https iken relay adresi ws:// olamaz, wss:// olmalı (giriş bilgisi şifresiz giderdi)",
+                    "Listening together is off: with an https server the relay address can't be ws://, it must be wss:// (your login would go unencrypted)",
+                ));
+            } else {
+                c.sync.start(relay, l.user, l.token, l.salt);
+            }
             c.restore_queue();
             c.gains_fetch(); // the saved queue's song was opened offline, with none asked for
             c.api("getOpenSubsonicExtensions", vec![], true, move |c, r| {

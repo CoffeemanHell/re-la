@@ -2,7 +2,7 @@
 use super::deck::{DeckEvent, EndReason};
 use super::state::PlayerCore;
 use crate::i18n::tr;
-use crate::queue::{Drift, drift_action, insert_songs, play_report, scrobble_due, similar_append, text};
+use crate::queue::{Drift, drift_action, insert_songs, next_index, play_report, scrobble_due, similar_append, text};
 use crate::dj::{Knobs, extra_ids, pick};
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -158,21 +158,33 @@ impl PlayerCore {
                     self.failed = 0;
                     self.held = self.songs.held();
                     if let Some(i) = (self.idx + 1..self.queue.len() as i64).find(|i| self.holds(*i)) {
-                        return self.load(i, 0.0); // the network went away: what is on disk still plays
+                        self.load(i, 0.0); // the network went away: what is on disk still plays
+                    } else {
+                        self.decks[k].id.clear(); // play opens this song again (toggle)
+                        self.set_playing(false);
                     }
-                    self.decks[k].id.clear(); // play opens this song again (toggle)
-                    self.set_playing(false);
-                    return;
+                    return self.publish();
                 }
-                self.load(self.idx + 1, 0.0);
+                // repeat one moves on too: this song would only fail again
+                let n = next_index(self.idx, self.queue.len() as i64, i32::from(self.repeat == 1));
+                if n >= 0 {
+                    self.load(n, 0.0);
+                } else {
+                    self.failed = 0;
+                    self.decks[k].id.clear(); // the last song: it stays, and play tries it again (toggle)
+                    self.set_playing(false);
+                }
+                self.publish();
             }
             EndReason::Eof => {
                 if self.upcoming() >= 0 {
                     self.advance();
                 } else {
                     self.heard(true); // nothing comes after it to make way for
-                    self.decks[k].id.clear(); // the deck is empty: play opens the song again (toggle)
+                    self.decks[k].id.clear(); // the deck is empty: play opens the song again (toggle), from its start
+                    self.decks[k].pos = -1.0;
                     self.set_playing(false);
+                    self.timer(3000, |c| c.publish()); // as after a song change: followers a little behind hear the end
                 }
             }
             _ => {}
@@ -394,7 +406,8 @@ impl PlayerCore {
             return;
         }
         let d = &self.decks[self.cur];
-        let song = self.station.is_empty() && self.valid(self.idx);
+        let over = d.id.is_empty() && !self.playing; // the queue's end, or a last song that did not open: it stays current
+        let song = self.station.is_empty() && self.valid(self.idx) && !over;
         let radio = !self.station.is_empty() && !self.radio_id.is_empty() && self.radio_pos_ms > 0.0; // a library track the listener reached
         if song && (d.loading || d.pos < 0.0) {
             return; // wait for the real position
@@ -586,7 +599,7 @@ impl PlayerCore {
         if (never || stale) && !mobile {
             self.index_page(0, HashSet::new());
         } else {
-            self.index_newest(0);
+            self.index_newest(0, vec![]);
         }
     }
 
@@ -900,8 +913,9 @@ impl PlayerCore {
         });
     }
 
-    /// Newest albums first, a page of 50 at a time, until one the index already has (20 pages at most).
-    fn index_newest(&mut self, page: usize) {
+    /// Newest albums first, a page of 50 at a time, until one the index has whole (20 pages at most); then the ones before
+    /// it, `todo`, the oldest first: when one does not come, the next refresh goes on from there.
+    fn index_newest(&mut self, page: usize, mut todo: Vec<String>) {
         const SIZE: usize = 50;
         let generation = self.generation;
         let off = (page * SIZE).to_string();
@@ -912,40 +926,31 @@ impl PlayerCore {
             let Some(r) = r else { return c.index_done(false) };
             let albums = r["albumList2"]["album"].as_array().cloned().unwrap_or_default();
             let ix = &c.dj_brain().index;
-            let mut todo = vec![];
-            let mut known = false;
             for a in &albums {
                 let id = text(&a["id"]);
-                if ix.has_album(&id) {
-                    known = true;
-                    break;
+                if ix.has_album(&id, a["songCount"].as_u64().unwrap_or(1).max(1) as usize) {
+                    return c.index_albums(todo);
                 }
                 todo.push(id);
             }
-            let more = !known && albums.len() == SIZE && page + 1 < 20;
-            c.index_albums(todo, more.then_some(page + 1));
+            if albums.len() == SIZE && page + 1 < 20 { c.index_newest(page + 1, todo) } else { c.index_albums(todo) }
         });
     }
 
-    fn index_albums(&mut self, mut todo: Vec<String>, next_page: Option<usize>) {
-        if todo.is_empty() {
-            return match next_page {
-                Some(p) => self.index_newest(p),
-                None => self.index_done(true),
-            };
-        }
-        let id = todo.remove(0);
+    fn index_albums(&mut self, mut todo: Vec<String>) {
+        let Some(id) = todo.pop() else { return self.index_done(true) };
         let generation = self.generation;
         self.api("getAlbum", q(&[("id", &id)]), true, move |c, r| {
             if generation != c.generation {
                 return c.index_busy = false;
             }
+            let Some(r) = r else { return c.index_done(false) };
             let day = crate::dj::day(c.clock_ms);
             let ix = &mut c.dj_brain().index;
-            for s in r.as_ref().and_then(|r| r["album"]["song"].as_array()).into_iter().flatten() {
+            for s in r["album"]["song"].as_array().into_iter().flatten() {
                 ix.upsert(s, day);
             }
-            c.index_albums(todo, next_page);
+            c.index_albums(todo);
         });
     }
 }

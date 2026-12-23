@@ -76,7 +76,8 @@ newer builds always count up (a local build says `0.2.0-dev`). `re-with status` 
 
 `re-with update` (as root) installs the newest release if it is newer than the running one: it checks the sha256,
 that the new binary runs and names the expected version, keeps the old one as `/usr/local/bin/re-with.prev`, restarts
-`re-with` and waits for it to answer with the new version; otherwise it puts the old one back and restarts again.
+`re-with` and waits for it to answer with the new version; otherwise it puts the old one back and restarts again,
+and later runs skip that version (written to `/usr/local/bin/.re-with.failed`) until a newer one is out or `--force` is given.
 While a listen-together session is on, or re-with runs but does not answer, it waits for the next run (`--force` does not; a restart drops every session,
 apps reconnect in seconds). The timer runs it every hour:
 
