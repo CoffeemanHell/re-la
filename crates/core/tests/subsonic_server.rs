@@ -1,7 +1,7 @@
 //! The Subsonic client against a fake server (axum): token auth, failures, the QML guards.
 use axum::Router;
 use axum::extract::{Path, RawQuery, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use rela_core::queue::{NO_SERVER, NOT_SUBSONIC};
 use rela_core::subsonic::{Login, Subsonic};
@@ -10,7 +10,18 @@ use std::sync::{Arc, Mutex};
 
 type Log = Arc<Mutex<Vec<(String, String)>>>; // (method, raw query)
 
-async fn handle(State(log): State<Log>, Path(method): Path<String>, RawQuery(q): RawQuery, body: axum::body::Bytes) -> Response {
+async fn handle(State(log): State<Log>, Path(method): Path<String>, RawQuery(q): RawQuery, headers: HeaderMap, body: axum::body::Bytes) -> Response {
+    let kind = headers.get("content-type").map(|v| v.to_str().unwrap().to_string());
+    if method == "savePlayQueue" {
+        // as behind nginx: a request line over 8 KB is refused; Navidrome reads a form body like the query (formPost)
+        let q = q.unwrap_or_default();
+        if q.len() > 8000 {
+            return (StatusCode::URI_TOO_LONG, "414").into_response();
+        }
+        let all = [q, String::from_utf8(body.to_vec()).unwrap()].concat();
+        log.lock().unwrap().push((method, format!("{} {all}", kind.unwrap_or_default())));
+        return axum::Json(json!({"subsonic-response": {"status": "ok"}})).into_response();
+    }
     log.lock().unwrap().push((method.clone(), q.unwrap_or_default()));
     let ok = |extra: Value| {
         let mut r = json!({"status": "ok", "version": "1.16.1"});
@@ -147,6 +158,21 @@ async fn list_params_repeat() {
     let (_, q) = log.lock().unwrap().last().unwrap().clone();
     assert_eq!(q.matches("songIdToAdd=").count(), 2);
     assert!(q.contains("name=R%26B%20%2B%20%C5%9Eark%C4%B1"), "{q}");
+}
+
+#[tokio::test]
+async fn a_long_call_goes_in_the_body() {
+    let (url, log) = server().await;
+    let s = Subsonic::new(Login::from_password(&url, "ana", "b").unwrap());
+    let ids = |n: usize| (0..n).map(|i| ("id".to_string(), format!("{i:022}"))).collect::<Vec<_>>();
+    s.call("savePlayQueue", &ids(3)).await.unwrap();
+    s.call("savePlayQueue", &ids(1000)).await.unwrap();
+    let log = log.lock().unwrap();
+    assert!(log[0].1.starts_with(" id="), "a short one stays a GET: {}", log[0].1);
+    let long = &log[1].1;
+    assert!(long.starts_with("application/x-www-form-urlencoded id="), "{}", &long[..80]);
+    assert_eq!(long.matches("id=").count(), 1000);
+    assert!(long.contains("&u=ana&") && long.contains(&format!("&t={}&", s.login().token)) && long.ends_with("&f=json"));
 }
 
 #[tokio::test]

@@ -50,6 +50,12 @@ fn header(headers: &reqwest::header::HeaderMap, name: &str) -> Option<String> {
     headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_string)
 }
 
+/// A Subsonic error comes as JSON or XML with status 200, a proxy's page as HTML: no picture.
+fn error_page(headers: &reqwest::header::HeaderMap) -> bool {
+    let t = header(headers, "content-type").unwrap_or_default().to_lowercase();
+    !t.starts_with("image/") && (t.starts_with("text/") || t.contains("json") || t.contains("xml"))
+}
+
 impl CoverCache {
     /// `dir` is created; a sibling `covers` folder (the old Qt disk cache) is deleted.
     pub fn open(dir: PathBuf, cap_bytes: u64) -> CoverCache {
@@ -135,8 +141,8 @@ impl CoverCache {
             }
         }
         let resp = match req.send().await {
-            Ok(r) => r,
-            Err(_) => return cached.map(|(b, _)| b),
+            Ok(r) if !error_page(r.headers()) => r,
+            _ => return cached.map(|(b, _)| b),
         };
         let (keep, fresh) = freshness(resp.headers());
         let etag = header(resp.headers(), "etag");

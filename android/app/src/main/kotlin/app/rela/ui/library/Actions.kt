@@ -53,8 +53,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
-/** What a screen fetched. [value] stays while a refresh runs; [failed] when the last fetch failed. */
-class Loaded<T>(val value: T?, val loading: Boolean, val failed: Boolean, val refresh: () -> Unit)
+/** What a screen fetched. [value] stays while a refresh runs; [failed] when the last fetch failed. [put] changes what is kept. */
+class Loaded<T>(val value: T?, val loading: Boolean, val failed: Boolean, val refresh: () -> Unit, val put: (T) -> Unit)
 
 /** What a screen keeps while it is on the back stack, one per nav entry; cleared when the entry is popped. */
 class Kept : ViewModel() {
@@ -91,7 +91,7 @@ fun <T : Any> load(vararg keys: Any?, fetch: suspend () -> T?): Loaded<T> {
         st.loading = false
         st.done = st.gen
     }
-    return Loaded(st.value, st.loading, st.failed) { st.gen++ }
+    return Loaded(st.value, st.loading, st.failed, { st.gen++ }, { st.value = it })
 }
 
 /** A list fetched [size] at a time while scrolling (albums, tracks). */

@@ -36,6 +36,7 @@ Item {
     Component { id: genresPage; GenresPage {} }
     Component { id: albumsPage; AlbumsPage {} }
     Component { id: albumPage; AlbumPage {} }
+    Component { id: tracksPage; TracksPage { args: ({}) } }
     Component { id: trackHeader; TrackHeader {} }
     Component { id: radioPage; RadioPage {} }
     Component { id: favoritesPage; FavoritesPage {} }
@@ -1060,6 +1061,19 @@ Item {
             const m = createTemporaryObject(mainWindow, null)
             m.openSettings("Genel")
             tryVerify(() => F.text(m.settingsDialog.contentItem, "Izgara boyutu") !== null)
+        }
+        function test_tracks_load_page_by_page() {
+            const songs = n => ({ searchResult3: { song: Array.from({ length: n }, (_, i) => ({ id: "s" + i, title: "T" + i })) } })
+            const offsets = () => Player.called("get", "search3").map(c => c[2].songOffset)
+            Player.replies = { search3: songs(100) }
+            make(tracksPage)
+            tryCompare(page.rows, "count", 100)
+            Player.replies = { search3: songs(20) } // the last page is not full
+            page.scroller.positionViewAtEnd()
+            tryCompare(page.rows, "count", 120)
+            page.scroller.positionViewAtEnd()
+            page.load()
+            compare(offsets().join(" "), "0 100")
         }
         function test_track_artists_link() {
             const r = make(trackRow, { song: { id: "s1", title: "T", artists: [{ id: "a1", name: "X" }, { id: "a2", name: "Y" }] } })

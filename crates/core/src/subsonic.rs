@@ -59,6 +59,9 @@ pub fn subsonic_url(l: &Login, method: &str, params: &[(String, String)]) -> Opt
     url::Url::parse(&format!("{}/rest/{method}?{}", l.server, encode_query(&q))).ok()
 }
 
+/// Bytes of query a call may have and still be a GET.
+const LONG_QUERY: usize = 4000;
+
 /// The transcodes a phone plays and a bitrate makes smaller.
 pub const TRANSCODES: [&str; 4] = ["opus", "mp3", "aac", "ogg"];
 
@@ -87,9 +90,16 @@ impl Subsonic {
         &self.http
     }
 
-    /// The `subsonic-response` object when its status is "ok".
+    /// The `subsonic-response` object when its status is "ok". A long call (a queue's ids) goes as a form body
+    /// (OpenSubsonic formPost): a proxy may refuse a request line over 8 KB.
     pub async fn call(&self, method: &str, params: &[(String, String)]) -> Result<Value, Failure> {
-        self.answer(self.http.get(self.url(method, params))).await
+        let mut url = self.url(method, params);
+        let query = url.query().unwrap_or("").to_string();
+        if query.len() <= LONG_QUERY {
+            return self.answer(self.http.get(url)).await;
+        }
+        url.set_query(None);
+        self.answer(self.http.post(url).header("Content-Type", "application/x-www-form-urlencoded").body(query)).await
     }
 
     /// The formats this server transcodes to. The Subsonic API has no list, so each is asked for (OpenSubsonic

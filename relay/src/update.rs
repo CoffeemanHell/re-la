@@ -41,6 +41,16 @@ pub fn newer(candidate: &str, running: &str) -> bool {
     numbers(candidate) > numbers(running)
 }
 
+/// Where the version that did not come back up is written, next to the binary.
+fn failed_file(exe: &Path) -> std::path::PathBuf {
+    exe.with_file_name(".re-with.failed")
+}
+
+/// `version` was tried here and rolled back: the timer must not take the service down for it every hour.
+fn failed_before(exe: &Path, version: &str) -> bool {
+    std::fs::read_to_string(failed_file(exe)).is_ok_and(|v| v.trim() == version)
+}
+
 /// The first word of a `sha256sum` line, lowercase.
 fn sum_of(line: &str) -> Option<String> {
     let h = line.split_whitespace().next()?.to_ascii_lowercase();
@@ -138,6 +148,12 @@ fn update(status: &Path, force: bool) -> Result<String, String> {
     if !newer(&version, crate::VERSION) {
         return Ok(format!("up to date ({})", crate::VERSION));
     }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    // replaced while this one runs: Linux names the old file "<path> (deleted)"; the path is still where re-with lives
+    let exe = exe.to_str().and_then(|p| p.strip_suffix(" (deleted)")).map_or(exe.clone(), std::path::PathBuf::from);
+    if !force && failed_before(&exe, &version) {
+        return Ok(format!("{version} did not come back up last time: waiting for a newer one (--force tries it again); running {}", crate::VERSION));
+    }
     if !force && !idle(status) {
         return Ok(format!("{version} is out, but a listen-together session is on (or re-with does not answer): next time"));
     }
@@ -148,9 +164,6 @@ fn update(status: &Path, force: bool) -> Result<String, String> {
     if got != want {
         return Err(format!("{bin_url}: sha256 {got}, the release says {want}"));
     }
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    // replaced while this one runs: Linux names the old file "<path> (deleted)"; the path is still where re-with lives
-    let exe = exe.to_str().and_then(|p| p.strip_suffix(" (deleted)")).map_or(exe.clone(), std::path::PathBuf::from);
     // one update at a time (the timer and one run by hand): they share the two files below
     let lock = std::fs::File::create(exe.with_file_name(".re-with.update.lock")).map_err(|e| format!("lock: {e}"))?;
     if lock.try_lock().is_err() {
@@ -179,6 +192,9 @@ fn update(status: &Path, force: bool) -> Result<String, String> {
     std::fs::rename(&new, &exe).map_err(|e| format!("{}: {e}", exe.display()))?;
     if restart() && came_back(status, &version) {
         return Ok(format!("{} -> {version} (old one kept as {})", crate::VERSION, prev.display()));
+    }
+    if let Err(e) = std::fs::write(failed_file(&exe), &version) {
+        eprintln!("re-with update: {}: {e}; the next run tries {version} again", failed_file(&exe).display());
     }
     std::fs::rename(&prev, &exe).map_err(|e| format!("rollback: {e}"))?;
     if !restart() {
@@ -212,6 +228,19 @@ mod tests {
         assert!(newer("0.2.10", "0.2.9"));
         assert!(newer("0.2.1", "0.2.0-dev"));
         assert!(!newer("0.2.0", "0.2.0-dev") && !newer("0.2.9", "0.2.9") && !newer("0.1.99", "0.2.0"));
+    }
+
+    #[test]
+    fn a_version_that_failed_is_known() {
+        let dir = std::env::temp_dir().join(format!("re-with-failed-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("re-with");
+        let _ = std::fs::remove_file(failed_file(&exe));
+        assert!(!failed_before(&exe, "0.2.60"));
+        std::fs::write(failed_file(&exe), "0.2.60\n").unwrap();
+        assert!(failed_before(&exe, "0.2.60"));
+        assert!(!failed_before(&exe, "0.2.61"), "a newer one is tried");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

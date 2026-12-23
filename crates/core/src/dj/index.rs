@@ -150,7 +150,6 @@ pub struct Index {
     word_ids: HashMap<String, u32>,
     pub songs: Vec<Song>,
     by_id: HashMap<String, usize>,
-    albums: HashSet<u32>,
     /// votes per artist and language: strong clues count 3, weak ones 1
     artist_lang: HashMap<u32, HashMap<u32, u32>>,
     /// Day of the last complete library walk.
@@ -179,7 +178,6 @@ impl Index {
             words: f.words,
             songs: vec![],
             by_id: HashMap::new(),
-            albums: HashSet::new(),
             artist_lang: HashMap::new(),
             full_day: f.full_day,
         };
@@ -223,7 +221,6 @@ impl Index {
     }
 
     fn put(&mut self, s: Song) {
-        self.albums.insert(s.album);
         let vote = |ix: &mut Index, s: &Song, sign: i64| {
             let (lang, n) = if s.lang != 0 { (s.lang, 3) } else { (s.lang_hint, 1) };
             if lang == 0 {
@@ -295,7 +292,6 @@ impl Index {
     pub fn retain(&mut self, ids: &HashSet<String>) {
         let songs = std::mem::take(&mut self.songs);
         self.by_id.clear();
-        self.albums.clear();
         self.artist_lang.clear(); // as reopening would leave it
         for s in songs.into_iter().filter(|s| ids.contains(&s.id)) {
             self.put(s);
@@ -310,7 +306,6 @@ impl Index {
             word_ids: HashMap::new(),
             songs: self.songs.clone(),
             by_id: HashMap::new(),
-            albums: HashSet::new(),
             artist_lang: HashMap::new(),
             full_day: self.full_day,
         }
@@ -320,8 +315,9 @@ impl Index {
         self.by_id.get(id).map(|&i| &self.songs[i])
     }
 
-    pub fn has_album(&self, album_id: &str) -> bool {
-        self.word_id(album_id).is_some_and(|w| self.albums.contains(&w))
+    /// At least this many songs of the album: one song alone may have come from a DJ pool or from being played.
+    pub fn has_album(&self, album_id: &str, songs: usize) -> bool {
+        self.word_id(album_id).is_some_and(|w| self.songs.iter().filter(|s| s.album == w).count() >= songs)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -405,7 +401,7 @@ mod tests {
         assert_eq!(names(&s.moods), ["dark"]);
         assert_eq!((s.bpm, s.year, s.starred, s.rating), (120, 1982, true, 4));
         assert_eq!(s.created_day, 20_758); // 2026-11-01
-        assert!(ix.has_album("al9") && !ix.has_album("al1"));
+        assert!(ix.has_album("al9", 1) && !ix.has_album("al1", 1));
     }
 
     #[test]
@@ -511,7 +507,7 @@ mod tests {
         assert_eq!((ix.songs.len(), ix.full_day, ix.is_empty()), (2, 9, false));
         assert_eq!(ix.word(ix.get("y").unwrap().genres[0]), "Rock");
         assert_eq!(ix.lang(ix.get("y").unwrap()), ix.word_id("tr").unwrap());
-        assert!(ix.has_album("al1"));
+        assert!(ix.has_album("al1", 1) && !ix.has_album("al1", 99));
     }
 
     #[test]

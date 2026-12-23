@@ -17,6 +17,9 @@ const REFOLLOW_EVERY: Duration = Duration::from_millis(2000);
 const BACKOFF_MS: [u64; 4] = [1000, 2000, 5000, 10000];
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const BYE_WAIT: Duration = Duration::from_millis(500);
+/// The relay pings every 20 s: three missed ones, and the connection is gone though no error came (another network, a NAT
+/// entry that was dropped).
+const SILENT: Duration = Duration::from_secs(60);
 
 /// What the front end shows, taken right after each event.
 #[derive(Debug, Clone, PartialEq)]
@@ -249,13 +252,18 @@ impl Worker {
         }
         let far = || Instant::now() + Duration::from_secs(365 * 24 * 3600);
         let (mut clock_at, mut refollow_at) = (far(), far());
+        let mut heard = Instant::now();
         loop {
             let fx = tokio::select! {
-                msg = inc.next() => match msg {
-                    Some(Ok(Message::Text(t))) => self.m.on_text(&t, local_now()),
-                    Some(Ok(Message::Close(_))) | Some(Err(_)) | None => return End::Lost,
-                    Some(Ok(_)) => continue, // ping/pong/binary
-                },
+                msg = inc.next() => {
+                    heard = Instant::now();
+                    match msg {
+                        Some(Ok(Message::Text(t))) => self.m.on_text(&t, local_now()),
+                        Some(Ok(Message::Close(_))) | Some(Err(_)) | None => return End::Lost,
+                        Some(Ok(_)) => continue, // ping/pong/binary
+                    }
+                }
+                _ = sleep_until(heard + SILENT) => return End::Lost,
                 _ = sleep_until(clock_at) => { clock_at = Instant::now() + CLOCK_EVERY; self.m.clock_tick(local_now()) }
                 _ = sleep_until(refollow_at) => { refollow_at = far(); self.m.refollow_tick() }
                 cmd = rx.recv() => match cmd {
@@ -302,5 +310,43 @@ impl Worker {
                 return End::GiveUp;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::net::{TcpListener, TcpStream};
+    use tokio::time::sleep;
+    use tokio_tungstenite::MaybeTlsStream;
+
+    struct Nobody;
+    impl SyncListener for Nobody {
+        fn on_event(&self, _: SyncEvent, _: SyncSnapshot) {}
+    }
+
+    // Another network, a dropped NAT entry: no error ever comes, only the relay's pings stop.
+    #[tokio::test(start_paused = true)]
+    async fn a_connection_gone_silent_is_lost() {
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let tcp = TcpStream::connect(l.local_addr().unwrap()).await.unwrap();
+        let relay = tokio::spawn(async move {
+            let mut ws = tokio_tungstenite::accept_async(l.accept().await.unwrap().0).await.unwrap();
+            for _ in 0..9 {
+                sleep(Duration::from_secs(20)).await;
+                ws.send(Message::Ping(Default::default())).await.unwrap();
+            }
+            std::future::pending::<()>().await; // open, but nothing comes any more
+        });
+        let (ws, _) = tokio_tungstenite::client_async("ws://relay/", MaybeTlsStream::Plain(tcp)).await.unwrap();
+        let mut w = Worker { m: SyncMachine::new(false, false), l: Arc::new(Nobody), offset: Default::default() };
+        let login = Login { url: "ws://relay/".into(), user: "A".into(), token: "t".into(), salt: "s".into() };
+        let (_tx, mut rx) = mpsc::unbounded_channel();
+        let start = Instant::now();
+        let end = timeout(Duration::from_secs(3600), w.session(ws, &login, &mut rx, &mut 0)).await;
+        assert!(matches!(end, Ok(End::Lost)));
+        let s = start.elapsed().as_secs();
+        assert!((180 + 45..=180 + 75).contains(&s), "{s} s: 3 minutes of pings, then about a minute of silence");
+        relay.abort();
     }
 }

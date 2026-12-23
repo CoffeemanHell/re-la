@@ -36,9 +36,13 @@ jobs:
           fetch-depth: 0
       - id: app
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
           EVENT: ${{ github.event_name }}
         run: |
+          if [[ $EVENT == push ]]; then
+            # what the last release lacks, not only this push: the run of the push before may have been cancelled or have failed
+            BASE=$(git describe --tags --abbrev=0 --match 'v[0-9]*') || BASE= # no release yet: the script says true
+          fi
           if [[ $EVENT == pull_request || ($EVENT == push && $GITHUB_REF == refs/heads/main) ]]; then
             app=$(python3 .github/scripts/app-changed.py "$BASE" "$GITHUB_SHA") || app=true # a broken script builds
             echo "app=${app:-true}" >> "$GITHUB_OUTPUT"

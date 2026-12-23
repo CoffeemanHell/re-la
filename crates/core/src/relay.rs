@@ -1,16 +1,17 @@
 //! What the relay (re-with) serves over HTTP besides the WebSocket.
 use crate::subsonic::Login;
-use crate::sync::relay_url;
+use crate::sync::{relay_url, weaker};
 use serde_json::Value;
 
 /// `<relay>/<path…>` over HTTP(S): the relay's WebSocket address (own or the user's override) with its scheme swapped.
 /// None for plain http under an https server: the login goes along and must not travel weaker than to the server.
 pub fn url(server: &str, override_url: &str, path: &[&str]) -> Option<url::Url> {
-    let mut u = url::Url::parse(&relay_url(server, override_url)).ok()?;
-    let scheme = if u.scheme() == "ws" { "http" } else { "https" };
-    if scheme == "http" && server.trim_start().to_ascii_lowercase().starts_with("https:") {
+    let relay = relay_url(server, override_url);
+    if weaker(server, &relay) {
         return None;
     }
+    let mut u = url::Url::parse(&relay).ok()?;
+    let scheme = if u.scheme() == "ws" { "http" } else { "https" };
     u.set_scheme(scheme).ok()?;
     u.path_segments_mut().ok()?.pop_if_empty().extend(path);
     Some(u)

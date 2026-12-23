@@ -62,7 +62,7 @@ The app is the `Rela` module: `import Rela` gives the singletons `Player`, `Sync
   - `Player.queueLength`: the number of songs in the queue. Use it instead of `Player.queue.length`: each read of `Player.queue` copies every song.
   - `Player.play(songs, i)`, `Player.add(songs, where)` (`0` now, `1` next, `2` last).
   - `Player.shuffle`, `Player.repeat` (`0` off, `1` all, `2` one), `Player.dj`, `Player.bitrate`. `Player.waveform` and `Player.waveformRms` (0..1) are the current song's levels from the relay, empty until they come or when the relay has none.
-  - `Player.options` and `Player.setOption(name, value)`.
+  - `Player.options` and `Player.setOption(name, value)`: the names `Player.options` has, except `relayUrl` (the login goes to that address, so only the settings file sets it).
   - `Player.online`; `Player.offline`: no server, but songs of the queue are on disk: show the player, not the login.
   - `Player.audioDevices` (`[{name, description}]`, after `Player.refreshAudioDevices()`), `Player.cacheBytes`, `Player.clearSongCache()`.
 - `Sync`: the relay connection (online users, following, listeners).

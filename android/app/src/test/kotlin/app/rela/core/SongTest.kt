@@ -22,6 +22,15 @@ class SongTest {
         assertEquals(7, s.track)
     }
 
+    // the page keeps its playlist while another one is open: its rows must count as the server's do after a removal
+    @Test
+    fun withoutDropsOneRowAndKeepsTheRest() {
+        val p = obj("""{"id":"p1","name":"P","entry":[{"id":"a"},{"id":"b"},{"id":"a"}]}""").without("entry", 0)
+        assertEquals(listOf("b", "a"), p.songs("entry").map { it.id })
+        assertEquals("P", p["name"].text())
+        assertEquals(0, obj("""{"id":"p1","entry":{"id":"a"}}""").without("entry", 0).songs("entry").size) // one song: no array
+    }
+
     @Test
     fun missingKeysAreEmpty() {
         val s = Song(obj("""{"id":"s1"}"""))

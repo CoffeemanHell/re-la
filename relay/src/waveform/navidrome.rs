@@ -2,6 +2,7 @@
 use super::Key;
 use md5::{Digest, Md5};
 use serde_json::{Value, json};
+use std::collections::HashSet;
 use std::hash::BuildHasher;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -78,13 +79,14 @@ impl Navidrome {
 
     /// Every song; None if any page failed (a partial list must not delete anything).
     pub async fn songs(&self) -> Option<Vec<Song>> {
-        let mut all = Vec::new();
+        let (mut all, mut read, mut seen) = (Vec::new(), 0, HashSet::new());
         loop {
-            let (count, offset) = (PAGE.to_string(), all.len().to_string());
+            let (count, offset) = (PAGE.to_string(), read.to_string());
             let q = [("query", "\"\""), ("artistCount", "0"), ("albumCount", "0"), ("songCount", &count), ("songOffset", &offset)];
             let r = self.call("search3", &q).await?;
             let page = r["searchResult3"]["song"].as_array().cloned().unwrap_or_default();
             let n = page.len();
+            read += n; // the rows, also those left out below
             all.extend(page.iter().filter_map(|s| {
                 let key = Key { size: s["size"].as_u64()?, suffix: s["suffix"].as_str().unwrap_or_default().to_string() };
                 let title = match (s["artist"].as_str(), s["title"].as_str()) {
@@ -93,7 +95,7 @@ impl Navidrome {
                 };
                 let album = s["albumId"].as_str().unwrap_or_default().to_string();
                 Some(Song { id: s["id"].as_str()?.to_string(), key, title, album })
-            }));
+            }).filter(|s: &Song| seen.insert(s.id.clone())));
             if n < PAGE {
                 return Some(all);
             }
@@ -134,8 +136,14 @@ impl Navidrome {
         }
         let write = |e: std::io::Error| Fetch::Failed(format!("write: {e}"));
         let mut f = tokio::fs::File::create(to).await.map_err(write)?;
-        while let Some(chunk) = resp.chunk().await.map_err(down)? {
-            f.write_all(&chunk).await.map_err(write)?;
+        loop {
+            match resp.chunk().await {
+                Ok(Some(chunk)) => f.write_all(&chunk).await.map_err(write)?,
+                Ok(None) => break,
+                // Navidrome gone, or only this file (a bad sector) with Navidrome still there
+                Err(e) if self.scan_status().await.is_some() => return Err(Fetch::Failed(e.without_url().to_string())),
+                Err(e) => return Err(down(e)),
+            }
         }
         f.flush().await.map_err(write)
     }

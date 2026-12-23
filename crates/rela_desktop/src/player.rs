@@ -429,7 +429,9 @@ impl ffi::RustPlayer {
     }
     fn set_option_json(&self, key: &QString, json: &QString) {
         let (k, v) = (key.to_string(), json_value(json));
-        player().call(move |c| c.set_option(&k, v));
+        if rela_core::player::theme_may_set(&k) {
+            player().call(move |c| c.set_option(&k, v));
+        }
     }
     fn refresh_audio_devices(&self) {
         player().call(|c| c.refresh_audio_devices());

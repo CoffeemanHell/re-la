@@ -22,7 +22,7 @@ Item {
             loading = false
             if (!r) return failed = true
             const list = r.searchResult3.song || []
-            more = scroller.length === 100
+            more = list.length === 100
             for (const s of list) { loaded.push(s); rows.append({ i: loaded.length - 1 }) }
         })
     }

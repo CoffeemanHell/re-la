@@ -48,6 +48,9 @@ fun JsonObject.listOf(key: String): List<JsonObject> = when (val v = this[key]) 
 /** A key's songs (album `song`, playlist `entry`, ...). */
 fun JsonObject.songs(key: String): List<Song> = listOf(key).map(::Song)
 
+/** The same object with row [i] of the list [key] gone. */
+fun JsonObject.without(key: String, i: Int): JsonObject = JsonObject(this + (key to JsonArray(listOf(key).filterIndexed { n, _ -> n != i })))
+
 /** An album's or playlist's length as the desktop writes it: "42 dk", "1 sa 5 dk". */
 fun length(seconds: Double): String {
     val d = seconds.toLong()
