@@ -163,7 +163,7 @@ async fn list_params_repeat() {
 #[tokio::test]
 async fn a_long_call_goes_in_the_body() {
     let (url, log) = server().await;
-    let s = Subsonic::new(Login::from_password(&url, "ana", "b").unwrap());
+    let s = Subsonic::new(Login::from_password(&url, "ana", &fastrand::u64(..).to_string()).unwrap()); // the fake server takes any
     let ids = |n: usize| (0..n).map(|i| ("id".to_string(), format!("{i:022}"))).collect::<Vec<_>>();
     s.call("savePlayQueue", &ids(3)).await.unwrap();
     s.call("savePlayQueue", &ids(1000)).await.unwrap();

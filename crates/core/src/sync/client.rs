@@ -340,7 +340,8 @@ mod tests {
         });
         let (ws, _) = tokio_tungstenite::client_async("ws://relay/", MaybeTlsStream::Plain(tcp)).await.unwrap();
         let mut w = Worker { m: SyncMachine::new(false, false), l: Arc::new(Nobody), offset: Default::default() };
-        let login = Login { url: "ws://relay/".into(), user: "A".into(), token: "t".into(), salt: "s".into() };
+        let any = || fastrand::u64(..).to_string(); // this relay reads no login
+        let login = Login { url: "ws://relay/".into(), user: "A".into(), token: any(), salt: any() };
         let (_tx, mut rx) = mpsc::unbounded_channel();
         let start = Instant::now();
         let end = timeout(Duration::from_secs(3600), w.session(ws, &login, &mut rx, &mut 0)).await;

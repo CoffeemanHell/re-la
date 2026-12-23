@@ -1319,7 +1319,7 @@ fn login_saves_after_ping_and_starts_sync() {
 fn a_plain_relay_under_an_https_server_is_not_connected() {
     let mut t = T::new("weaker-relay");
     t.c.set_option("relayUrl", json!("ws://relay.example:4534/"));
-    t.c.login("https://music.example.com", "ana", "pw");
+    t.c.login("https://music.example.com", "ana", &fastrand::u64(..).to_string()); // any password will do
     t.run(false, answers);
     assert!(t.c.online);
     assert!(t.sync.0.lock().unwrap().started.is_empty(), "the login must not travel weaker than to the server");
