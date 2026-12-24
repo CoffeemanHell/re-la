@@ -7,6 +7,7 @@ use rela_core::subwave::SubwaveSnapshot;
 use serde_json::Value;
 #[cfg(target_os = "linux")]
 use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -260,7 +261,7 @@ pub(crate) async fn serve(mut rx: mpsc::UnboundedReceiver<Msg>, dir: PathBuf, sh
     let _ = std::fs::remove_dir_all(&dir); // what a crash left
     let mut sent = shared.lock().unwrap().status();
     let (mut seek, clock) = (SeekWatch::default(), Instant::now());
-    let (mut cover, mut n) = (String::new(), 0u64);
+    let mut cover = String::new();
     while let Some(m) = rx.recv().await {
         match m {
             Msg::Event(Event::Player { position, snapshot }) => {
@@ -278,9 +279,11 @@ pub(crate) async fn serve(mut rx: mpsc::UnboundedReceiver<Msg>, dir: PathBuf, sh
                     continue; // an answer for a song that is gone
                 }
                 if let Some(b) = bytes.filter(|b| !b.is_empty()) {
-                    n += 1; // a new name per song: desktops cache the art by its URL
+                    // named after the picture: desktops and phones (KDE Connect, on disk) cache the art by its URL
+                    let mut hash = DefaultHasher::new();
+                    b.hash(&mut hash);
                     let ext = if b.starts_with(b"\x89PNG") { "png" } else if b.get(8..12) == Some(b"WEBP") { "webp" } else { "jpg" };
-                    let file = dir.join(format!("cover-{n}.{ext}"));
+                    let file = dir.join(format!("cover-{:016x}.{ext}", hash.finish()));
                     if std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&file, &b).is_ok() {
                         shared.lock().unwrap().cover_file = file.to_string_lossy().into_owned();
                     }
@@ -576,6 +579,27 @@ mod tests {
         assert_eq!(changed(&a, &b), vec!["PlaybackStatus"]);
         let c = status(&song(true), false, &SubwaveSnapshot::default(), &file("x.jpg").0);
         assert_eq!(changed(&b, &c), vec!["Metadata", "CanPlay", "CanPause", "CanGoNext", "CanGoPrevious", "CanSeek"]);
+    }
+
+    /// KDE Connect on the phone keeps the art on disk by its URL, also after re-la was started again.
+    #[test]
+    fn a_cover_url_never_stands_for_two_pictures() {
+        let dir = std::env::temp_dir().join(format!("re-la-mpris-test-{}", std::process::id()));
+        let launch = |picture: &[u8]| {
+            let (tx, rx) = mpsc::unbounded_channel();
+            assert!(tx.send(Msg::Cover(String::new(), Some(picture.to_vec()))).is_ok());
+            drop(tx);
+            let shared = new_shared();
+            let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+            rt.block_on(serve(rx, dir.clone(), shared.clone(), async |_| {}));
+            let file = shared.lock().unwrap().cover_file.clone();
+            assert_eq!(std::fs::read(&file).unwrap(), picture);
+            file
+        };
+        let (one, two, again) = (launch(b"one"), launch(b"two"), launch(b"one"));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_ne!(one, two);
+        assert_eq!(one, again, "the phone need not fetch it again");
     }
 
     #[test]
