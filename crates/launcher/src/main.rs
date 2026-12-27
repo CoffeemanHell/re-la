@@ -165,7 +165,7 @@ fn launch(base: &Path, broken: Option<SystemTime>) -> io::Result<(i32, Option<Sy
 /// goes, and if the app ended between the two renames the old exe gets its name back. Exes that earlier updates replaced
 /// go once this one's app `ran` well; until then they are there to go back to.
 fn after_update(exe: &Path, pid: u32, ran: bool) {
-    let (Some(dir), Some(name)) = (exe.parent(), exe.file_name().and_then(|n| n.to_str())) else {
+    let (Some(dir), Some(name)) = (exe.parent(), exe.file_name().and_then(std::ffi::OsStr::to_str)) else {
         return;
     };
     let _ = fs::remove_file(dir.join(format!("{name}.new-{pid}")));
