@@ -116,7 +116,7 @@ pub mod ffi {
         #[cxx_name = "setTheme"]
         fn set_theme(self: Pin<&mut RustPlayer>, name: QString);
 
-        /// Only what the login form shows (url, user): themes are user code and must not read the token or salt.
+        /// Only whose account it is (url, user): themes are user code and must not read the token or salt.
         #[qinvokable]
         fn setting(self: &RustPlayer, key: &QString) -> QString;
         #[qinvokable]
@@ -131,8 +131,6 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "resetDjSettings"]
         fn reset_dj_settings(self: &RustPlayer);
-        #[qinvokable]
-        fn login(self: &RustPlayer, server: &QString, user: &QString, password: &QString);
         #[qinvokable]
         fn logout(self: &RustPlayer);
         /// Player.get/set: false = not allowed (the wrapper calls done(null) at once); else the answer comes by replied(id).
@@ -441,10 +439,6 @@ impl ffi::RustPlayer {
     }
     fn reset_dj_settings(&self) {
         player().call(|c| c.reset_dj_settings());
-    }
-    fn login(&self, server: &QString, user: &QString, password: &QString) {
-        let (s, u, p) = (server.to_string(), user.to_string(), password.to_string());
-        player().call(move |c| c.login(&s, &u, &p));
     }
     fn logout(&self) {
         player().call(|c| c.logout());

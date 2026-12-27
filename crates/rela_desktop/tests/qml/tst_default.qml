@@ -594,15 +594,19 @@ Item {
             compare(seek.opacity, 1) // the plain bar is back
             compare(seek.value, 150)
         }
-        function test_auto_update_switch() {
+        function test_auto_update_is_asked_in_the_apps_window() {
             const m = createTemporaryObject(mainWindow, null)
             m.openSettings("Hakkında")
-            const row = F.all(m.settingsDialog.contentItem, it => it.label === "Otomatik güncelleme")[0]
-            verify(!row.visible) // dnf's job on Linux
+            const text = t => F.text(m.settingsDialog.contentItem, t)
+            verify(!text("Otomatik güncelleme açık")) // dnf's job on Linux
             App.updatesItself = true
-            tryVerify(() => row.visible && row.checked)
-            row.toggled(false)
-            compare(Player.options.autoUpdate, false)
+            tryVerify(() => text("Otomatik güncelleme açık"))
+            App.opened = []
+            text("Değiştir…").clicked()
+            compare(App.opened, ["updates"]) // the app's window asks, the theme sets nothing
+            compare(Player.called("setOption").length, 0)
+            Player.options = Object.assign({}, Player.options, { autoUpdate: false })
+            verify(text("Otomatik güncelleme kapalı"))
             App.updatesItself = false
         }
         function volumeX(m) { return F.all(m.footer, it => it.objectName === "volume")[0].mapToItem(null, 0, 0).x }
@@ -1013,6 +1017,13 @@ Item {
             verify(b !== null) // a hanging connect can still be abandoned
             mouseClick(b)
             compare(Player.called("logout").length, 1)
+        }
+        function test_login_is_the_apps_window() {
+            Player.online = false; Player.signedIn = false; App.opened = []
+            const m = createTemporaryObject(mainWindow, null)
+            verify(!F.all(m.contentItem, it => it.visible && it.echoMode === TextInput.Password).length) // no form in a theme
+            mouseClick(F.text(m.contentItem, hd("Giriş yap")))
+            compare(App.opened, ["login"])
         }
         function test_login_error_is_red() {
             Player.online = false; Player.signedIn = false; Player.status = "olmadı"

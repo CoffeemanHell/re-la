@@ -750,6 +750,64 @@
     </message>
 </context>
 <context>
+    <name>Gate</name>
+    <message>
+        <location filename="../qml/Gate.qml" line="30"/>
+        <source>re-la: giriş</source>
+        <translation>re-la: login</translation>
+    </message>
+    <message>
+        <location filename="../qml/Gate.qml" line="40"/>
+        <source>Navidrome hesabınla gir. Bu pencere re-la&apos;nın kendisinindir, temalar buraya yazdığını göremez.</source>
+        <translation>Log in with your Navidrome account. This window is re-la&apos;s own: themes can&apos;t see what you type here.</translation>
+    </message>
+    <message>
+        <location filename="../qml/Gate.qml" line="41"/>
+        <source>Sunucu (https://muzik.ornek.com)</source>
+        <translation>Server (https://music.example.com)</translation>
+    </message>
+    <message>
+        <location filename="../qml/Gate.qml" line="42"/>
+        <source>Kullanıcı adı</source>
+        <translation>Username</translation>
+    </message>
+    <message>
+        <location filename="../qml/Gate.qml" line="43"/>
+        <source>Şifre</source>
+        <translation>Password</translation>
+    </message>
+    <message>
+        <location filename="../qml/Gate.qml" line="49"/>
+        <source>Vazgeç</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <location filename="../qml/Gate.qml" line="49"/>
+        <source>Bağlan</source>
+        <translation>Connect</translation>
+    </message>
+    <message>
+        <location filename="../qml/Gate.qml" line="65"/>
+        <source>re-la: otomatik güncelleme</source>
+        <translation>re-la: automatic updates</translation>
+    </message>
+    <message>
+        <location filename="../qml/Gate.qml" line="75"/>
+        <source>Otomatik güncelleme</source>
+        <translation>Automatic updates</translation>
+    </message>
+    <message>
+        <location filename="../qml/Gate.qml" line="79"/>
+        <source>Yeni sürüm GitHub&apos;dan iner, re-la yeniden açılınca başlar. Bu izni yalnız bu pencere değiştirir, temalar değiştiremez.</source>
+        <translation>A new version downloads from GitHub and starts the next time re-la opens. Only this window changes this permission; themes can&apos;t.</translation>
+    </message>
+    <message>
+        <location filename="../qml/Gate.qml" line="80"/>
+        <source>Kapat</source>
+        <translation>Close</translation>
+    </message>
+</context>
+<context>
     <name>GenrePage</name>
     <message>
         <location filename="../themes/nothing/GenrePage.qml" line="36"/>
@@ -1553,6 +1611,11 @@
         <translation>SETTINGS</translation>
     </message>
     <message>
+        <location filename="../themes/nothing/Main.qml" line="399"/>
+        <source>GİRİŞ YAP</source>
+        <translation>LOG IN</translation>
+    </message>
+    <message>
         <location filename="../themes/nothing/Main.qml" line="164"/>
         <source>AYRIL</source>
         <translation>LEAVE</translation>
@@ -1582,20 +1645,23 @@
         <translation>On: picks with the language and genre weights; off: Navidrome&apos;s similar songs</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="495"/>
+        <location filename="../themes/basic/Main.qml" line="472"/>
+        <location filename="../themes/default/Main.qml" line="382"/>
+        <source>Giriş yap</source>
+        <translation>Log in</translation>
+    </message>
+    <message>
+        <location filename="../themes/basic/Main.qml" line="491"/>
         <source>Görünüm</source>
         <translation>Appearance</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="404"/>
         <source>BAĞLAN</source>
-        <translation>CONNECT</translation>
+        <translation type="vanished">CONNECT</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="476"/>
-        <location filename="../themes/default/Main.qml" line="386"/>
         <source>Bağlan</source>
-        <translation>Connect</translation>
+        <translation type="vanished">Connect</translation>
     </message>
     <message>
         <location filename="../themes/basic/Main.qml" line="377"/>
@@ -1647,9 +1713,8 @@
         <translation>LOSSLESS · TOGETHER</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="388"/>
         <source>KULLANICI ADI</source>
-        <translation>USERNAME</translation>
+        <translation type="vanished">USERNAME</translation>
     </message>
     <message>
         <location filename="../themes/basic/Main.qml" line="307"/>
@@ -1658,10 +1723,8 @@
         <translation>Shuffle</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="468"/>
-        <location filename="../themes/default/Main.qml" line="378"/>
         <source>Kullanıcı adı</source>
-        <translation>Username</translation>
+        <translation type="vanished">Username</translation>
     </message>
     <message>
         <location filename="../themes/basic/Main.qml" line="465"/>
@@ -1712,9 +1775,8 @@
         <translation>SILENCE</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="387"/>
         <source>SUNUCU (HTTPS://MUZIK.ORNEK.COM)</source>
-        <translation>SERVER (HTTPS://MUSIC.EXAMPLE.COM)</translation>
+        <translation type="vanished">SERVER (HTTPS://MUSIC.EXAMPLE.COM)</translation>
     </message>
     <message>
         <location filename="../themes/basic/Main.qml" line="197"/>
@@ -1723,10 +1785,8 @@
         <translation>Artists</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="467"/>
-        <location filename="../themes/default/Main.qml" line="377"/>
         <source>Sunucu (https://muzik.ornek.com)</source>
-        <translation>Server (https://music.example.com)</translation>
+        <translation type="vanished">Server (https://music.example.com)</translation>
     </message>
     <message>
         <location filename="../themes/nothing/Main.qml" line="86"/>
@@ -1779,13 +1839,13 @@
     </message>
     <message>
         <location filename="../themes/nothing/Main.qml" line="85"/>
-        <location filename="../themes/nothing/Main.qml" line="404"/>
+        <location filename="../themes/nothing/Main.qml" line="399"/>
         <source>VAZGEÇ</source>
         <translation>CANCEL</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="476"/>
-        <location filename="../themes/default/Main.qml" line="386"/>
+        <location filename="../themes/basic/Main.qml" line="472"/>
+        <location filename="../themes/default/Main.qml" line="382"/>
         <source>Vazgeç</source>
         <translation>Cancel</translation>
     </message>
@@ -1842,10 +1902,8 @@
         <translation>Search songs, artists, albums…</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="469"/>
-        <location filename="../themes/default/Main.qml" line="379"/>
         <source>Şifre</source>
-        <translation>Password</translation>
+        <translation type="vanished">Password</translation>
     </message>
     <message>
         <location filename="../themes/basic/Main.qml" line="194"/>
@@ -1854,9 +1912,8 @@
         <translation>Now playing</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="389"/>
         <source>ŞİFRE</source>
-        <translation>PASSWORD</translation>
+        <translation type="vanished">PASSWORD</translation>
     </message>
     <message>
         <location filename="../themes/nothing/Main.qml" line="173"/>
@@ -3547,14 +3604,27 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>Built: %1</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SettingsTable.qml" line="119"/>
-        <source>Otomatik güncelleme</source>
-        <translation>Automatic updates</translation>
+        <location filename="../themes/shared/SettingsTable.qml" line="120"/>
+        <source>Değiştir…</source>
+        <translation>Change…</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SettingsTable.qml" line="120"/>
+        <location filename="../themes/shared/SettingsTable.qml" line="121"/>
+        <source>Otomatik güncelleme kapalı</source>
+        <translation>Automatic updates are off</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/SettingsTable.qml" line="121"/>
+        <source>Otomatik güncelleme açık</source>
+        <translation>Automatic updates are on</translation>
+    </message>
+    <message>
+        <source>Otomatik güncelleme</source>
+        <translation type="vanished">Automatic updates</translation>
+    </message>
+    <message>
         <source>Yeni sürüm GitHub&apos;dan iner, re-la yeniden açılınca başlar.</source>
-        <translation>A new version downloads from GitHub and starts the next time re-la opens.</translation>
+        <translation type="vanished">A new version downloads from GitHub and starts the next time re-la opens.</translation>
     </message>
 </context>
 <context>

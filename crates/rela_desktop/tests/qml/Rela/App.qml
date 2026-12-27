@@ -27,6 +27,9 @@ QtObject {
         return Qt.resolvedUrl("../../../themes/" + (broken.indexOf(name) >= 0 ? "no-such-theme" : name) + "/Main.qml")
     }
     function addCoverProvider() {}
+    property var opened: [] // the app's own windows a theme asked for
+    function openLogin() { opened = opened.concat(["login"]) }
+    function openUpdates() { opened = opened.concat(["updates"]) }
 
     // Main.qml's Settings (window size) need an app identity; the test command keeps them in a scratch config dir
     Component.onCompleted: {

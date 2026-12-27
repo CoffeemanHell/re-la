@@ -744,6 +744,13 @@ Item {
             mouseClick(b)
             compare(Player.called("logout").length, 1)
         }
+        function test_login_is_the_apps_window() {
+            Player.online = false; Player.signedIn = false; App.opened = []
+            const m = createTemporaryObject(mainWindow, null)
+            verify(!F.all(m.contentItem, it => it.visible && it.echoMode === TextInput.Password).length) // no form in a theme
+            mouseClick(F.text(m.contentItem, trUp("Giriş yap")))
+            compare(App.opened, ["login"])
+        }
         function test_login_error_is_red() {
             Player.online = false; Player.signedIn = false; Player.status = "olmadı"
             const m = createTemporaryObject(mainWindow, null)

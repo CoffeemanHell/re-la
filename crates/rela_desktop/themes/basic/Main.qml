@@ -463,18 +463,14 @@ ApplicationWindow {
             spacing: 12
             Plain { text: "re-la"; font.pointSize: Qt.application.font.pointSize * 2.2; font.weight: Font.Bold }
             Plain { text: qsTr("Navidrome üzerinden birlikte, kayıpsız dinle."); color: palette.placeholderText; Layout.bottomMargin: 10 }
-            // saved login: no form, just the connection status (with retries) and a way out
-            TextField { id: url; visible: !Player.signedIn; Layout.fillWidth: true; placeholderText: qsTr("Sunucu (https://muzik.ornek.com)"); text: Player.setting("url") }
-            TextField { id: user; visible: !Player.signedIn; Layout.fillWidth: true; placeholderText: qsTr("Kullanıcı adı"); text: Player.setting("user") }
-            TextField { id: pass; visible: !Player.signedIn; Layout.fillWidth: true; placeholderText: qsTr("Şifre"); echoMode: TextInput.Password; onAccepted: connectBtn.clicked() }
+            // the form is the app's own window; here the connection's status (with retries) and a way out
             BusyIndicator { Layout.alignment: Qt.AlignHCenter; running: Player.connecting; visible: running }
             Button {
-                id: connectBtn
                 Layout.fillWidth: true; Layout.topMargin: 6
                 highlighted: !Player.signedIn // while connecting this is "Vazgeç": a hanging connect can be abandoned
 
-                text: Player.signedIn ? qsTr("Vazgeç") : qsTr("Bağlan")
-                onClicked: Player.signedIn ? Player.logout() : Player.login(url.text, user.text, pass.text)
+                text: Player.signedIn ? qsTr("Vazgeç") : qsTr("Giriş yap")
+                onClicked: Player.signedIn ? Player.logout() : App.openLogin()
             }
             Plain {
                 text: Player.status

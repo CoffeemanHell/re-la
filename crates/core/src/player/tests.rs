@@ -1328,11 +1328,12 @@ fn a_plain_relay_under_an_https_server_is_not_connected() {
 }
 
 #[test]
-fn a_theme_sets_known_options_but_not_the_relays_address() {
+fn a_theme_sets_known_options_but_not_the_critical_ones() {
     for k in ["columns", "keyNext", "themeBg", "djSmooth"] {
         assert!(super::theme_may_set(k), "{k}");
     }
     assert!(!super::theme_may_set("relayUrl"), "the login goes to that address");
+    assert!(!super::theme_may_set("autoUpdate"), "the listener's own permission");
     assert!(!super::theme_may_set("token") && !super::theme_may_set("relayUrl\n"));
 }
 

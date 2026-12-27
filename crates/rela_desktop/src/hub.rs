@@ -17,6 +17,7 @@ static PLAYER: OnceLock<Player> = OnceLock::new();
 pub static PLAYER_QT: Mutex<Option<CxxQtThread<crate::player::ffi::RustPlayer>>> = Mutex::new(None);
 pub(crate) static SYNC_QT: Mutex<Option<CxxQtThread<crate::sync::ffi::RustSync>>> = Mutex::new(None);
 pub(crate) static SUBWAVE_QT: Mutex<Option<CxxQtThread<crate::subwave::ffi::RustSubwave>>> = Mutex::new(None);
+pub(crate) static GATE_QT: Mutex<Option<CxxQtThread<crate::gate::ffi::Gate>>> = Mutex::new(None);
 
 /// Where Qt's CacheLocation is on Windows (org "re-la", app "re-la"): queue.json and the covers.
 #[cfg(windows)]
@@ -156,6 +157,10 @@ struct Front;
 impl PlayerListener for Front {
     fn on_player(&self, changes: Changes, snapshot: PlayerSnapshot) {
         crate::mpris::send(Event::Player { position: changes.position, snapshot: Box::new(snapshot.clone()) });
+        if changes.status || changes.options {
+            let state = crate::gate::State::from(&snapshot);
+            to(&GATE_QT, move |o| o.apply(state));
+        }
         to(&PLAYER_QT, move |o| o.apply(changes, snapshot));
     }
     fn on_reply(&self, id: u64, reply: Option<Value>, call: bool) {

@@ -2,7 +2,7 @@
 //! a folder with `theme.json` (tokens) and optionally `Main.qml` (the whole UI); without one it uses the Main.qml of
 //! its `base` (default: "default"). Searched in the user data dir, then next to the exe, then the built-in ones
 //! (`:/themes/<folder>`, a Qt resource).
-use crate::hub::player;
+use crate::hub::{GATE_QT, player, to};
 use crate::qt::to_qvariant_map;
 use core::pin::Pin;
 use cxx_qt::CxxQtType;
@@ -200,6 +200,14 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "addCoverProvider"]
         fn add_cover_provider(self: Pin<&mut App>);
+        /// The app's own login window (gate.rs), when no one is logged in.
+        #[qinvokable]
+        #[cxx_name = "openLogin"]
+        fn open_login(self: &App);
+        /// The app's own window for the permission to update; nothing where re-la does not update itself.
+        #[qinvokable]
+        #[cxx_name = "openUpdates"]
+        fn open_updates(self: &App);
         /// Makes `name` the theme being drawn (tokens, fonts) and returns the Main.qml URL to load.
         #[qinvokable]
         fn load(self: Pin<&mut App>, name: &QString) -> QString;
@@ -250,6 +258,14 @@ impl ffi::App {
                 Pin::new_unchecked(e).add_image_provider(&QString::from("cover"), p as *mut cxx_qt_lib::QQmlImageProviderBase)
             },
             _ => eprintln!("covers: no engine or CoverProvider is not registered"),
+        }
+    }
+    fn open_login(&self) {
+        to(&GATE_QT, |g| g.login_requested());
+    }
+    fn open_updates(&self) {
+        if self.rust().updates_itself {
+            to(&GATE_QT, |g| g.updates_requested());
         }
     }
     fn load(mut self: Pin<&mut Self>, name: &QString) -> QString {

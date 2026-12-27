@@ -1,5 +1,5 @@
 //! re-la on the desktop: one instance per user, QApplication, the player (on first use), and the QML engine that
-//! loads Shell.qml (the theme's window, the tray). `--demo` plays sample songs with no server; `--theme=<name>` starts
+//! loads Shell.qml (the theme's window, the tray); a second engine has the app's own windows (gate.rs). `--demo` plays sample songs with no server; `--theme=<name>` starts
 //! with that theme (saved like a normal switch).
 #![cfg_attr(windows, windows_subsystem = "windows")] // no console window
 use cxx_qt_lib::{QQmlApplicationEngine, QString, QUrl};
@@ -214,6 +214,7 @@ fn main() {
     e.as_mut().add_import_path(&QString::from("qrc:/themes")); // `import shared`: the pages' data and actions
     e.as_mut().on_object_creation_failed(|_, _| std::process::exit(1)).release(); // Shell.qml itself broken
     e.as_mut().load(&QUrl::from("qrc:/qt/qml/Rela/qml/Shell.qml"));
+    let gate = rela_desktop::gate::open(); // the login and the permission to update, in an engine without the theme
     rela_desktop::update::start();
     let code = app.pin_mut().exec();
 
@@ -221,6 +222,7 @@ fn main() {
     rela_desktop::mpris::quit();
     player().persist_now();
     player().sync().stop(true);
+    drop(gate);
     drop(engine);
     std::process::exit(code);
 }

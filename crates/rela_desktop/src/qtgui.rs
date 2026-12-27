@@ -90,6 +90,13 @@ pub mod ffi {
         /// Before load(): the engine then loads i18n/qml_<language>.qm next to the first QML file.
         #[cxx_name = "setUiLanguage"]
         fn set_ui_language(self: Pin<&mut AppEngine>, language: &QString);
+        include!(<QtQml/QQmlContext>);
+        type QQmlContext;
+        #[cxx_name = "rootContext"]
+        fn root_context(self: &AppEngine) -> *mut QQmlContext;
+        /// value must live as long as the context's engine.
+        #[cxx_name = "setContextProperty"]
+        unsafe fn set_context_property(self: Pin<&mut QQmlContext>, name: &QString, value: *mut QObject);
         include!(<QtQml/QQmlEngine>);
         /// The engine that made this object (null for one made outside QML).
         #[cxx_name = "qmlEngine"]

@@ -79,7 +79,6 @@ QtObject {
     function shuffledJson(songs) { rec(["shuffledJson"]); return JSON.stringify(JSON.parse(songs).reverse()) } // reversed: a test can tell
     function downloadNameJson(item, kind) { rec(["downloadNameJson", JSON.parse(item), kind]); return "file" }
     function download(id, f) { rec(["download", id, f]) }
-    function login(u, n, p) { rec(["login", u, n, p]) }
     function logout() { rec(["logout"]) }
 
 

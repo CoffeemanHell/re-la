@@ -282,9 +282,10 @@ pub(crate) fn default_options() -> Map<String, Value> {
     o
 }
 
-/// Options a theme may set: those re-la has, but not the relay's address. The login goes there, and themes never see it.
+/// Options a theme may set: those re-la has, but not the relay's address (the login goes there, and themes never see it)
+/// nor the permission to update (the listener's own, in the app's window).
 pub fn theme_may_set(key: &str) -> bool {
-    key != "relayUrl" && default_options().contains_key(key)
+    !["relayUrl", "autoUpdate"].contains(&key) && default_options().contains_key(key)
 }
 
 pub struct PlayerCore {

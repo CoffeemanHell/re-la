@@ -380,14 +380,10 @@ ApplicationWindow {
         anchors.centerIn: parent
         width: 380
         spacing: 18
-        Dots { text: "NSYNC"; font.pixelSize: 64; Layout.alignment: Qt.AlignHCenter }
+        Dots { text: "RE-LA"; font.pixelSize: 64; Layout.alignment: Qt.AlignHCenter }
         Mono { text: qsTr("KAYIPSIZ · BİRLİKTE"); color: App.theme.muted; Layout.alignment: Qt.AlignHCenter }
         Item { Layout.preferredHeight: 12 }
-        // saved login: no form, just the connection status (with retries) and a way out
-        Field { id: url; visible: !Player.signedIn; Layout.fillWidth: true; placeholderText: qsTr("SUNUCU (HTTPS://MUZIK.ORNEK.COM)"); text: Player.setting("url") }
-        Field { id: user; visible: !Player.signedIn; Layout.fillWidth: true; placeholderText: qsTr("KULLANICI ADI"); text: Player.setting("user") }
-        Field { id: pass; visible: !Player.signedIn; Layout.fillWidth: true; placeholderText: qsTr("ŞİFRE"); echoMode: TextInput.Password; onAccepted: connectBtn.clicked() }
-        Item { Layout.preferredHeight: 8 }
+        // the form is the app's own window; here the connection's status (with retries) and a way out
         Mono {
             visible: Player.connecting
             Layout.alignment: Qt.AlignHCenter
@@ -399,11 +395,10 @@ ApplicationWindow {
             }
         }
         Pill {
-            id: connectBtn
             Layout.alignment: Qt.AlignHCenter
-            text: Player.signedIn ? qsTr("VAZGEÇ") : qsTr("BAĞLAN") // while connecting: "VAZGEÇ", a hanging connect can be abandoned
+            text: Player.signedIn ? qsTr("VAZGEÇ") : qsTr("GİRİŞ YAP") // while connecting: "VAZGEÇ", a hanging connect can be abandoned
             on: !Player.signedIn
-            onClicked: Player.signedIn ? Player.logout() : Player.login(url.text, user.text, pass.text)
+            onClicked: Player.signedIn ? Player.logout() : App.openLogin()
         }
         Mono {
             Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter

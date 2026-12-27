@@ -116,8 +116,10 @@ QtObject {
             _row("title", { label: "re-la" }),
             _row("info", { text: () => qsTr("Sürüm: %1").arg(App.version || qsTr("geliştirme")) }), // no version: a local build
             _row("info", { text: () => qsTr("Yapı tarihi: %1").arg(App.buildDate) }),
-            _option("switch", "autoUpdate", true, { label: qsTr("Otomatik güncelleme"), shown: () => App.updatesItself,
-                hint: qsTr("Yeni sürüm GitHub'dan iner, re-la yeniden açılınca başlar.") })
+            // the app's own window changes it: no theme may
+            _row("action", { key: "autoUpdate", name: "updates", shown: () => App.updatesItself, button: qsTr("Değiştir…"), icon: "configure",
+                text: () => Player.options.autoUpdate === false ? qsTr("Otomatik güncelleme kapalı") : qsTr("Otomatik güncelleme açık"),
+                run: () => App.openUpdates() })
         ]
     })
 }
