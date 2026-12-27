@@ -31,9 +31,8 @@ QtObject {
     function openLogin() { opened = opened.concat(["login"]) }
     function openUpdates() { opened = opened.concat(["updates"]) }
 
-    // Main.qml's Settings (window size) need an app identity; the test command keeps them in a scratch config dir
-    Component.onCompleted: {
-        Qt.application.organization = "re-la-test"
-        Qt.application.name = "qml_test"
-    }
+    property var kept: ({ w: 0, h: 0, max: false }) // the window's size
+    property int saves: 0
+    function savedWindow() { return kept }
+    function saveWindow(w, h, max) { kept = { w: w, h: h, max: max }; saves++ }
 }

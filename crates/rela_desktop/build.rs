@@ -185,7 +185,6 @@ fn main() {
         .file("src/player.rs")
         .file("src/covers.rs")
         .file("src/qtgui.rs")
-        .file("src/settings.rs")
         .file("src/wheel.rs")
         .file("src/app.rs")
         .file("src/gate.rs")

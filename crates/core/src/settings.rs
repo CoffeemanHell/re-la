@@ -1,5 +1,5 @@
-//! Settings: a key/value store with Qt's key shape (`key` or `section/key`). The desktop keeps them in QSettings
-//! (crates/rela_desktop); Android keeps a JSON file.
+//! Settings: a key/value store with Qt's key shape (`key` or `section/key`). The desktop keeps them in an INI file
+//! ([`crate::ini`]); Android in a JSON file.
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -71,7 +71,7 @@ pub fn config_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config"))
 }
 
-/// Where the desktop app keeps its settings: QSettings' file on Linux (org "re-la", app "re-la").
+/// Where the desktop app keeps its settings: where QSettings kept them (org "re-la", app "re-la").
 #[cfg(not(windows))]
 pub fn desktop_settings_path() -> PathBuf {
     config_dir().join("re-la").join("re-la.conf")
@@ -131,7 +131,7 @@ pub fn qt_registry_value(d: RegData) -> Option<Value> {
 
 /// Writes through a temp file and a rename, so a crash never leaves half a file. The token is as good as the password:
 /// the file is ours alone.
-fn write_private(path: &Path, bytes: &[u8]) {
+pub(crate) fn write_private(path: &Path, bytes: &[u8]) {
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }

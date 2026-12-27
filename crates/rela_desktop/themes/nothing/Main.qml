@@ -15,12 +15,7 @@ ApplicationWindow {
     width: Math.max(minimumWidth, geo.w); height: Math.max(minimumHeight, geo.h); minimumWidth: 920; minimumHeight: 600
     visible: true
     visibility: geo.max ? Window.Maximized : Window.AutomaticVisibility
-    // size (and maximized) kept between runs; Wayland gives windows no position, so none is kept
-    Settings { id: geo; category: "window"; property int w: 1200; property int h: 760; property bool max: false }
-    property bool geoReady: false // set once the saved size is applied (onCompleted), so the startup size isn't saved over it
-    onWidthChanged: if (geoReady && visibility === Window.Windowed) geo.w = width
-    onHeightChanged: if (geoReady && visibility === Window.Windowed) geo.h = height
-    onVisibilityChanged: if (geoReady && (visibility === Window.Windowed || visibility === Window.Maximized)) geo.max = visibility === Window.Maximized
+    WindowSize { id: geo; window: win } // kept between runs
     title: Player.station.id ? Player.station.name + " · re-la" : Player.current.title ? Player.current.title + " · " + Player.current.artist : "re-la"
     color: App.theme.bg
     font.family: App.theme.font
@@ -419,7 +414,7 @@ ApplicationWindow {
     // --settings opens the panel at start (handy while designing a theme with --demo)
     Component.onCompleted: {
         Util.plainTips(ToolTip.toolTip)
-        geoReady = true
+        geo.ready = true
         start()
         if (Qt.application.arguments.indexOf("--settings") >= 0) openSettings("Genel")
     }

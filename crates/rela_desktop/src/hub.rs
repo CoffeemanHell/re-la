@@ -3,13 +3,13 @@
 use core::pin::Pin;
 use cxx_qt::{CxxQtThread, Threading};
 use cxx_qt_lib::QString;
+use rela_core::ini::IniSettings;
 use rela_core::player::{Changes, DeckEvent, DeckSink, Player, PlayerListener, PlayerSnapshot};
 use rela_core::settings::{Settings, desktop_settings_path, move_once};
 use rela_core::subwave::{SubwaveEvent, SubwaveSnapshot};
 use rela_core::sync::{SyncEvent, SyncSnapshot};
 use serde_json::Value;
 use crate::mpris::Event;
-use crate::settings::QtSettings;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -41,10 +41,10 @@ pub fn move_from_nsync() {
     move_once(&local.join("nsync").join("nsync"), &local.join("re-la").join("re-la"), None);
 }
 
-/// The C++ app kept its settings in the registry (QSettings' native format on Windows): brought over once, before
-/// the INI file exists. The registry is only read.
+/// What an older version kept in the registry (QSettings' native format on Windows), brought over once. The registry is
+/// only read.
 #[cfg(windows)]
-fn import_registry(s: &dyn Settings) {
+fn import_registry(s: &dyn Settings, from: &str, prefix: &str) {
     use rela_core::settings::{RegData, qt_registry_value};
     use windows_registry::{CURRENT_USER, Key, Type};
     fn walk(key: &Key, prefix: &str, s: &dyn Settings) {
@@ -65,8 +65,8 @@ fn import_registry(s: &dyn Settings) {
             }
         }
     }
-    if let Ok(root) = CURRENT_USER.open("Software\\nsync\\nsync") {
-        walk(&root, "", s);
+    if let Ok(root) = CURRENT_USER.open(from) {
+        walk(&root, prefix, s);
     }
 }
 
@@ -101,18 +101,32 @@ pub fn move_from_nsync() {
     move_once(&data.join("nsync").join("nsync"), &data.join("re-la").join("re-la"), None); // the themes
 }
 
+/// The settings file: the player's, and the window's size.
+pub fn settings() -> &'static Arc<dyn Settings> {
+    static ONE: OnceLock<Arc<dyn Settings>> = OnceLock::new();
+    ONE.get_or_init(|| {
+        let path = desktop_settings_path();
+        #[cfg(windows)]
+        let fresh = !path.exists();
+        let s: Arc<dyn Settings> = Arc::new(IniSettings::open(path));
+        #[cfg(windows)]
+        {
+            if fresh {
+                import_registry(s.as_ref(), "Software\\nsync\\nsync", "");
+            }
+            // earlier versions left the window's size to QML's Settings, which keeps it in the registry
+            if !s.contains("window/w") {
+                import_registry(s.as_ref(), "Software\\re-la\\re-la\\window", "window/");
+            }
+        }
+        s
+    })
+}
+
 /// The player, with the settings file and two mpv decks. libmpv needs
 /// LC_NUMERIC "C" before this runs (main.rs sets it first).
 pub fn player() -> &'static Player {
     PLAYER.get_or_init(|| {
-        let path = desktop_settings_path();
-        #[cfg(windows)]
-        let fresh = !path.exists();
-        let settings: Arc<dyn Settings> = Arc::new(QtSettings::open(path));
-        #[cfg(windows)]
-        if fresh {
-            import_registry(settings.as_ref());
-        }
         // RELA_AO: mpv's audio outputs to try instead (e.g. "null" for a run without a sound device)
         let ao = std::env::var("RELA_AO").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "pipewire,pulse,alsa,".into());
         let deck = move |i, sink: DeckSink| {
@@ -124,7 +138,7 @@ pub fn player() -> &'static Player {
             });
             rela_mpv::mpv_deck(i, sink, &ao)
         };
-        let p = Player::new(settings, cache_dir(), data_dir(), false, deck, Arc::new(Front));
+        let p = Player::new(settings().clone(), cache_dir(), data_dir(), false, deck, Arc::new(Front));
         crate::mpris::start(cache_dir());
         p
     })

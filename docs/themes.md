@@ -115,6 +115,8 @@ The Rust core knows the server; themes and the Android app ask it by name (`crat
 
 `kind` and `item` name songs: `song` (`item` is the whole song), `album`, `playlist`, `artist` (all albums by year), `artistTop`, `genre` (random songs, `item: {name}`), `songRadio`, `artistRadio`, `queue` (no `item`). `how`: `""` in place of the queue, `"shuffle"` the same in random order, `"now"`, `"next"`, `"end"` into the queue.
 
+`WindowSize { id: geo; window: win }` keeps the window's size between runs: bind `width`, `height` and `visibility` to its `w`, `h` and `max`, and set `geo.ready = true` when the window is complete (see `themes/default/Main.qml`).
+
 Available modules: `QtQml.Models`, `QtQuick`, `QtQuick.Controls`, `QtQuick.Controls.Basic`, `QtQuick.Layouts`, `QtQuick.Effects`, `QtQuick.Dialogs`, `QtCore`.
 
 To work on a theme without a server, run it with sample songs:
