@@ -489,7 +489,12 @@ ApplicationWindow {
     property alias togetherDialog: togetherDialog
     function openSettings(c) { settingsDialog.show(c) }
     function openTogether() { togetherDialog.show() }
-    SettingsDialog { id: settingsDialog; w: win }
+    SettingsDialog {
+        id: settingsDialog
+        w: win
+        ownPages: [{ key: "Görünüm", title: qsTr("Görünüm"), icon: "color-picker" }]
+        LookPage { w: win }
+    }
     TogetherDialog { id: togetherDialog; w: win }
 
     // --settings opens the panel at start (handy while designing a theme with --demo)

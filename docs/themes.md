@@ -46,6 +46,7 @@ ArtistData {          // artist, topSongs, similar, load(), radio() ... come fro
 - `Navigation`: the page history behind the window's `go`, `back`, `forward`.
 - `ItemActions`, `Favorite`, `Rating`: what a menu, a heart and the stars do.
 - `ThemeColors`: two colors (background, accent) into a readable set (text, muted, surfaces, lines, the accent in use and the text on it); Basic fills its window palette from it.
+- `SettingsTable`: the settings window's pages and rows, with their texts, limits and what they set. A theme draws one component per `kind` of row (the kinds are listed at the top of the file), so a new setting shows up in every theme by itself. A theme may leave a row out by its `key` and add pages of its own, as Basic does with `LookPage.qml`.
 - `Shortcuts` (the keyboard shortcuts, the user's or the standard ones: `Shortcut { sequences: Shortcuts.sequences("keyNext") }`) and `KeyCapture` (takes new keys for one).
 - `Columns` (the track table's columns) and `Util` (`shuffled`, `fileName`, `icon`).
 - Write icons as `icon.name: Util.icon("radio")` (it gives the name back as it is). On Linux the name comes from the system's icon theme, on Windows from the Breeze icons in the exe.
@@ -77,7 +78,7 @@ The app is the `Rela` module: `import Rela` gives the singletons `Player`, `Sync
 
 **A theme written for an older re-la** (with `player.`, `theme.`, ... and no `import Rela`) no longer loads: those lowercase names were removed. To update it, add `import Rela` to each file and write `Player.` for `player.`, `Sync.` for `sync.`, `Subwave.` for `subwave.`, and `App.theme.` for `theme.` (likewise `App.themeNames`, `App.themeTitles`, `App.trayAvailable`, `App.buildDate`). Until then re-la opens the default theme instead and says why at the bottom.
 
-Available modules: `QtQuick`, `QtQuick.Controls`, `QtQuick.Controls.Basic`, `QtQuick.Layouts`, `QtQuick.Effects`, `QtQuick.Dialogs`, `QtCore`.
+Available modules: `QtQml.Models`, `QtQuick`, `QtQuick.Controls`, `QtQuick.Controls.Basic`, `QtQuick.Layouts`, `QtQuick.Effects`, `QtQuick.Dialogs`, `QtCore`.
 
 To work on a theme without a server, run it with sample songs:
 

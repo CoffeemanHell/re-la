@@ -1,8 +1,10 @@
-// The settings window: categories on the left, one page of switches and dot bars per category.
+// The settings window: categories on the left, the category's rows on the right. What is in it comes from
+// shared/SettingsTable.qml; here is how each kind of row looks.
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import QtQml.Models
 import shared
 import Rela
 
@@ -11,98 +13,127 @@ Dialog {
     property var w // the window
     property string cat: "Genel"
     function show(c) { cat = c || "Genel"; open() }
-    // [key, shown]: the key stays Turkish (cat, objectName, openSettings)
-    readonly property var cats: [["Genel", qsTr("GENEL")], ["Çalma", qsTr("ÇALMA")], ["DJ", "DJ"], ["Seçim", qsTr("SEÇİM")],
-        ["Önbellek", qsTr("ÖNBELLEK")], ["Klavye", qsTr("KLAVYE")], ["Scrobble", "SCROBBLE"],
-        ["Hesap", qsTr("HESAP")], ["Hakkında", qsTr("HAKKINDA")]]
-    readonly property var djSubs: ["Seçim"] // the DJ's pages, listed under DJ
+    function up(t) { return DjKnobs.upper(t) }
 
-    component Setting: ColumnLayout {
-        id: st
-        property string label
-        property string valueText
-        property string hint
-        property real value: 0   // 0..1
-        property int dots: 20
-        signal picked(real v)
+    // The row's name, its value (accent unless it is the default) and "back to default" once it is not.
+    component ValueLine: RowLayout {
+        id: vl
+        required property var k
+        readonly property bool changed: k.reset !== undefined && k.get() !== k.reset
+        Layout.fillWidth: true
+        spacing: 12
+        Mono { text: d.up(vl.k.label); Layout.fillWidth: true }
+        Mono { text: d.up(vl.k.text(vl.k.get())); color: vl.k.reset === undefined || vl.changed ? App.theme.accent : App.theme.muted }
+        Pill { objectName: "reset_" + vl.k.key; visible: vl.changed; text: qsTr("VARSAYILAN"); onClicked: vl.k.set(vl.k.reset) }
+    }
+    component SwitchLine: SwitchRow {
+        required property var modelData
+        visible: modelData.shown(); enabled: modelData.on()
+        label: d.up(modelData.label); hint: d.up(modelData.hint())
+        checked: modelData.get(); danger: modelData.danger === true
+        onToggled: on => modelData.set(on)
+    }
+    component SliderLine: ColumnLayout {
+        id: sl
+        required property var modelData
+        readonly property int steps: (modelData.to - modelData.from) / modelData.step
+        signal moved(real v)
+        onMoved: v => modelData.set(v)
+        objectName: modelData.name
+        visible: modelData.shown(); enabled: modelData.on()
         Layout.fillWidth: true
         spacing: 6
-        RowLayout {
-            Mono { text: st.label; Layout.fillWidth: true }
-            Mono { text: st.valueText; color: App.theme.accent }
+        ValueLine { k: sl.modelData }
+        DotBar {
+            Layout.fillWidth: true
+            dots: sl.steps + 1
+            value: (sl.modelData.get() - sl.modelData.from) / (sl.modelData.to - sl.modelData.from)
+            live: true; enabled: sl.enabled
+            onPicked: v => sl.moved(sl.modelData.from + Math.round(v * sl.steps) * sl.modelData.step)
         }
-        DotBar { Layout.fillWidth: true; dots: st.dots; value: st.value; live: true; enabled: st.enabled; onPicked: v => st.picked(v) }
-        Hint { text: st.hint }
+        Hint { text: d.up(sl.modelData.hint()) }
     }
-    // One DJ setting: its name and value (accent when changed) with a reset when changed, then the control its kind asks
-    // for. The rows under a switch hide while it is off.
-    component DjKnob: ColumnLayout {
-        id: kn
-        required property var modelData
-        readonly property var k: modelData
-        readonly property var stored: Player.options[k.key]
-        readonly property bool atDefault: DjKnobs.isDefault(k, stored)
-        readonly property var cur: stored ?? k.def
-        readonly property var choices: k.kind === "preset" ? k.presets : k.kind === "seg" ? Array.from({ length: (k.to - k.from) / k.step + 1 }, (_, i) => k.from + i * k.step) : []
-        objectName: "knob_" + k.key
-        visible: !k.under || Player.options[k.under] !== false
-        enabled: Player.dj
+    component ChoicePills: Flow {
+        id: cp
+        required property var k
         Layout.fillWidth: true
         spacing: 8
-        signal moved(var v)
-        onMoved: v => Player.setOption(k.key, v)
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 12
-            Mono { text: DjKnobs.upper(kn.k.label); Layout.fillWidth: true }
-            Mono {
-                visible: kn.k.kind !== "switch"
-                text: DjKnobs.upper(DjKnobs.text(kn.k, kn.cur))
-                color: kn.atDefault ? App.theme.muted : App.theme.accent
-            }
+        Repeater {
+            model: cp.k.choices()
             Pill {
-                objectName: "reset_" + kn.k.key
-                visible: !kn.atDefault
-                text: qsTr("VARSAYILAN")
-                onClicked: Player.setOption(kn.k.key, kn.k.def)
-            }
-            Pill { visible: kn.k.kind === "switch"; text: kn.cur !== false ? qsTr("AÇIK") : qsTr("KAPALI"); on: kn.cur !== false; onClicked: kn.moved(kn.cur === false) }
-        }
-        DotBar {
-            visible: kn.k.kind === "slider"
-            Layout.fillWidth: true
-            dots: (kn.k.to - kn.k.from) / kn.k.step + 1
-            value: (kn.cur - kn.k.from) / (kn.k.to - kn.k.from)
-            live: true
-            onPicked: v => kn.moved(kn.k.from + Math.round(v * (kn.k.to - kn.k.from) / kn.k.step) * kn.k.step)
-        }
-        Flow { // a choice per pill: segments and the memory presets
-            visible: kn.k.kind === "seg" || kn.k.kind === "preset"
-            Layout.fillWidth: true
-            spacing: 8
-            Repeater {
-                model: kn.choices
-                Pill {
-                    required property var modelData
-                    text: DjKnobs.upper(DjKnobs.text(kn.k, modelData))
-                    on: kn.cur === modelData
-                    onClicked: kn.moved(modelData)
-                }
+                required property var modelData
+                readonly property var k: cp.k // its own: a pill can outlive the row for a moment when the page changes
+                objectName: k.name + "_" + modelData.value
+                width: Math.min(implicitWidth, parent ? parent.width : 0)
+                text: modelData.name ? d.w.up(modelData.text) : d.up(modelData.text)
+                on: k.get() === modelData.value
+                onClicked: k.set(modelData.value)
             }
         }
-        RowLayout { // a number box: minus and plus
-            visible: kn.k.kind === "spin"
-            spacing: 12
-            Pill { text: "−"; enabled: kn.cur > kn.k.from; onClicked: kn.moved(Math.max(kn.k.from, kn.cur - kn.k.step)) }
-            Pill { text: "+"; enabled: kn.cur < kn.k.to; onClicked: kn.moved(Math.min(kn.k.to, kn.cur + kn.k.step)) }
-        }
-        Hint { text: DjKnobs.upper(kn.k.hint) }
     }
-    component Page: ColumnLayout {
-        required property string name
-        visible: d.cat === name
+    component PresetLine: ColumnLayout {
+        id: pl
+        required property var modelData
+        objectName: modelData.name
+        visible: modelData.shown(); enabled: modelData.on()
+        Layout.fillWidth: true
+        spacing: 8
+        ValueLine { k: pl.modelData }
+        ChoicePills { k: pl.modelData }
+        Hint { text: d.up(pl.modelData.hint()) }
+    }
+    component ChoiceLine: ColumnLayout {
+        id: cl
+        required property var modelData
+        visible: modelData.shown(); enabled: modelData.on()
         Layout.fillWidth: true
         spacing: 16
+        Mono { text: d.up(cl.modelData.label); color: App.theme.muted }
+        ChoicePills { k: cl.modelData }
+        Hint { text: d.up(cl.modelData.hint()) }
+    }
+    component ActionLine: RowLayout {
+        id: al
+        required property var modelData
+        visible: modelData.shown()
+        Layout.fillWidth: true
+        spacing: 16
+        Mono { visible: text !== ""; text: d.up(al.modelData.text()); Layout.fillWidth: true }
+        Hint { text: d.up(al.modelData.hint()) }
+        Pill { text: d.up(al.modelData.button); enabled: al.modelData.on(); onClicked: al.modelData.run(d) }
+    }
+    component InfoLine: Mono {
+        required property var modelData
+        objectName: modelData.name
+        text: modelData.address ? modelData.text() : d.up(modelData.text())
+        color: modelData.strong ? App.theme.fg : App.theme.muted
+        Layout.fillWidth: true
+        wrapMode: modelData.address ? Text.NoWrap : Text.Wrap
+        elide: modelData.address ? Text.ElideMiddle : Text.ElideNone
+    }
+    component KeyLine: RowLayout {
+        id: kl
+        required property var modelData
+        Layout.fillWidth: true
+        spacing: 8
+        ColumnLayout {
+            Layout.fillWidth: true; spacing: 4
+            Mono { text: d.up(kl.modelData.label); Layout.fillWidth: true }
+            Hint { visible: text !== ""; text: d.up(cap.problem); color: App.theme.accent }
+        }
+        KeyCapture { id: cap; action: kl.modelData.key }
+        Pill {
+            objectName: "key_" + kl.modelData.key
+            text: cap.on ? qsTr("TUŞLARA BAS…") : Shortcuts.label(kl.modelData.key)
+            on: cap.on
+            onClicked: cap.start()
+        }
+        Pill {
+            objectName: "reset_" + kl.modelData.key
+            text: qsTr("STANDART")
+            enabled: !!Player.options[kl.modelData.key]
+            onClicked: Player.setOption(kl.modelData.key, "")
+        }
     }
 
     objectName: "settings"
@@ -121,14 +152,14 @@ Dialog {
             spacing: 8
             Dots { text: qsTr("AYARLAR"); font.pixelSize: 24; Layout.bottomMargin: 12 }
             Repeater {
-                model: d.cats
+                model: SettingsTable.pages
                 Pill {
                     required property var modelData
-                    objectName: "cat_" + modelData[0]
-                    Layout.leftMargin: d.djSubs.indexOf(modelData[0]) >= 0 ? 16 : 0
-                    text: modelData[1]
-                    on: d.cat === modelData[0]
-                    onClicked: d.cat = modelData[0]
+                    objectName: "cat_" + modelData.key
+                    Layout.leftMargin: modelData.sub ? 16 : 0
+                    text: d.up(modelData.title)
+                    on: d.cat === modelData.key
+                    onClicked: d.cat = modelData.key
                 }
             }
             Item { Layout.fillHeight: true }
@@ -145,222 +176,22 @@ Dialog {
                 x: 32; y: 24; width: settingsFlick.width - 64
                 spacing: 16
                 RowLayout {
-                    Mono { text: (d.cats.find(c => c[0] === d.cat) || ["", ""])[1]; color: App.theme.muted; Layout.fillWidth: true }
+                    Mono { text: d.up((SettingsTable.pages.find(p => p.key === d.cat) || {}).title); color: App.theme.muted; Layout.fillWidth: true }
                     Pill { text: "×"; onClicked: d.close() }
                 }
-
-                Page {
-                    name: "Genel"
-                    Mono { text: qsTr("TEMA"); color: App.theme.muted }
-                    Flow {
-                        Layout.fillWidth: true; spacing: 8
-                        Repeater {
-                            model: App.themeNames
-                            Pill { required property string modelData; text: d.w.up(App.themeTitles[modelData] || modelData); on: Player.theme === modelData; onClicked: Player.theme = modelData }
-                        }
-                    }
-                    SwitchRow {
-                        visible: App.trayAvailable
-                        label: qsTr("SİSTEM TEPSİSİ")
-                        hint: qsTr("TEPSİDE SİMGE DURUR; PENCEREYİ KAPATINCA MÜZİK DURMAZ. ÇIKIŞ: SİMGEYE SAĞ TIK. KAPALIYKEN PENCEREYİ KAPATMAK UYGULAMADAN ÇIKAR.")
-                        checked: Player.options.closeToTray === true
-                        onToggled: on => Player.setOption("closeToTray", on)
-                    }
-                    Setting {
-                        label: qsTr("IZGARA BOYUTU")
-                        valueText: (Player.options.gridSize || 172) + " PX"
-                        hint: qsTr("ALBÜM VE SANATÇI KARTLARININ GENİŞLİĞİ.")
-                        dots: 15; value: ((Player.options.gridSize || 172) - 120) / 140
-                        onPicked: v => Player.setOption("gridSize", 120 + Math.round(v * 14) * 10)
-                    }
-                    SwitchRow {
-                        label: qsTr("DALGA FORMU")
-                        hint: qsTr("ÇALMA ÇUBUĞUNDA ŞARKININ DALGA FORMU GÖRÜNÜR. KAPALIYKEN DÜZ ÇUBUK GÖRÜNÜR.")
-                        checked: Player.options.waveform !== false
-                        onToggled: on => Player.setOption("waveform", on)
-                    }
-                    SwitchRow {
-                        label: qsTr("KAYIPLI KAYNAK UYARISI")
-                        hint: qsTr("KAYIPSIZ BİR DOSYANIN SPEKTRUMU KAYIPLI KODLAMANIN YA DA YÜKSELTMENİN BIRAKTIĞI GİBİ KESİKSE, ÇALAN ŞARKININ BİLGİSİNDE YAZAR. BU BİR TAHMİNDİR: 320 KBPS MP3 CD'DEN AYIRT EDİLEMEZ, BAZI MASTERLAR DA KENDİLİĞİNDEN KESİKTİR.")
-                        checked: Player.options.sourceCheck !== false
-                        onToggled: on => Player.setOption("sourceCheck", on)
-                    }
-                }
-
-                Page {
-                    name: "Çalma"
-                    Mono { text: qsTr("SES ÇIKIŞI"); color: App.theme.muted }
-                    Flow {
-                        id: outputs
-                        Layout.fillWidth: true; spacing: 8
-                        Repeater {
-                            model: Util.outputs()
-                            Pill {
-                                required property var modelData
-                                objectName: "output_" + modelData.name
-                                width: Math.min(implicitWidth, outputs.width)
-                                text: modelData.name === "auto" ? qsTr("SİSTEM VARSAYILANI") : d.w.up(modelData.description)
-                                on: (Player.options.audioDevice || "auto") === modelData.name
-                                onClicked: Player.setOption("audioDevice", modelData.name)
-                            }
-                        }
-                    }
-                    Setting {
-                        label: qsTr("ŞARKI GEÇİŞİ (CROSSFADE)")
-                        valueText: Player.crossfade ? qsTr("%1 SN").arg(Player.crossfade) : qsTr("KAPALI · GAPLESS")
-                        hint: Player.exclusive ? qsTr("EXCLUSIVE MODDA KAPALI: SES KARTINI TEK DECK TUTABİLİR.") : qsTr("0 = BOŞLUKSUZ (GAPLESS) VE BIT-PERFECT GEÇİŞ.")
-                        dots: 13; value: Player.crossfade / 12
-                        enabled: !Player.exclusive && Sync.following === ""
-                        onPicked: v => Player.crossfade = Math.round(v * 12)
-                    }
-                    SwitchRow {
-                        visible: Qt.platform.os === "windows"
-                        label: qsTr("WASAPI EXCLUSIVE")
-                        hint: qsTr("SES KARTINI UYGULAMAYA AYIRIR, WINDOWS MİKSERİ ATLANIR: BIT-PERFECT.")
-                        checked: Player.exclusive; danger: true
-                        onToggled: on => Player.exclusive = on
-                    }
-                    SwitchRow {
-                        label: qsTr("SES SEVİYESİ EŞİTLEME")
-                        hint: qsTr("RE-WITH'İN ÖLÇTÜĞÜ LOUDNESS İLE ŞARKILAR -18 LUFS HEDEFİNE ÇEKİLİR; TEPE PAYI YETMEZSE DAHA AZ YÜKSELTİLİR. ALBÜM SIRAYLA ÇALARKEN TEK BİR ALBÜM KAZANCI KULLANILIR, ŞARKILAR ARASINDAKİ FARK KORUNUR. LIMITER YOK, TEPE NOKTASI KIRPILMAZ.")
-                        checked: Player.options.loudness !== false
-                        onToggled: on => Player.setOption("loudness", on)
-                    }
-                    SwitchRow {
-                        label: qsTr("OTOMATİK DEVAM")
-                        hint: qsTr("KUYRUK BİTMEDEN BENZER ŞARKILAR EKLENİR. NASIL SEÇİLECEĞİNİ DJ MODU BELİRLER.")
-                        checked: Player.options.autoContinue === true
-                        onToggled: on => Player.setOption("autoContinue", on)
-                    }
-                }
-
-                Page {
-                    name: "DJ"
-                    SwitchRow {
-                        label: qsTr("DJ MODU")
-                        hint: qsTr("KAPALIYKEN NAVIDROME'UN BENZER ŞARKILARI OLDUĞU GİBİ EKLENİR. AÇIKKEN NAVIDROME'UN BENZERLERİ DİL, TÜR VE GEÇİŞE GÖRE YUMUŞAKÇA YENİDEN SIRALANIR.")
-                        checked: Player.dj
-                        onToggled: on => Player.dj = on
-                    }
-                    Hint { text: qsTr("DJ AYARLARINI İLK HÂLİNE GETİRİR.") }
-                    RowLayout {
-                        Item { Layout.fillWidth: true }
-                        Pill { text: qsTr("VARSAYILANLARA DÖN"); onClicked: Player.resetDjSettings() }
-                    }
-                }
-
-                Page {
-                    name: "Seçim"
-                    Repeater { model: DjKnobs.of("pick"); delegate: DjKnob {} }
-                }
-
-                Page {
-                    name: "Önbellek"
-                    Hint { text: qsTr("DİNLEDİĞİN VE SIRADAKİ ŞARKILAR DİSKE İNER. SUNUCUYA ULAŞILAMAYINCA UYGULAMA SON KUYRUKLA AÇILIR, İNEN ŞARKILAR ÇALAR. KENDİN ATLADIĞIN BİR ŞARKI BİR KEZ ÇALARKEN, BİR KEZ DE ÖNBELLEK İÇİN İNER.") }
-                    Mono { text: qsTr("BOYUT SINIRI"); color: App.theme.muted }
-                    Flow {
-                        Layout.fillWidth: true; spacing: 8
-                        Repeater {
-                            model: Util.cacheSizes
-                            Pill {
-                                required property int modelData
-                                objectName: "cache_" + modelData
-                                text: modelData ? qsTr("%1 GB").arg(modelData) : qsTr("KAPALI")
-                                on: (Player.options.offlineGb || 0) === modelData
-                                onClicked: Player.setOption("offlineGb", modelData)
-                            }
-                        }
-                    }
-                    Hint { text: qsTr("DOLUNCA EN UZUN SÜREDİR DİNLENMEYEN SİLİNİR.") }
-                    Setting {
-                        enabled: Player.options.offlineGb > 0
-                        label: qsTr("ÖNDEN İNEN")
-                        valueText: qsTr("%n ŞARKI", "", Player.options.offlineAhead || 0)
-                        hint: qsTr("KUYRUKTA SIRADAKİ KAÇ ŞARKI DİSKTE HAZIR OLSUN.")
-                        dots: 21; value: (Player.options.offlineAhead || 0) / 20
-                        onPicked: v => Player.setOption("offlineAhead", Math.round(v * 20))
-                    }
-                    RowLayout {
-                        Mono { text: qsTr("DİSKTE: %1").arg(d.w.up(Util.dataSize(Player.cacheBytes))); Layout.fillWidth: true }
-                        Pill { text: qsTr("TEMİZLE"); enabled: Player.cacheBytes > 0; onClicked: Player.clearSongCache() }
-                    }
-                    Mono {
-                        objectName: "packageStatus"
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        text: Player.packageComplete ? qsTr("RE-WITH VERİLERİ: EŞİTLENDİ, %n ŞARKI.", "", Player.packageSongs)
-                            : Player.packageSongs === 0 ? qsTr("RE-WITH VERİLERİ: HENÜZ EŞİTLENMEDİ.")
-                            : qsTr("RE-WITH VERİLERİ: YARIM KALDI, %n ŞARKI. KALANI SONRAKİ EŞİTLEMEDE GELİR.", "", Player.packageSongs)
-                    }
-                    Hint { text: qsTr("SES ANALİZİ VE SES SEVİYELERİ RE-WITH'TEN İNER VE DİSKTE KALIR. DALGA BİÇİMLERİNİN EN ESKİLERİ SINIR DOLUNCA SİLİNİR, ŞARKI ÇALINCA YENİDEN İNER. ŞARKI ÖNBELLEĞİNİ TEMİZLEMEK BUNLARI SİLMEZ.") }
-                }
-
-                Page {
-                    name: "Klavye"
-                    Hint { text: qsTr("DEĞİŞTİRMEK İÇİN KISAYOLA BAS, SONRA YENİ TUŞLARA. VAZGEÇMEK: ESC.") }
-                    Repeater {
-                        model: Shortcuts.all
-                        RowLayout {
-                            id: keyRow
-                            required property var modelData
-                            Layout.fillWidth: true
-                            spacing: 8
-                            ColumnLayout {
-                                Layout.fillWidth: true; spacing: 4
-                                Mono { text: keyRow.modelData.title.toLocaleUpperCase(Qt.locale(Qt.uiLanguage)); Layout.fillWidth: true }
-                                Hint { visible: text !== ""; text: cap.problem.toLocaleUpperCase(Qt.locale(Qt.uiLanguage)); color: App.theme.accent }
-                            }
-                            KeyCapture { id: cap; action: keyRow.modelData.key }
-                            Pill {
-                                objectName: "key_" + keyRow.modelData.key
-                                text: cap.on ? qsTr("TUŞLARA BAS…") : Shortcuts.label(keyRow.modelData.key)
-                                on: cap.on
-                                onClicked: cap.start()
-                            }
-                            Pill {
-                                objectName: "reset_" + keyRow.modelData.key
-                                text: qsTr("STANDART")
-                                enabled: !!Player.options[keyRow.modelData.key]
-                                onClicked: Player.setOption(keyRow.modelData.key, "")
-                            }
-                        }
-                    }
-                }
-
-                Page {
-                    name: "Scrobble"
-                    Hint { text: qsTr("DİNLEDİKLERİN NAVIDROME'A (VE SUNUCUDA BAĞLIYSA LAST.FM / LISTENBRAINZ'E) GİDER.") }
-                    SwitchRow {
-                        label: qsTr("DİNLENENLERİ GÖNDER")
-                        hint: qsTr("ŞARKININ YARISI (EN FAZLA 4 DAKİKASI) ÇALINCA BİR DİNLEME SAYILIR.")
-                        checked: Player.options.scrobble === true
-                        onToggled: on => Player.setOption("scrobble", on)
-                    }
-                    SwitchRow {
-                        label: qsTr("ŞİMDİ ÇALIYOR BİLGİSİNİ GÖNDER")
-                        hint: qsTr("ŞARKI BAŞLAYINCA SUNUCUYA NE ÇALDIĞINI BİLDİRİR.")
-                        checked: Player.options.nowPlaying === true
-                        onToggled: on => Player.setOption("nowPlaying", on)
-                    }
-                }
-
-                Page {
-                    name: "Hesap"
-                    Mono { text: qsTr("%1 @ %2").arg(d.w.up(Player.user)).arg(Player.setting("url")); color: App.theme.muted; Layout.fillWidth: true; elide: Text.ElideMiddle }
-                    Pill { text: qsTr("ÇIKIŞ YAP"); onClicked: { d.close(); Player.logout() } }
-                }
-
-                Page {
-                    name: "Hakkında"
-                    Dots { text: "NSYNC"; font.pixelSize: 24 }
-                    Mono { text: qsTr("SÜRÜM: %1").arg(App.version || qsTr("GELİŞTİRME")); color: App.theme.muted }
-                    Mono { text: qsTr("YAPI TARİHİ: %1").arg(App.buildDate); color: App.theme.muted }
-                    SwitchRow {
-                        visible: App.updatesItself
-                        label: qsTr("OTOMATİK GÜNCELLEME")
-                        hint: qsTr("YENİ SÜRÜM GITHUB'DAN İNER, RE-LA YENİDEN AÇILINCA BAŞLAR.")
-                        checked: Player.options.autoUpdate !== false
-                        onToggled: on => Player.setOption("autoUpdate", on)
+                Repeater {
+                    model: SettingsTable.rows(d.cat).filter(k => k.key !== "moodbar") // the dots have no colours of their own
+                    delegate: DelegateChooser {
+                        role: "kind"
+                        DelegateChoice { roleValue: "switch"; delegate: SwitchLine {} }
+                        DelegateChoice { roleValue: "slider"; delegate: SliderLine {} }
+                        DelegateChoice { roleValue: "preset"; delegate: PresetLine {} }
+                        DelegateChoice { roleValue: "choice"; delegate: ChoiceLine {} }
+                        DelegateChoice { roleValue: "action"; delegate: ActionLine {} }
+                        DelegateChoice { roleValue: "note"; delegate: Hint { required property var modelData; text: d.up(modelData.hint()) } }
+                        DelegateChoice { roleValue: "info"; delegate: InfoLine {} }
+                        DelegateChoice { roleValue: "title"; delegate: Dots { required property var modelData; text: d.up(modelData.label); font.pixelSize: 24 } }
+                        DelegateChoice { roleValue: "key"; delegate: KeyLine {} }
                     }
                 }
             }

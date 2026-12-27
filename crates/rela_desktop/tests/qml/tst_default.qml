@@ -967,6 +967,7 @@ Item {
             const named = n => F.all(m.settingsDialog.contentItem, it => it.objectName === n)[0]
             tryVerify(() => named("key_keyNext") && named("key_keyNext").visible)
             const b = named("key_keyNext")
+            tryVerify(() => m.settingsDialog.opened && b.x > 0 && b.parent.y > 0) // the rows are new: placed at the next frame
             compare(b.text, "Ctrl+Right")
             mouseClick(b)
             keyClick(Qt.Key_Space) // the play key: taken

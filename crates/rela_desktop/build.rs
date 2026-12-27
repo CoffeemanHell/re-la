@@ -31,10 +31,15 @@ fn basic_from_default(themes: &Path) {
                 out += "import QtQuick.Controls.Basic\nimport \"controls\"\n";
                 continue;
             }
-            // icon.name: "x" or Util.icon("x") -> icon.source: "icons/x.svg"
+            // icon.name: "x" or Util.icon("x") -> icon.source: "icons/x.svg"; Util.icon(a.b), a name from a shared table:
+            // the same from its value
             let mut parts = line.split("icon.name: ");
             out += parts.next().unwrap();
             for p in parts {
+                if let Some((name, rest)) = p.strip_prefix("Util.icon(").and_then(|p| p.split_once(')')).filter(|(n, _)| n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.')) {
+                    out += &format!("icon.source: {name} && \"icons/\" + {name} + \".svg\"{rest}");
+                    continue;
+                }
                 let (icon, rest) = match p.strip_prefix("Util.icon(\"") {
                     Some(p) => p.split_once("\")"),
                     None => p.strip_prefix('"').and_then(|p| p.split_once('"')),

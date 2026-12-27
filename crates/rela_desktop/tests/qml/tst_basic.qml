@@ -101,7 +101,7 @@ Item {
         function test_color_dialog_sets_accent() {
             const m = look()
             mouseClick(named(m.settingsDialog.contentItem, "accentPick"))
-            const dlg = m.settingsDialog.colorDialog
+            const dlg = named(m.settingsDialog.contentItem, "lookPage").colorDialog
             tryVerify(() => dlg.visible)
             dlg.selectedColor = "#ff8800"
             dlg.accept()

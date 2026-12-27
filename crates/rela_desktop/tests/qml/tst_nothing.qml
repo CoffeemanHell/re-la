@@ -415,7 +415,7 @@ Item {
             App.version = "0.0.17-alpha"
             const m = createTemporaryObject(mainWindow, null)
             m.openSettings("Hakkında")
-            tryVerify(() => F.text(m.settingsDialog.contentItem, "SÜRÜM: 0.0.17-alpha"))
+            tryVerify(() => F.text(m.settingsDialog.contentItem, "SÜRÜM: 0.0.17-ALPHA"))
             App.version = "" // a local build
             tryVerify(() => F.text(m.settingsDialog.contentItem, "SÜRÜM: GELİŞTİRME"))
         }
@@ -683,7 +683,7 @@ Item {
             mouseClick(named("output_pipewire/dac"))
             compare(Player.options.audioDevice, "pipewire/dac")
             m.openSettings("Önbellek")
-            tryVerify(() => named("cache_5").visible)
+            tryVerify(() => named("cache_5").visible && named("cache_5").x > 0)
             mouseClick(named("cache_5"))
             compare(Player.options.offlineGb, 5)
             verify(named("cache_5").on)
@@ -697,6 +697,7 @@ Item {
             const named = n => F.all(m.settingsDialog.contentItem, it => it.objectName === n)[0]
             tryVerify(() => named("key_keyNext") && named("key_keyNext").visible)
             const b = named("key_keyNext")
+            tryVerify(() => m.settingsDialog.opened && b.x > 0 && b.parent.y > 0) // the rows are new: placed at the next frame
             compare(b.text, "Ctrl+Right")
             mouseClick(b)
             keyClick(Qt.Key_Space) // the play key: taken
