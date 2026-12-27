@@ -1,4 +1,4 @@
-// Lyrics of a song (getLyricsBySongId). Synced lyrics follow the playback: the current line, and with
+// Lyrics of a song. Synced lyrics follow the playback: the current line, and with
 // word timing the current word. The data and actions only: each theme draws it (its page inherits this).
 import QtQuick
 import Rela
@@ -88,16 +88,13 @@ Item {
         lines = []; synced = false; offset = 0; failed = false
         if (!id) return
         loading = true
-        // enhanced: word timing as cueLine[].cue[] (OpenSubsonic songLyrics v2); older servers ignore it
-        Player.get(ly, "getLyricsBySongId", { id: id, enhanced: true }, r => {
+        Player.ask(ly, "lyrics", { id: id }, r => {
             if (id !== forId) return
             loading = false
             if (!r) return failed = true
-            // the main track, synced if there is one (v2 also lists translations and pronunciations)
-            const p = JSON.parse(Player.lyricsJson(JSON.stringify(r)))
-            synced = !!p.synced
-            offset = p.offset || 0
-            lines = p.lines || []
+            synced = r.synced
+            offset = r.offset
+            lines = r.lines
         })
     }
     // later, not inside the binding update that triggered it (an immediate reply would loop the bindings)

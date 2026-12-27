@@ -8,7 +8,7 @@ use rela_core::player::{Changes, Deck, DeckSink, Player, PlayerListener, PlayerS
 use rela_core::settings::{JsonSettings, Settings};
 use rela_core::subwave::{SubwaveEvent, SubwaveSnapshot};
 use rela_core::sync::{SyncEvent, SyncSnapshot};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -145,7 +145,7 @@ fn login_restores_queue_and_persist_now_saves() {
     assert_eq!((s.index, s.position), (1, 7.0));
 
     player.call(|c| {
-        c.request(5, "getAlbum", Map::new(), false);
+        c.ask(5, "album", json!({"id": "al1"}));
     });
     wait_for("the theme's reply", || !front.replies.lock().unwrap().is_empty());
     let (id, reply, call) = front.replies.lock().unwrap()[0].clone();

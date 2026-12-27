@@ -103,6 +103,7 @@ import app.rela.plural
 import app.rela.str
 import app.rela.ui.library.Fav
 import app.rela.ui.library.ItemMenu
+import app.rela.ui.library.askObj
 import app.rela.ui.library.canControl
 import app.rela.ui.library.load
 import app.rela.ui.library.rememberFav
@@ -505,11 +506,11 @@ private fun CrossfadeDialog(seconds: Long, onDismiss: () -> Unit) {
     )
 }
 
-/** getLyricsBySongId: synced lines follow the position and seek on tap; plain lyrics just scroll. */
+/** A song's lyrics: synced lines follow the position and seek on tap; plain lyrics just scroll. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LyricsView(songId: String, position: Double) {
-    val l = load(songId) { Rela.get("getLyricsBySongId", mapOf("id" to songId, "enhanced" to true))?.let(Lyrics::from) }
+    val l = load(songId) { askObj("lyrics", mapOf("id" to songId))?.let(Lyrics::read) }
     val ly = l.value
     when {
         ly == null && l.loading -> LoadingIndicator()

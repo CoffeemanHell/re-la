@@ -1,7 +1,7 @@
 //! Queue and API helpers: pure functions over songs as Subsonic JSON objects.
 pub use rela_proto::MAX_QUEUE;
 use crate::i18n::tr;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
 /// Login failure codes besides Subsonic's own: no answer (network, timeout, HTTP 5xx) / an answer that is not Subsonic.
@@ -20,34 +20,6 @@ pub fn text(v: &Value) -> String {
 
 pub(crate) fn id_of(v: &Value) -> &str {
     v["id"].as_str().unwrap_or("")
-}
-
-/// Subsonic methods QML may call through Player.get: reads only (themes are user-supplied code). The method becomes
-/// a URL path segment, so only letters and digits.
-pub fn readable(method: &str) -> bool {
-    !method.is_empty() && method.chars().all(|c| c.is_ascii_alphanumeric()) && (method.starts_with("get") || method == "search3")
-}
-
-/// What a theme may ask for: a Subsonic read or one of the writes below.
-pub fn askable(method: &str, write: bool) -> bool {
-    if write { writable(method) } else { readable(method) }
-}
-
-/// Methods QML may call through Player.set: favorites and playlist edits, nothing else.
-pub fn writable(method: &str) -> bool {
-    matches!(method, "star" | "unstar" | "createPlaylist" | "updatePlaylist" | "deletePlaylist" | "setRating" | "createShare")
-}
-
-/// Query pairs from QML params: list values repeat the key (songIdToAdd=a&songIdToAdd=b).
-pub fn subsonic_query(params: &Map<String, Value>) -> Vec<(String, String)> {
-    let mut q = vec![];
-    for (k, v) in params {
-        match v {
-            Value::Array(a) => q.extend(a.iter().map(|x| (k.clone(), text(x)))),
-            _ => q.push((k.clone(), text(v))),
-        }
-    }
-    q
 }
 
 const UNRESERVED: &percent_encoding::AsciiSet =
@@ -142,19 +114,13 @@ pub fn queue_window(songs: &[Value], start: &mut usize) -> Vec<Value> {
     songs[begin..begin + MAX_QUEUE].to_vec()
 }
 
-/// A Subsonic reply as themes may see it: station stream URLs (they can carry a password) replaced by their origin.
-pub fn for_themes(method: &str, mut reply: Value) -> Value {
-    if method != "getInternetRadioStations" || reply.get("internetRadioStations").is_none() {
-        return reply;
+/// Radio stations as the pages may see them: the stream URLs (they can carry a password) replaced by their origin.
+pub fn shown_stations(mut stations: Vec<Value>) -> Vec<Value> {
+    for o in stations.iter_mut().filter_map(Value::as_object_mut) {
+        let url = o.remove("streamUrl").unwrap_or_default();
+        o.insert("originUrl".into(), stream_origin(url.as_str().unwrap_or("")).into());
     }
-    if let Some(list) = reply["internetRadioStations"]["internetRadioStation"].as_array_mut() {
-        for o in list.iter_mut().filter_map(Value::as_object_mut) {
-            let origin = stream_origin(o.get("streamUrl").and_then(Value::as_str).unwrap_or(""));
-            o.insert("originUrl".into(), origin.into());
-            o.remove("streamUrl");
-        }
-    }
-    reply
+    stations
 }
 
 /// Inserts songs (those with an id) into queue, up to MAX_QUEUE in total. where 0/1: right after cur (at 0 when
@@ -486,24 +452,6 @@ mod tests {
     }
 
     #[test]
-    fn askable_is_subsonic_only() {
-        assert!(askable("getAlbum", false));
-        assert!(!askable("djState", false) && !askable("djState", true), "the DJ state page is gone");
-        assert!(!readable("djState"), "not a Subsonic call");
-        assert!(askable("star", true) && !askable("star", false));
-    }
-
-    #[test]
-    fn readable_methods() {
-        for m in ["getAlbum", "getAlbumList2", "search3"] {
-            assert!(readable(m), "{m}");
-        }
-        for m in ["star", "deletePlaylist", "savePlayQueue", "", "get/../savePlayQueue", "getAlbum?x=1"] {
-            assert!(!readable(m), "{m}");
-        }
-    }
-
-    #[test]
     fn insert_songs_cases() {
         let mut q = songs("a,b,c");
         assert_eq!(insert_songs(&mut q, 0, &songs("x,y"), 1), 1);
@@ -524,22 +472,9 @@ mod tests {
     }
 
     #[test]
-    fn writable_methods() {
-        for m in ["star", "unstar", "createPlaylist", "updatePlaylist", "deletePlaylist", "setRating", "createShare"] {
-            assert!(writable(m), "{m}");
-        }
-        for m in ["savePlayQueue", "deleteUser", "getAlbum", "star/../x", "", "deleteShare", "scrobble"] {
-            assert!(!writable(m), "{m}");
-        }
-    }
-
-    #[test]
     fn query_and_login_free_urls() {
-        let p = json!({"playlistId": "7", "songIdToAdd": ["a", "b"], "name": "R&B + Şarkı"});
-        let q = subsonic_query(p.as_object().unwrap());
-        let vals = |k: &str| q.iter().filter(|(a, _)| a == k).map(|(_, v)| v.clone()).collect::<Vec<_>>();
-        assert_eq!(vals("songIdToAdd"), ["a", "b"]);
-        assert_eq!(vals("playlistId"), ["7"]);
+        let q: Vec<(String, String)> = [("songIdToAdd", "a"), ("songIdToAdd", "b"), ("name", "R&B + Şarkı")].map(|(k, v)| (k.into(), v.into())).into();
+        assert_eq!(encode_query(&q).matches("songIdToAdd=").count(), 2);
         assert!(encode_query(&q).contains("name=R%26B%20%2B%20%C5%9Eark%C4%B1"));
         let cover = url::Url::parse("https://m.example.com/rest/getCoverArt?id=al-1&size=256&u=me&t=tok&s=salt&p=pw&v=1.16.1&c=re-la&f=json").unwrap();
         assert_eq!(without_login(&cover).as_str(), "https://m.example.com/rest/getCoverArt?id=al-1&size=256&v=1.16.1&c=re-la&f=json");
@@ -561,11 +496,9 @@ mod tests {
         assert_eq!(stream_origin("https://u:pw@radio.example.com:8443/stream.flac?auth=secret#x"), "https://radio.example.com:8443");
         assert!(stream_origin("http://h/s") == "http://h" && stream_origin("ftp://h/s").is_empty() && stream_origin("").is_empty());
         assert!(find_station(&st, "2") == json!({}) && find_station(&st, "9") == json!({}));
-        let rs = json!({"internetRadioStations": {"internetRadioStation": [{"id": "1", "name": "W", "streamUrl": "https://r?auth=x", "homePageUrl": "h"}]}});
-        let s0 = &for_themes("getInternetRadioStations", rs.clone())["internetRadioStations"]["internetRadioStation"][0];
-        assert!(s0.get("streamUrl").is_none() && s0["name"] == "W" && s0["homePageUrl"] == "h"); // the stream URL may hold a password
-        assert!(s0["originUrl"] == "https://r" && !s0["originUrl"].as_str().unwrap().contains("auth")); // only the origin goes to themes
-        assert_eq!(for_themes("getAlbum", rs.clone()), rs);
+        let s0 = &shown_stations(st)[0];
+        assert!(s0.get("streamUrl").is_none() && s0["name"] == "SUB/WAVE" && s0["homePageUrl"] == "https://r.example.com"); // the stream URL may hold a password
+        assert_eq!(s0["originUrl"], "https://r"); // only the origin goes to the pages
     }
 
     #[test]

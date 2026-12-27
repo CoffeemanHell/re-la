@@ -17,12 +17,12 @@
 <context>
     <name>AlbumData</name>
     <message>
-        <location filename="../themes/shared/AlbumData.qml" line="30"/>
+        <location filename="../themes/shared/AlbumData.qml" line="29"/>
         <source>%1 dk</source>
         <translation>%1 min</translation>
     </message>
     <message>
-        <location filename="../themes/shared/AlbumData.qml" line="30"/>
+        <location filename="../themes/shared/AlbumData.qml" line="29"/>
         <source>%1 sa %2 dk</source>
         <translation>%1 h %2 min</translation>
     </message>
@@ -644,7 +644,7 @@
 <context>
     <name>Favorite</name>
     <message>
-        <location filename="../themes/shared/Favorite.qml" line="25"/>
+        <location filename="../themes/shared/Favorite.qml" line="24"/>
         <source>İşlem başarısız</source>
         <translation>Action failed</translation>
     </message>
@@ -1202,23 +1202,22 @@
 <context>
     <name>ItemActions</name>
     <message>
-        <location filename="../themes/shared/ItemActions.qml" line="44"/>
+        <location filename="../themes/shared/ItemActions.qml" line="32"/>
         <source>Favorilerden çıkarıldı</source>
         <translation>Removed from favorites</translation>
     </message>
     <message>
-        <location filename="../themes/shared/ItemActions.qml" line="44"/>
+        <location filename="../themes/shared/ItemActions.qml" line="32"/>
         <source>Favorilere eklendi</source>
         <translation>Added to favorites</translation>
     </message>
     <message>
-        <location filename="../themes/shared/ItemActions.qml" line="38"/>
+        <location filename="../themes/shared/ItemActions.qml" line="27"/>
         <source>Link kopyalandı</source>
         <translation>Link copied</translation>
     </message>
     <message>
         <location filename="../themes/shared/ItemActions.qml" line="12"/>
-        <location filename="../themes/shared/ItemActions.qml" line="36"/>
         <source>İşlem başarısız</source>
         <translation>Action failed</translation>
     </message>
@@ -2044,14 +2043,14 @@
         <translation type="vanished">DJ %1</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/NowPlayingPage.qml" line="141"/>
+        <location filename="../themes/nothing/NowPlayingPage.qml" line="139"/>
         <source>KUYRUK BOŞ
 ALBÜMLERDEN YA DA ARAMADAN ŞARKI EKLE</source>
         <translation>THE QUEUE IS EMPTY
 ADD SONGS FROM ALBUMS OR SEARCH</translation>
     </message>
     <message>
-        <location filename="../themes/default/NowPlayingPage.qml" line="183"/>
+        <location filename="../themes/default/NowPlayingPage.qml" line="181"/>
         <source>Kuyruk boş.
 Albümlerden ya da aramadan şarkı ekle; Radyo açıksa gerisi kendiliğinden gelir.</source>
         <translation>The queue is empty.
@@ -2059,9 +2058,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
     </message>
     <message>
         <location filename="../themes/default/NowPlayingPage.qml" line="137"/>
-        <location filename="../themes/default/NowPlayingPage.qml" line="140"/>
         <location filename="../themes/nothing/NowPlayingPage.qml" line="103"/>
-        <location filename="../themes/nothing/NowPlayingPage.qml" line="104"/>
         <source>Kuyruğu playlist olarak kaydet</source>
         <translation>Save queue as playlist</translation>
     </message>
@@ -2074,10 +2071,8 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         </translation>
     </message>
     <message>
-        <location filename="../themes/default/NowPlayingPage.qml" line="142"/>
-        <location filename="../themes/nothing/NowPlayingPage.qml" line="106"/>
         <source>Playlist oluşturuldu: %1</source>
-        <translation>Playlist created: %1</translation>
+        <translation type="vanished">Playlist created: %1</translation>
     </message>
     <message>
         <location filename="../themes/nothing/NowPlayingPage.qml" line="39"/>
@@ -2123,8 +2118,8 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation type="vanished">Queue  %1</translation>
     </message>
     <message>
-        <location filename="../themes/default/NowPlayingPage.qml" line="149"/>
-        <location filename="../themes/nothing/NowPlayingPage.qml" line="110"/>
+        <location filename="../themes/default/NowPlayingPage.qml" line="147"/>
+        <location filename="../themes/nothing/NowPlayingPage.qml" line="108"/>
         <source>Sıradakileri temizle</source>
         <translation>Clear upcoming</translation>
     </message>
@@ -2146,10 +2141,8 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>Request</translation>
     </message>
     <message>
-        <location filename="../themes/default/NowPlayingPage.qml" line="142"/>
-        <location filename="../themes/nothing/NowPlayingPage.qml" line="106"/>
         <source>İşlem başarısız</source>
-        <translation>Action failed</translation>
+        <translation type="vanished">Action failed</translation>
     </message>
     <message>
         <location filename="../themes/nothing/NowPlayingPage.qml" line="60"/>
@@ -2166,17 +2159,17 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
 <context>
     <name>PlaylistData</name>
     <message>
-        <location filename="../themes/shared/PlaylistData.qml" line="46"/>
+        <location filename="../themes/shared/PlaylistData.qml" line="47"/>
         <source>Playlist silinsin mi?</source>
         <translation>Delete the playlist?</translation>
     </message>
     <message>
-        <location filename="../themes/shared/PlaylistData.qml" line="39"/>
+        <location filename="../themes/shared/PlaylistData.qml" line="40"/>
         <source>Yeniden adlandır</source>
         <translation>Rename</translation>
     </message>
     <message>
-        <location filename="../themes/shared/PlaylistData.qml" line="27"/>
+        <location filename="../themes/shared/PlaylistData.qml" line="28"/>
         <source>İşlem başarısız</source>
         <translation>Action failed</translation>
     </message>
@@ -2427,7 +2420,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation type="vanished">Queue  %1</translation>
     </message>
     <message numerus="yes">
-        <location filename="../themes/basic/QueuePanel.qml" line="30"/>
+        <location filename="../themes/basic/QueuePanel.qml" line="31"/>
         <source>Sıra  %n</source>
         <translation>
             <numerusform>Queue  %n</numerusform>
@@ -2435,38 +2428,35 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         </translation>
     </message>
     <message>
-        <location filename="../themes/basic/QueuePanel.qml" line="35"/>
-        <location filename="../themes/basic/QueuePanel.qml" line="38"/>
+        <location filename="../themes/basic/QueuePanel.qml" line="36"/>
         <source>Kuyruğu playlist olarak kaydet</source>
         <translation>Save queue as playlist</translation>
     </message>
     <message>
-        <location filename="../themes/basic/QueuePanel.qml" line="40"/>
         <source>Playlist oluşturuldu: %1</source>
-        <translation>Playlist created: %1</translation>
+        <translation type="vanished">Playlist created: %1</translation>
     </message>
     <message>
-        <location filename="../themes/basic/QueuePanel.qml" line="40"/>
         <source>İşlem başarısız</source>
-        <translation>Action failed</translation>
+        <translation type="vanished">Action failed</translation>
     </message>
     <message>
-        <location filename="../themes/basic/QueuePanel.qml" line="47"/>
+        <location filename="../themes/basic/QueuePanel.qml" line="46"/>
         <source>Sıradakileri temizle</source>
         <translation>Clear upcoming</translation>
     </message>
     <message>
-        <location filename="../themes/basic/QueuePanel.qml" line="57"/>
+        <location filename="../themes/basic/QueuePanel.qml" line="56"/>
         <source>Sabitlemeyi kaldır</source>
         <translation>Unpin</translation>
     </message>
     <message>
-        <location filename="../themes/basic/QueuePanel.qml" line="57"/>
+        <location filename="../themes/basic/QueuePanel.qml" line="56"/>
         <source>Açık tut</source>
         <translation>Keep open</translation>
     </message>
     <message>
-        <location filename="../themes/basic/QueuePanel.qml" line="84"/>
+        <location filename="../themes/basic/QueuePanel.qml" line="83"/>
         <source>Kuyruk boş.
 Albümlerden ya da aramadan şarkı ekle; Radyo açıksa gerisi kendiliğinden gelir.</source>
         <translation>The queue is empty.
@@ -3730,137 +3720,137 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
 <context>
     <name>SongInfo</name>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="25"/>
+        <location filename="../themes/shared/SongInfo.qml" line="24"/>
         <source>Parça Adı</source>
         <translation>Track Name</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="26"/>
+        <location filename="../themes/shared/SongInfo.qml" line="24"/>
         <source>Albüm</source>
         <translation>Album</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="27"/>
+        <location filename="../themes/shared/SongInfo.qml" line="24"/>
         <source>Sanatçılar</source>
         <translation>Artists</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="28"/>
+        <location filename="../themes/shared/SongInfo.qml" line="24"/>
         <source>Albüm sanatçıları</source>
         <translation>Album artists</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="29"/>
+        <location filename="../themes/shared/SongInfo.qml" line="25"/>
         <source>Besteciler</source>
         <translation>Composers</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="30"/>
+        <location filename="../themes/shared/SongInfo.qml" line="25"/>
         <source>Türler</source>
         <translation>Genres</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="31"/>
+        <location filename="../themes/shared/SongInfo.qml" line="25"/>
         <source>Süre</source>
         <translation>Length</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="32"/>
+        <location filename="../themes/shared/SongInfo.qml" line="25"/>
         <source>Yorum</source>
         <translation>Comment</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="33"/>
+        <location filename="../themes/shared/SongInfo.qml" line="25"/>
         <source>Yıl</source>
         <translation>Year</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="34"/>
+        <location filename="../themes/shared/SongInfo.qml" line="26"/>
         <source>Parça numarası</source>
         <translation>Track number</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="35"/>
+        <location filename="../themes/shared/SongInfo.qml" line="26"/>
         <source>Disk numarası</source>
         <translation>Disc number</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="36"/>
+        <location filename="../themes/shared/SongInfo.qml" line="26"/>
         <source>Dosya yolu</source>
         <translation>File path</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="37"/>
+        <location filename="../themes/shared/SongInfo.qml" line="26"/>
         <source>İçerik türü</source>
         <translation>Content type</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="38"/>
+        <location filename="../themes/shared/SongInfo.qml" line="27"/>
         <source>Dosya tipi</source>
         <translation>File type</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="39"/>
+        <location filename="../themes/shared/SongInfo.qml" line="27"/>
         <source>Bit hızı</source>
         <translation>Bit rate</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="39"/>
+        <location filename="../themes/shared/SongInfo.qml" line="35"/>
         <source>%1 kbps</source>
         <translation>%1 kbps</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="40"/>
+        <location filename="../themes/shared/SongInfo.qml" line="27"/>
         <source>Örnekleme</source>
         <translation>Sample rate</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="40"/>
+        <location filename="../themes/shared/SongInfo.qml" line="36"/>
         <source>%1 kHz</source>
         <translation>%1 kHz</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="41"/>
+        <location filename="../themes/shared/SongInfo.qml" line="27"/>
         <source>Bit derinliği</source>
         <translation>Bit depth</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="41"/>
+        <location filename="../themes/shared/SongInfo.qml" line="37"/>
         <source>%1 bit</source>
         <translation>%1 bit</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="42"/>
+        <location filename="../themes/shared/SongInfo.qml" line="28"/>
         <source>Kanallar</source>
         <translation>Channels</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="43"/>
+        <location filename="../themes/shared/SongInfo.qml" line="28"/>
         <source>Boyut</source>
         <translation>Size</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="44"/>
+        <location filename="../themes/shared/SongInfo.qml" line="28"/>
         <source>Çalma sayısı</source>
         <translation>Play count</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="45"/>
+        <location filename="../themes/shared/SongInfo.qml" line="28"/>
         <source>Eklenme</source>
         <translation>Added</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="46"/>
+        <location filename="../themes/shared/SongInfo.qml" line="29"/>
         <source>ReplayGain</source>
         <translation>ReplayGain</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="47"/>
+        <location filename="../themes/shared/SongInfo.qml" line="40"/>
         <source>parça %1 dB</source>
         <translation>track %1 dB</translation>
     </message>
     <message>
-        <location filename="../themes/shared/SongInfo.qml" line="47"/>
+        <location filename="../themes/shared/SongInfo.qml" line="40"/>
         <source>parça %1 dB, albüm %2 dB</source>
         <translation>track %1 dB, album %2 dB</translation>
     </message>
@@ -4150,6 +4140,21 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <location filename="../themes/shared/Util.qml" line="19"/>
         <source>Sistem varsayılanı</source>
         <translation>System default</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/Util.qml" line="24"/>
+        <source>Kuyruğu playlist olarak kaydet</source>
+        <translation>Save queue as playlist</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/Util.qml" line="25"/>
+        <source>Playlist oluşturuldu: %1</source>
+        <translation>Playlist created: %1</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/Util.qml" line="25"/>
+        <source>İşlem başarısız</source>
+        <translation>Action failed</translation>
     </message>
 </context>
 </TS>

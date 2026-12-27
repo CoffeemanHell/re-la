@@ -1,6 +1,6 @@
 //! The server side of the player: login, the saved queue, listening together, calls from themes, demo, downloads.
 use super::state::{Job, PlayerCore, queue_key};
-use crate::queue::{apply_rating, apply_star, for_themes, login_error, next_index, plain_http_warning, queue_window, readable, subsonic_query, text, writable};
+use crate::queue::{login_error, next_index, plain_http_warning, queue_window, text};
 use crate::i18n::{english, tr};
 use crate::subsonic::Login;
 use crate::subwave::SubwaveSnapshot;
@@ -392,47 +392,6 @@ impl PlayerCore {
                 self.publish(); // skipped while following: the root's state is the truth
             }
         }
-    }
-
-    // ------------------------------------------------------------ calls from themes
-
-    /// Player.get (write false) / Player.set (write true). false: not allowed, the theme gets null at once. Otherwise
-    /// the reply comes through take_replies: (id, reply or None for null, false when the login changed meanwhile).
-    pub fn request(&mut self, id: u64, method: &str, params: Map<String, Value>, write: bool) -> bool {
-        if !(if write { writable(method) } else { readable(method) }) {
-            return false;
-        }
-        if !self.online {
-            self.replies.push((id, None, true));
-            return true;
-        }
-        let (g, m) = (self.generation, method.to_string());
-        let query = subsonic_query(&params);
-        self.api(method, query, false, move |c, r| {
-            if g != c.generation {
-                return c.replies.push((id, None, false));
-            }
-            let Some(r) = r else { return c.replies.push((id, None, true)) };
-            // the queue keeps song copies: let them (and followers) know the new rating or favorite
-            let changed = match m.as_str() {
-                "setRating" => {
-                    let rating = params["rating"].as_i64().or_else(|| text(&params["rating"]).parse().ok()).unwrap_or(0);
-                    apply_rating(Arc::make_mut(&mut c.queue).as_mut_slice(), &text(&params["id"]), rating)
-                }
-                // albums and artists come as albumId and artistId
-                "star" | "unstar" => {
-                    let ids = subsonic_query(&params).into_iter().filter(|(k, _)| k == "id");
-                    ids.map(|(_, id)| apply_star(Arc::make_mut(&mut c.queue).as_mut_slice(), &id, m == "star")).sum()
-                }
-                _ => 0,
-            };
-            if changed > 0 {
-                c.publish();
-                c.state_changed();
-            }
-            c.replies.push((id, Some(for_themes(&m, r)), true));
-        });
-        true
     }
 
     /// --demo: fake online state with sample songs, for designing themes without a server.

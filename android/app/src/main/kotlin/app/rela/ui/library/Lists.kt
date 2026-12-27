@@ -76,7 +76,6 @@ import app.rela.ui.LocalNav
 import app.rela.ui.Screen
 import app.rela.ui.open
 import app.rela.ui.setOption
-import java.text.Collator
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -94,13 +93,13 @@ private val sections: List<Triple<String, Int, Screen>> get() = listOf(
     Triple(str(R.string.songs), R.drawable.ic_music_note_2_fill, Screen.Tracks),
 )
 
-/** Kitaplık: Türler, Favoriler, Şarkılar, then four strips of albums from getAlbumList2; "Tümü" opens Albums in that order. */
+/** Kitaplık: Türler, Favoriler, Şarkılar, then four strips of albums; "Tümü" opens Albums in that order. */
 @Composable
 fun Library() {
     val nav = LocalNav.current
     val l = load {
         coroutineScope {
-            strips.map { (t, _) -> async { getList("getAlbumList2", mapOf("type" to t, "size" to 20), "albumList2", "album") } }.awaitAll()
+            strips.map { (t, _) -> async { askPart("albums", mapOf("order" to t, "size" to 20)) { it }?.items } }.awaitAll()
         }.takeIf { r -> r.any { it != null } }
     }
     val lists = l.value ?: emptyList()
@@ -143,8 +142,8 @@ fun Albums(picked: String?) {
     val type = picked ?: look.albumOrder
     var starred by rememberSaveable { mutableStateOf(false) }
     var descending by rememberSaveable { mutableStateOf(true) }
-    val params = albumParams(type, starred, descending)
-    val p = pager(params, size = 60) { off -> getList("getAlbumList2", params + mapOf("size" to 60, "offset" to off), "albumList2", "album") }
+    val args = mapOf("order" to type, "starred" to starred, "descending" to descending)
+    val p = pager(args) { off -> askPart("albums", args + ("offset" to off)) { it } }
     var sheet by remember { mutableStateOf(false) }
     val title = if (starred) str(R.string.starred) else albumOrders.toMap()[type]?.let { str(it) } ?: ""
     Page(str(R.string.albums), title, onRefresh = p::reset, root = picked == null, actions = {
@@ -216,12 +215,12 @@ fun AlbumGrid(p: Pager<JsonObject>, pad: PaddingValues, empty: String) {
 
 @Composable
 fun Artists() {
-    val l = load { getList("getArtists", emptyMap(), "artists", "index") }
+    val l = load { askList("artists")?.groupBy { it["letter"].text() }?.toList() }
     val index = l.value ?: emptyList()
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     // the list position of each letter's header (a header, then its artists)
-    val starts = remember(index) { var n = 0; index.map { i -> n.also { n += 1 + i.listOf("artist").size } } }
+    val starts = remember(index) { var n = 0; index.map { i -> n.also { n += 1 + i.second.size } } }
     Page(str(R.string.artists), refreshing = l.loading && l.value != null, onRefresh = l.refresh, root = true) { pad ->
         Listing(index.size, l.loading, l.failed, str(R.string.no_artists), l.refresh) {
             Box(Modifier.fillMaxSize()) {
@@ -229,12 +228,12 @@ fun Artists() {
                 // the letter bar gets its own strip, so it does not cover the rows' ⋮
                 LazyColumn(Modifier.padding(end = if (bar) 28.dp else 0.dp), state = list, contentPadding = pad) {
                     index.forEach { i ->
-                        item { Header(i["name"].text()) }
-                        items(i.listOf("artist")) { ArtistRow(it) }
+                        item { Header(i.first) }
+                        items(i.second) { ArtistRow(it) }
                     }
                 }
                 if (bar) LetterBar(
-                    index.map { it["name"].text() },
+                    index.map { it.first },
                     Modifier.align(Alignment.CenterEnd).padding(top = pad.calculateTopPadding() + 8.dp, bottom = pad.calculateBottomPadding() + 8.dp),
                 ) { k -> scope.launch { list.scrollToItem(starts[k]) } }
             }
@@ -261,7 +260,7 @@ private fun LetterBar(letters: List<String>, modifier: Modifier, onPick: (Int) -
 @Composable
 fun Genres() {
     val nav = LocalNav.current
-    val l = load { getList("getGenres", emptyMap(), "genres", "genre")?.sortedWith(compareBy(Collator.getInstance()) { it["value"].text() }) }
+    val l = load { askList("genres") }
     val genres = l.value ?: emptyList()
     Page(str(R.string.genres), refreshing = l.loading && l.value != null, onRefresh = l.refresh) { pad ->
         Listing(genres.size, l.loading, l.failed, str(R.string.no_genres), l.refresh) {
@@ -282,7 +281,7 @@ fun Genres() {
 @Composable
 fun Playlists() {
     val nav = LocalNav.current
-    val l = load { getList("getPlaylists", emptyMap(), "playlists", "playlist") }
+    val l = load { askList("playlists") }
     val lists = l.value ?: emptyList()
     Page(str(R.string.playlists), refreshing = l.loading && l.value != null, onRefresh = l.refresh, root = true) { pad ->
         Listing(lists.size, l.loading, l.failed, str(R.string.no_playlists), l.refresh) {
@@ -301,10 +300,10 @@ fun Playlists() {
     }
 }
 
-/** Starred songs, albums and artists (getStarred2), a tab each. */
+/** Starred songs, albums and artists, a tab each. */
 @Composable
 fun Favorites() {
-    val l = load { getObj("getStarred2", emptyMap(), "starred2") }
+    val l = load { askObj("favorites") }
     val s = l.value
     var tab by rememberSaveable { mutableIntStateOf(0) }
     Page(str(R.string.favorites), refreshing = l.loading && s != null, onRefresh = l.refresh) { pad ->
@@ -314,13 +313,13 @@ fun Favorites() {
             }
             when (tab) {
                 0 -> {
-                    val songs = remember(s) { s?.songs("song") ?: emptyList() }
+                    val songs = remember(s) { s?.songs("songs") ?: emptyList() }
                     Listing(songs.size, l.loading, l.failed, str(R.string.no_favorite_songs), l.refresh) {
                         LazyColumn(contentPadding = pad) { itemsIndexed(songs) { i, song -> SongRow(song, { play(songs, i) }) } }
                     }
                 }
                 1 -> {
-                    val albums = s?.listOf("album") ?: emptyList()
+                    val albums = s?.listOf("albums") ?: emptyList()
                     Listing(albums.size, l.loading, l.failed, str(R.string.no_favorite_albums), l.refresh) {
                         LazyVerticalGrid(GridCells.Adaptive(150.dp), contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = pad.calculateBottomPadding())) {
                             items(albums) { AlbumCard(it) }
@@ -328,7 +327,7 @@ fun Favorites() {
                     }
                 }
                 else -> {
-                    val artists = s?.listOf("artist") ?: emptyList()
+                    val artists = s?.listOf("artists") ?: emptyList()
                     Listing(artists.size, l.loading, l.failed, str(R.string.no_favorite_artists), l.refresh) {
                         LazyColumn(contentPadding = pad) { items(artists) { ArtistRow(it) } }
                     }
@@ -338,13 +337,10 @@ fun Favorites() {
     }
 }
 
-/** Every song (search3 with an empty query), 100 at a time; a tap plays from that row. */
+/** Every song, a piece at a time; a tap plays from that row. */
 @Composable
 fun Tracks() {
-    val p = pager("tracks", size = 100) { off ->
-        getList("search3", mapOf("query" to "", "songCount" to 100, "songOffset" to off, "artistCount" to 0, "albumCount" to 0), "searchResult3", "song")
-            ?.map(::Song)
-    }
+    val p = pager("tracks") { off -> askPart("tracks", mapOf("offset" to off), ::Song) }
     val list = rememberLazyListState()
     LaunchedEffect(p) { snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }.collect { if (it >= p.items.size - 20) p.next() } }
     Page(str(R.string.songs), onRefresh = p::reset) { pad ->

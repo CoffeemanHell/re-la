@@ -28,20 +28,20 @@ Menu {
         }
     }
 
-    Act { text: qsTr("Çal"); icon.name: "media-playback-start"; enabled: m.ctl; onTriggered: m.isSong ? Player.add([m.item], 0) : m.act.playAll(false) }
-    Act { text: qsTr("Karıştır"); icon.name: "media-playlist-shuffle"; visible: m.kind === "album" || m.kind === "playlist"; enabled: m.ctl; onTriggered: m.act.playAll(true) }
-    Act { text: qsTr("Sıradaki yap"); icon.name: Util.icon("media-playlist-append"); visible: m.isSong || m.kind === "album"; enabled: m.ctl; onTriggered: m.act.withSongs(s => Player.add(s, 1)) }
-    Act { text: qsTr("Sıraya ekle"); icon.name: "list-add"; visible: m.kind !== "artist"; enabled: m.ctl; onTriggered: m.act.withSongs(s => Player.add(s, 2)) }
+    Act { text: qsTr("Çal"); icon.name: "media-playback-start"; enabled: m.ctl; onTriggered: m.act.play(m.isSong ? "now" : "") }
+    Act { text: qsTr("Karıştır"); icon.name: "media-playlist-shuffle"; visible: m.kind === "album" || m.kind === "playlist"; enabled: m.ctl; onTriggered: m.act.play("shuffle") }
+    Act { text: qsTr("Sıradaki yap"); icon.name: Util.icon("media-playlist-append"); visible: m.isSong || m.kind === "album"; enabled: m.ctl; onTriggered: m.act.play("next") }
+    Act { text: qsTr("Sıraya ekle"); icon.name: "list-add"; visible: m.kind !== "artist"; enabled: m.ctl; onTriggered: m.act.play("end") }
     Act {
         text: qsTr("Şarkı radyosu"); icon.name: Util.icon("radio"); visible: m.isSong; enabled: m.ctl
-        onTriggered: { const it = m.item; Player.get(m, "getSimilarSongs", { id: it.id, count: 50 }, r => { if (!m.act.fail(r)) Player.play([it].concat(r.similarSongs.song || []), 0) }) }
+        onTriggered: m.act.radio()
     }
     Act {
         text: qsTr("Sanatçı radyosu"); icon.name: Util.icon("radio"); visible: m.kind === "artist"; enabled: m.ctl
-        onTriggered: Player.get(m, "getSimilarSongs2", { id: m.item.id, count: 50 }, r => { if (!m.act.fail(r)) Player.play(r.similarSongs2.song || [], 0) })
+        onTriggered: m.act.radio()
     }
     Sep { visible: m.kind !== "artist" }
-    Act { text: qsTr("Playlist'e ekle…"); icon.name: Util.icon("view-media-playlist"); visible: m.isSong || m.kind === "album"; onTriggered: m.act.withSongs(s => { m.plMenu.songs = s; m.plMenu.popup() }) }
+    Act { text: qsTr("Playlist'e ekle…"); icon.name: Util.icon("view-media-playlist"); visible: m.isSong || m.kind === "album"; onTriggered: { m.plMenu.kind = m.kind; m.plMenu.item = m.act.ref; m.plMenu.popup() } }
     Act { text: qsTr("İndir…"); icon.name: Util.icon("download"); visible: m.kind !== "artist"; onTriggered: m.w.download(m.item, m.kind) }
     Act { text: qsTr("Bilgileri göster…"); icon.name: Util.icon("documentinfo"); visible: m.isSong; onTriggered: m.w.info(m.item.id) }
     Act { text: qsTr("Paylaş…"); icon.name: Util.icon("emblem-shared"); visible: m.isSong || m.kind === "album"; onTriggered: m.act.share() }
@@ -58,7 +58,7 @@ Menu {
         component Rate: MenuItem {
             property int n
             text: n ? "★".repeat(n) : qsTr("Yok")
-            onTriggered: Player.set(m, "setRating", { id: m.item.id, rating: n }, r => m.act.fail(r))
+            onTriggered: m.act.rate(n)
         }
         Rate { n: 0 }
         Rate { n: 1 }

@@ -1,4 +1,4 @@
-// Internet radio stations (getInternetRadioStations). Click plays the stream; the queue waits.
+// Internet radio stations. Click plays the stream; the queue waits.
 // The data and actions only: each theme draws it (its page inherits this).
 import QtQuick
 import Rela
@@ -12,10 +12,7 @@ Item {
     function load() {
         stations = null
         failed = false
-        Player.get(root, "getInternetRadioStations", {}, r => {
-            if (!r) return failed = true
-            stations = r.internetRadioStations.internetRadioStation || []
-        })
+        Player.ask(root, "stations", {}, r => { if (r) stations = r; else failed = true })
     }
     Component.onCompleted: load()
 }

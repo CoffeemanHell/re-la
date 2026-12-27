@@ -5,7 +5,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.longOrNull
-import uniffi.rela.lyricsJson
 
 /**
  * A song's lyrics as the page shows them: the core (`rela_core::lyrics`) works out the lines, their word timing, voices
@@ -65,9 +64,6 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val offsetMs: Long
     }
 
     companion object {
-        /** A getLyricsBySongId answer: the main track, synced if there is one (the core picks and parses it). */
-        fun from(reply: JsonObject): Lyrics = read(json(lyricsJson(reply.toString())))
-
         /** Lyrics as the core gives them (`rela_core::lyrics`): {synced, offset, lines}, SUB/WAVE's too. */
         fun read(parsed: JsonObject): Lyrics {
             fun ms(o: JsonObject, k: String): Long? = (o[k] as? JsonPrimitive)?.longOrNull

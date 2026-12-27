@@ -1,4 +1,4 @@
-// One album (getAlbum): header with play / shuffle / add, then the songs (disc headers on multi-disc albums).
+// One album: header with play / shuffle / add, then the songs (disc headers on multi-disc albums).
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
@@ -71,7 +71,7 @@ AlbumData {
                             id: addAll
                             text: qsTr("Tümünü playlist'e ekle"); icon.name: Util.icon("view-media-playlist"); enabled: root.songs.length > 0
                             onClicked: albumMenu.popup(addAll, 0, addAll.height)
-                            PlaylistMenu { id: albumMenu; songs: root.songs; w: root.w }
+                            PlaylistMenu { id: albumMenu; kind: "album"; item: root.album || {}; w: root.w }
                         }
                         Heart { item: root.album; kind: "album" }
                         Button {

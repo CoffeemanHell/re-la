@@ -1,5 +1,5 @@
-//! The Navidrome (Subsonic API) client: token login, calls, and the guards for what QML may call.
-use crate::queue::{NO_SERVER, NOT_SUBSONIC, encode_query, failure_text, for_themes, login_error, normalize_server, readable, subsonic_query, writable};
+//! The Navidrome (Subsonic API) client: token login and calls.
+use crate::queue::{NO_SERVER, NOT_SUBSONIC, encode_query, failure_text, login_error, normalize_server};
 use md5::{Digest, Md5};
 use serde_json::{Map, Value, json};
 use std::time::Duration;
@@ -154,21 +154,5 @@ impl Subsonic {
         };
         let message = r["error"]["message"].as_str().unwrap_or("").to_string();
         Err(Failure { code, message, http, net_error: if http >= 400 { reason } else { String::new() } })
-    }
-
-    /// Read-only call for QML pages (Player.get): only `readable` methods; the reply as themes may see it.
-    pub async fn get(&self, method: &str, params: &Map<String, Value>) -> Option<Value> {
-        if !readable(method) {
-            return None;
-        }
-        self.call(method, &subsonic_query(params)).await.ok().map(|r| for_themes(method, r))
-    }
-
-    /// Writes for QML (Player.set): favorites and playlist edits only.
-    pub async fn set(&self, method: &str, params: &Map<String, Value>) -> Option<Value> {
-        if !writable(method) {
-            return None;
-        }
-        self.call(method, &subsonic_query(params)).await.ok()
     }
 }

@@ -5,7 +5,7 @@ use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use rela_core::queue::{NO_SERVER, NOT_SUBSONIC};
 use rela_core::subsonic::{Login, Subsonic};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 type Log = Arc<Mutex<Vec<(String, String)>>>; // (method, raw query)
@@ -38,10 +38,7 @@ async fn handle(State(log): State<Log>, Path(method): Path<String>, RawQuery(q):
             let format = wanted["transcodingProfiles"][0]["audioCodec"].as_str().unwrap().to_string();
             ok(json!({"transcodeDecision": {"canDirectPlay": false, "canTranscode": format == "opus" || format == "mp3"}}))
         }
-        "ping" | "updatePlaylist" => ok(json!({})),
-        "getAlbum" => ok(json!({"album": {"id": "1", "name": "A"}})),
-        "getInternetRadioStations" => ok(json!({"internetRadioStations": {"internetRadioStation": [
-            {"id": "1", "name": "W", "streamUrl": "https://r.example.com/s?auth=pw"}]}})),
+        "ping" => ok(json!({})),
         "wrong" => axum::Json(json!({"subsonic-response": {"status": "failed", "error": {"code": 40, "message": "Wrong username or password"}}})).into_response(),
         "html" => (StatusCode::OK, "<html>not subsonic</html>").into_response(),
         "gateway" => (StatusCode::BAD_GATEWAY, "bad gateway").into_response(),
@@ -78,10 +75,6 @@ async fn server() -> (String, Log) {
     let addr = l.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
     (format!("http://{addr}"), log)
-}
-
-fn params(v: Value) -> Map<String, Value> {
-    v.as_object().unwrap().clone()
 }
 
 fn md5_hex(s: &str) -> String {
@@ -152,37 +145,6 @@ async fn errors_never_carry_secrets() {
     assert!(text.starts_with("ping: "), "{text}");
     // the control: the raw error does quote the request URL, token and all; only the cleaned text may be shown
     assert!(f.net_error.contains(&login.token), "{}", f.net_error);
-}
-
-#[tokio::test]
-async fn get_only_reads_set_only_writes() {
-    let (url, log) = server().await;
-    let s = Subsonic::new(Login::from_password(&url, "a", "b").unwrap());
-    assert!(s.get("savePlayQueue", &params(json!({}))).await.is_none());
-    assert!(s.set("getAlbum", &params(json!({"id": "1"}))).await.is_none());
-    assert!(log.lock().unwrap().is_empty(), "nothing guarded reaches the server");
-    let a = s.get("getAlbum", &params(json!({"id": "1"}))).await.unwrap();
-    assert_eq!(a["album"]["name"], "A");
-    assert!(s.get("wrong", &params(json!({}))).await.is_none()); // a failure is None, as done(null) was
-}
-
-#[tokio::test]
-async fn get_strips_station_stream_urls() {
-    let (url, _) = server().await;
-    let s = Subsonic::new(Login::from_password(&url, "a", "b").unwrap());
-    let r = s.get("getInternetRadioStations", &params(json!({}))).await.unwrap();
-    let st = &r["internetRadioStations"]["internetRadioStation"][0];
-    assert!(st.get("streamUrl").is_none() && st["originUrl"] == "https://r.example.com");
-}
-
-#[tokio::test]
-async fn list_params_repeat() {
-    let (url, log) = server().await;
-    let s = Subsonic::new(Login::from_password(&url, "a", "b").unwrap());
-    s.set("updatePlaylist", &params(json!({"playlistId": "7", "songIdToAdd": ["a", "b"], "name": "R&B + Şarkı"}))).await.unwrap();
-    let (_, q) = log.lock().unwrap().last().unwrap().clone();
-    assert_eq!(q.matches("songIdToAdd=").count(), 2);
-    assert!(q.contains("name=R%26B%20%2B%20%C5%9Eark%C4%B1"), "{q}");
 }
 
 #[tokio::test]

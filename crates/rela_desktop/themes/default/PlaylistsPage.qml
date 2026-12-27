@@ -39,7 +39,7 @@ PlaylistsData {
                         Plain { Layout.fillWidth: true; elide: Text.ElideRight; text: row.modelData.name; font.weight: Font.Medium }
                         Plain {
                             Layout.fillWidth: true; elide: Text.ElideRight; color: palette.placeholderText
-                            text: row.modelData.owner !== Player.user // someone else's: their name too
+                            text: !row.modelData.mine // someone else's: their name too
                                   ? qsTr("%n şarkı · %1 · %2", "", row.modelData.songCount).arg(root.w.fmt(row.modelData.duration)).arg(row.modelData.owner)
                                   : qsTr("%n şarkı · %1", "", row.modelData.songCount).arg(root.w.fmt(row.modelData.duration))
                         }

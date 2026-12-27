@@ -1,4 +1,4 @@
-// "Bilgileri göster…": one song's tags and file details (getSong) as { key, label, value } rows; empty fields are left out.
+// "Bilgileri göster…": one song's tags and file details as { key, label, value } rows, those it has.
 // The data only: each theme's InfoDialog draws the rows (a copy button on the "path" row).
 import QtQuick
 import Rela
@@ -14,39 +14,31 @@ QtObject {
         rows = []
         failed = false
         const n = ++asked
-        Player.get(owner, "getSong", { id: id }, r => { if (n === asked) r ? rows = build(r.song) : failed = true })
+        Player.ask(owner, "songInfo", { id: id }, r => {
+            if (n !== asked) return
+            if (r) rows = r.map(x => ({ key: x.key, label: labels[x.key], value: shown(x.key, x.value) }))
+            else failed = true
+        })
     }
-    function names(list) { return (list || []).map(a => a.name).filter(n => n).join(", ") }
-    function clock(t) { t = Math.floor(t || 0); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0") }
-    function build(s) {
-        const composers = (s.contributors || []).filter(c => c.role === "composer").map(c => c.artist && c.artist.name)
-        const gain = s.replayGain || {}
-        const all = [
-            ["title", qsTr("Parça Adı"), s.title],
-            ["album", qsTr("Albüm"), s.album],
-            ["artists", qsTr("Sanatçılar"), names(s.artists) || s.artist],
-            ["albumArtists", qsTr("Albüm sanatçıları"), names(s.albumArtists) || s.displayAlbumArtist],
-            ["composers", qsTr("Besteciler"), s.displayComposer || composers.join(", ") || s.composer],
-            ["genres", qsTr("Türler"), names(s.genres) || s.genre],
-            ["duration", qsTr("Süre"), s.duration ? clock(s.duration) : ""],
-            ["comment", qsTr("Yorum"), s.comment],
-            ["year", qsTr("Yıl"), s.year],
-            ["track", qsTr("Parça numarası"), s.track],
-            ["disc", qsTr("Disk numarası"), s.discNumber],
-            ["path", qsTr("Dosya yolu"), s.path],
-            ["contentType", qsTr("İçerik türü"), s.contentType],
-            ["suffix", qsTr("Dosya tipi"), s.suffix],
-            ["bitRate", qsTr("Bit hızı"), s.bitRate ? qsTr("%1 kbps").arg(s.bitRate) : ""],
-            ["samplingRate", qsTr("Örnekleme"), s.samplingRate ? qsTr("%1 kHz").arg(s.samplingRate / 1000) : ""],
-            ["bitDepth", qsTr("Bit derinliği"), s.bitDepth ? qsTr("%1 bit").arg(s.bitDepth) : ""],
-            ["channels", qsTr("Kanallar"), s.channelCount],
-            ["size", qsTr("Boyut"), s.size ? Qt.locale().formattedDataSize(s.size, 1, Locale.DataSizeTraditionalFormat) : ""],
-            ["playCount", qsTr("Çalma sayısı"), s.playCount],
-            ["created", qsTr("Eklenme"), s.created ? new Date(s.created).toLocaleDateString(Qt.locale(), Locale.ShortFormat) : ""],
-            ["replayGain", qsTr("ReplayGain"), gain.trackGain === undefined ? ""
-                : gain.albumGain === undefined ? qsTr("parça %1 dB").arg(gain.trackGain) : qsTr("parça %1 dB, albüm %2 dB").arg(gain.trackGain).arg(gain.albumGain)],
-        ]
-        return all.filter(r => r[2] !== undefined && r[2] !== null && String(r[2]) !== "" && String(r[2]) !== "0")
-                  .map(r => ({ key: r[0], label: r[1], value: String(r[2]) }))
+    readonly property var labels: ({
+        title: qsTr("Parça Adı"), album: qsTr("Albüm"), artists: qsTr("Sanatçılar"), albumArtists: qsTr("Albüm sanatçıları"),
+        composers: qsTr("Besteciler"), genres: qsTr("Türler"), duration: qsTr("Süre"), comment: qsTr("Yorum"), year: qsTr("Yıl"),
+        track: qsTr("Parça numarası"), disc: qsTr("Disk numarası"), path: qsTr("Dosya yolu"), contentType: qsTr("İçerik türü"),
+        suffix: qsTr("Dosya tipi"), bitRate: qsTr("Bit hızı"), samplingRate: qsTr("Örnekleme"), bitDepth: qsTr("Bit derinliği"),
+        channels: qsTr("Kanallar"), size: qsTr("Boyut"), playCount: qsTr("Çalma sayısı"), created: qsTr("Eklenme"),
+        replayGain: qsTr("ReplayGain")
+    })
+    function clock(t) { t = Math.floor(t); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0") }
+    function shown(key, v) {
+        switch (key) {
+        case "duration": return clock(v)
+        case "bitRate": return qsTr("%1 kbps").arg(v)
+        case "samplingRate": return qsTr("%1 kHz").arg(v / 1000)
+        case "bitDepth": return qsTr("%1 bit").arg(v)
+        case "size": return Util.dataSize(v)
+        case "created": return new Date(v).toLocaleDateString(Qt.locale(), Locale.ShortFormat)
+        case "replayGain": return v.album === null ? qsTr("parça %1 dB").arg(v.track) : qsTr("parça %1 dB, albüm %2 dB").arg(v.track).arg(v.album)
+        }
+        return String(v)
     }
 }

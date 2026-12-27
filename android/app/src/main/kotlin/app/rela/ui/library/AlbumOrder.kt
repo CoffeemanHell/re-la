@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import app.rela.R
 
-/** The Albümler sort sheet's rows: getAlbumList2 type → label (a string resource). */
+/** The Albümler sort sheet's rows: order → label (a string resource). */
 val albumOrders = listOf(
     "alphabeticalByArtist" to R.string.order_by_artist,
     "alphabeticalByName" to R.string.order_by_name,
@@ -17,13 +17,6 @@ val albumOrders = listOf(
     "random" to R.string.random,
     "byYear" to R.string.year,
 )
-
-/** getAlbumList2 parameters (no paging): the starred filter wins; only byYear has a direction in Subsonic. */
-fun albumParams(type: String, starred: Boolean, descending: Boolean): Map<String, Any> = when {
-    starred -> mapOf("type" to "starred")
-    type == "byYear" -> mapOf("type" to type, "fromYear" to if (descending) 9999 else 0, "toYear" to if (descending) 0 else 9999)
-    else -> mapOf("type" to type)
-}
 
 /** The cover/artist shape settings: soft, square, circle. */
 fun coverShape(name: String): Shape = when (name) {

@@ -43,12 +43,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.rela.R
 import app.rela.core.Rela
 import app.rela.core.Song
 import app.rela.core.length
 import app.rela.core.listOf
+import app.rela.core.obj
 import app.rela.core.songs
 import app.rela.core.text
 import app.rela.core.without
@@ -63,6 +63,7 @@ import app.rela.ui.open
 import app.rela.ui.sharedCover
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** The cover in the middle, the name, [sub] under it (tappable when [onSub]), a line of facts, a row of buttons. */
 @Composable
@@ -109,14 +110,14 @@ private fun FavButton(fav: Fav) = OutlinedIconToggleButton(fav.on, { fav.toggle(
     Icon(painterResource(if (fav.on) R.drawable.ic_star_fill else R.drawable.ic_star), str(if (fav.on) R.string.remove_favorite else R.string.add_favorite))
 }
 
-/** getAlbum: cover, play / shuffle / favorite, songs with disc headers on multi-disc albums. */
+/** An album: cover, play / shuffle / favorite, songs with disc headers on multi-disc albums. */
 @Composable
 fun Album(id: String, from: String = "") {
     val nav = LocalNav.current
-    val l = load(id) { getObj("getAlbum", mapOf("id" to id), "album") }
-    val a = l.value ?: remember(id) { peeks["album:$id"] } // the card's copy until the album is here
-    val songs = remember(a) { a?.songs("song") ?: emptyList() }
-    val multi = songs.map { it.disc }.distinct().size > 1
+    val l = load(id) { askObj("album", mapOf("id" to id)) }
+    val a = l.value?.get("album")?.obj() ?: remember(id) { peeks["album:$id"] } // the card's copy until the album is here
+    val songs = remember(l.value) { l.value?.songs("songs") ?: emptyList() }
+    val multi = l.value?.get("multiDisc").text() == "true"
     val fav = a?.let { rememberFav("album", it) }
     CoverTheme(a?.get("coverArt").text()) { Page("", refreshing = l.loading && l.value != null, onRefresh = l.refresh, compact = true, actions = {
         if (a != null) ItemMenu("album", a, fav = fav!!)
@@ -141,15 +142,17 @@ fun Album(id: String, from: String = "") {
     } }
 }
 
-/** getArtist + getTopSongs: play the popular songs, artist radio, the popular five, the albums newest first. */
+/** An artist: play the popular songs, artist radio, the popular five, the albums newest first. */
 @Composable
 fun Artist(id: String, from: String = "") {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val l = load(id) { getObj("getArtist", mapOf("id" to id), "artist")?.let { it to (topSongs(it["name"].text()) ?: emptyList()) } }
+    val l = load(id) {
+        askObj("artist", mapOf("id" to id))?.let { it to (askList("topSongs", mapOf("artist" to it["artist"].obj()["name"].text())) ?: emptyList()).map(::Song) }
+    }
     val (loaded, top) = l.value ?: (null to emptyList())
-    val a = loaded ?: remember(id) { peeks["artist:$id"] } // the row's copy until the artist is here
-    val albums = remember(a) { a?.listOf("album")?.sortedByDescending { it["year"].text().toIntOrNull() ?: 0 } ?: emptyList() }
+    val a = loaded?.get("artist")?.obj() ?: remember(id) { peeks["artist:$id"] } // the row's copy until the artist is here
+    val albums = remember(loaded) { loaded?.listOf("albums")?.sortedByDescending { it["year"].text().toIntOrNull() ?: 0 } ?: emptyList() }
     val fav = a?.let { rememberFav("artist", it) }
     val look = LocalLook.current
     CoverTheme(a?.get("coverArt").text()) { Page("", refreshing = l.loading && loaded != null, onRefresh = l.refresh, compact = true, actions = {
@@ -162,7 +165,7 @@ fun Artist(id: String, from: String = "") {
             ) {
                 full {
                     Hero(a["coverArt"].text(), coverShape(look.artistShape), a["name"].text(), plural(R.plurals.n_albums, a["albumCount"].text().toIntOrNull() ?: albums.size), share = artistCover(id, from)) {
-                        Round({ scope.launch { artistRadio(ctx, id) } }, canControl()) { Icon(painterResource(R.drawable.ic_radio), str(R.string.artist_radio)) }
+                        Round({ scope.launch { playItem(ctx, "artistRadio", a) } }, canControl()) { Icon(painterResource(R.drawable.ic_radio), str(R.string.artist_radio)) }
                         Wide({ play(top) }, canControl() && top.isNotEmpty())
                         FavButton(fav!!)
                     }
@@ -180,39 +183,38 @@ fun Artist(id: String, from: String = "") {
 
 private fun LazyGridScope.full(content: @Composable () -> Unit) = item(span = { GridItemSpan(maxLineSpan) }) { content() }
 
-/** getAlbumList2 byGenre, 60 at a time; "Karışık çal" plays 50 random songs of it. */
+/** A genre's albums, a piece at a time; "Karışık çal" plays random songs of it. */
 @Composable
 fun Genre(name: String) {
-    val p = pager(name, size = 60) { off ->
-        getList("getAlbumList2", mapOf("type" to "byGenre", "genre" to name, "size" to 60, "offset" to off), "albumList2", "album")
-    }
+    val ctx = LocalContext.current
+    val p = pager(name) { off -> askPart("albums", mapOf("genre" to name, "offset" to off)) { it } }
     val ctl = canControl()
     val scope = rememberCoroutineScope()
     Page(name, onRefresh = p::reset, actions = {
-        IconButton({ scope.launch { getList("getRandomSongs", mapOf("genre" to name, "size" to 50), "randomSongs", "song")?.let { play(it.map(::Song)) } } }, enabled = ctl) {
+        IconButton({ scope.launch { playItem(ctx, "genre", JsonObject(mapOf("name" to JsonPrimitive(name)))) } }, enabled = ctl) {
             Icon(painterResource(R.drawable.ic_shuffle), str(R.string.shuffle_play))
         }
     }) { pad -> AlbumGrid(p, pad, str(R.string.no_albums_in_genre)) }
 }
 
-/** getPlaylist: play, shuffle; its owner can remove songs and delete it. */
+/** A playlist: play, shuffle; its owner can remove songs and delete it. */
 @Composable
 fun Playlist(id: String) {
     val nav = LocalNav.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val l = load(id) { getObj("getPlaylist", mapOf("id" to id), "playlist") }
-    val pl = l.value
-    val songs = remember(pl) { pl?.songs("entry") ?: emptyList() }
-    val user = Rela.player.collectAsStateWithLifecycle().value?.user ?: ""
-    val mine = pl != null && pl["owner"].text() == user
+    val l = load(id) { askObj("playlist", mapOf("id" to id)) }
+    val got = l.value
+    val pl = got?.get("playlist")?.obj()
+    val songs = remember(got) { got?.songs("songs") ?: emptyList() }
+    val mine = got?.get("mine").text() == "true"
     var confirm by remember { mutableStateOf(false) }
 
     fun removeAt(i: Int) {
-        if (pl == null) return
+        if (got == null) return
         if (l.failed) return ctx.say(str(R.string.action_failed)) // the rows may not be the server's: pull to refresh first
-        l.edit(pl, pl.without("entry", i)) {
-            val ok = Rela.set("updatePlaylist", mapOf("playlistId" to id, "songIndexToRemove" to listOf(i))) != null
+        l.edit(got, got.without("songs", i)) {
+            val ok = Rela.ask("playlistRemove", mapOf("id" to id, "index" to i)) != null
             if (!ok) ctx.say(str(R.string.action_failed))
             ok
         }
@@ -240,7 +242,7 @@ fun Playlist(id: String) {
             TextButton({
                 confirm = false
                 scope.launch {
-                    if (Rela.set("deletePlaylist", mapOf("id" to id)) != null) nav.removeAt(nav.lastIndex) else ctx.say(str(R.string.action_failed))
+                    if (Rela.ask("playlistDelete", mapOf("id" to id)) != null) nav.removeAt(nav.lastIndex) else ctx.say(str(R.string.action_failed))
                 }
             }) { Text(str(R.string.delete)) }
         },

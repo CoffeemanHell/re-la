@@ -31,20 +31,20 @@ Menu {
         }
     }
 
-    Act { text: qsTr("ÇAL"); enabled: m.ctl; onTriggered: m.isSong ? Player.add([m.item], 0) : m.act.playAll(false) }
-    Act { text: qsTr("KARIŞTIR"); visible: m.kind === "album" || m.kind === "playlist"; enabled: m.ctl; onTriggered: m.act.playAll(true) }
-    Act { text: qsTr("SIRADAKİ YAP"); visible: m.isSong || m.kind === "album"; enabled: m.ctl; onTriggered: m.act.withSongs(s => Player.add(s, 1)) }
-    Act { text: qsTr("SIRAYA EKLE"); visible: m.kind !== "artist"; enabled: m.ctl; onTriggered: m.act.withSongs(s => Player.add(s, 2)) }
+    Act { text: qsTr("ÇAL"); enabled: m.ctl; onTriggered: m.act.play(m.isSong ? "now" : "") }
+    Act { text: qsTr("KARIŞTIR"); visible: m.kind === "album" || m.kind === "playlist"; enabled: m.ctl; onTriggered: m.act.play("shuffle") }
+    Act { text: qsTr("SIRADAKİ YAP"); visible: m.isSong || m.kind === "album"; enabled: m.ctl; onTriggered: m.act.play("next") }
+    Act { text: qsTr("SIRAYA EKLE"); visible: m.kind !== "artist"; enabled: m.ctl; onTriggered: m.act.play("end") }
     Act {
         text: qsTr("ŞARKI RADYOSU"); visible: m.isSong; enabled: m.ctl
-        onTriggered: { const it = m.item; Player.get(m, "getSimilarSongs", { id: it.id, count: 50 }, r => { if (!m.act.fail(r)) Player.play([it].concat(r.similarSongs.song || []), 0) }) }
+        onTriggered: m.act.radio()
     }
     Act {
         text: qsTr("SANATÇI RADYOSU"); visible: m.kind === "artist"; enabled: m.ctl
-        onTriggered: Player.get(m, "getSimilarSongs2", { id: m.item.id, count: 50 }, r => { if (!m.act.fail(r)) Player.play(r.similarSongs2.song || [], 0) })
+        onTriggered: m.act.radio()
     }
     Sep { visible: m.kind !== "artist" }
-    Act { text: qsTr("PLAYLIST'E EKLE…"); visible: m.isSong || m.kind === "album"; onTriggered: m.act.withSongs(s => { m.plMenu.songs = s; m.plMenu.popup() }) }
+    Act { text: qsTr("PLAYLIST'E EKLE…"); visible: m.isSong || m.kind === "album"; onTriggered: { m.plMenu.kind = m.kind; m.plMenu.item = m.act.ref; m.plMenu.popup() } }
     Act { text: qsTr("İNDİR…"); visible: m.kind !== "artist"; onTriggered: m.w.download(m.item, m.kind) }
     Act { text: qsTr("BİLGİLERİ GÖSTER…"); visible: m.isSong; onTriggered: m.w.info(m.item.id) }
     Act { text: qsTr("PAYLAŞ…"); visible: m.isSong || m.kind === "album"; onTriggered: m.act.share() }
@@ -61,7 +61,7 @@ Menu {
         component Rate: MenuItem {
             property int n
             text: n ? "★".repeat(n) : qsTr("YOK")
-            onTriggered: Player.set(m, "setRating", { id: m.item.id, rating: n }, r => m.act.fail(r))
+            onTriggered: m.act.rate(n)
         }
         Rate { n: 0 }
         Rate { n: 1 }

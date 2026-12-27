@@ -1,4 +1,4 @@
-// Home: four strips of albums from getAlbumList2. "TÜMÜ" opens the Albums page with that order.
+// Home: four strips of albums. "TÜMÜ" opens the Albums page with that order.
 // The data and actions only: each theme draws it (its page inherits this).
 import QtQuick
 import Rela
@@ -21,11 +21,11 @@ Item {
         failed = false
         pending = strips.length
         for (const [type] of strips)
-            Player.get(root, "getAlbumList2", { type: type, size: 20 }, r => {
+            Player.ask(root, "albums", { order: type, size: 20 }, r => {
                 pending--
                 if (!r) return failed = true
                 const l = Object.assign({}, lists)
-                l[type] = r.albumList2.album || []
+                l[type] = r.items
                 lists = l
             })
     }

@@ -1,4 +1,4 @@
-// One genre: its albums (getAlbumList2 byGenre, 60 at a time) and "Karışık çal" (50 random songs of it).
+// One genre: its albums (a page at a time) and "Karışık çal" (random songs of it).
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic

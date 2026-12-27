@@ -1,4 +1,4 @@
-// One genre: its albums (getAlbumList2 byGenre, 60 at a time) and "Karışık çal" (50 random songs of it).
+// One genre: its albums (a page at a time) and "Karışık çal" (random songs of it).
 // The data and actions only: each theme draws it (its page inherits this).
 import QtQuick
 import Rela
@@ -18,20 +18,14 @@ Item {
         if (loading || !more || restoring) return
         loading = true
         failed = false
-        Player.get(root, "getAlbumList2", { type: "byGenre", genre: args.name, size: 60, offset: albums.count }, r => {
+        Player.ask(root, "albums", { genre: args.name, offset: albums.count }, r => {
             loading = false
             if (!r) return failed = true
-            const list = r.albumList2.album || []
-            more = list.length === 60
-            for (const a of list) { albums.append(a); loaded.push(a) }
+            more = r.more
+            for (const a of r.items) { albums.append(a); loaded.push(a) }
         })
     }
-    function shuffle() {
-        Player.get(root, "getRandomSongs", { genre: args.name, size: 50 }, r => {
-            const songs = r ? r.randomSongs.song || [] : []
-            if (songs.length) Player.play(songs, 0)
-        })
-    }
+    function shuffle() { Player.ask(root, "play", { kind: "genre", item: { name: args.name } }, r => {}) }
     function saveState() { return { albums: loaded, more: more, y: scroller.contentY } }
     Component.onCompleted: {
         if (!saved) return load()

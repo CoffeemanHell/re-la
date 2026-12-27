@@ -83,12 +83,12 @@ ArtistData {
                 SongRow { required property var modelData; song: modelData; list: root.topSongs; Layout.fillWidth: true }
             }
 
-            Heading { text: qsTr("02 · ALBÜMLER"); visible: !!(root.artist && root.artist.album) }
+            Heading { text: qsTr("02 · ALBÜMLER"); visible: root.albums.length > 0 }
             Flow {
                 Layout.fillWidth: true
                 spacing: 24
                 Repeater {
-                    model: root.artist ? root.artist.album || [] : []
+                    model: root.albums
                     AlbumCard { required property var modelData; album: modelData }
                 }
             }

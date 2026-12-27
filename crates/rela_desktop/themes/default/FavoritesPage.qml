@@ -1,4 +1,4 @@
-// Starred songs, albums and artists (getStarred2), one tab each.
+// Starred songs, albums and artists, one tab each.
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls

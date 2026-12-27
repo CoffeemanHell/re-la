@@ -1,4 +1,4 @@
-// Playlists (getPlaylists): name, song count, length, owner. "Yeni playlist" makes an empty one.
+// Playlists: name, song count, length, owner. "Yeni playlist" makes an empty one.
 // The data and actions only: each theme draws it (its page inherits this).
 import QtQuick
 import Rela
@@ -13,10 +13,10 @@ Item {
     function load() {
         lists = null
         failed = false
-        Player.get(root, "getPlaylists", {}, r => { if (!r) return failed = true; lists = r.playlists.playlist || [] })
+        Player.ask(root, "playlists", {}, r => { if (r) lists = r; else failed = true })
     }
     function create() {
-        w.askName(qsTr("Yeni playlist"), "", name => Player.set(root, "createPlaylist", { name: name }, r => r ? load() : w.notify(qsTr("İşlem başarısız"))))
+        w.askName(qsTr("Yeni playlist"), "", name => Player.ask(root, "playlistNew", { name: name }, r => r ? load() : w.notify(qsTr("İşlem başarısız"))))
     }
     Component.onCompleted: load()
 }

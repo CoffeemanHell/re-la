@@ -7,7 +7,7 @@ use rela_core::player::{Changes, Deck, DeckEvent, DeckSink, EndReason, Player, P
 use rela_core::settings::{JsonSettings, Settings};
 use rela_core::subwave::{SubwaveEvent, SubwaveSnapshot, local_now};
 use rela_core::sync::{SyncEvent, SyncSnapshot};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -25,12 +25,6 @@ pub fn init_tls<'a>(mut env: jni::EnvUnowned<'a>, _this: jni::objects::JObject<'
 #[uniffi::export]
 pub fn set_language(lang: String) {
     rela_core::i18n::set_language(&lang);
-}
-
-/// A getLyricsBySongId answer as the lyrics page shows it (`rela_core::lyrics::pick`), JSON in and out.
-#[uniffi::export]
-pub fn lyrics_json(reply_json: String) -> String {
-    rela_core::lyrics::pick(&serde_json::from_str(&reply_json).unwrap_or_default()).to_string()
 }
 
 /// One ExoPlayer: Kotlin runs each call on the player's looper. Calls come from the core's thread.
@@ -409,17 +403,15 @@ impl Core {
         self.player.call(|c| c.logout());
     }
 
-    /// A Subsonic call through the core's guards; false when the method is not allowed (no reply then).
-    pub fn request(&self, id: u64, method: String, params_json: String, write: bool) -> bool {
-        if !rela_core::queue::askable(&method, write) {
+    /// What a page shows or does, by name (`rela_core::player`, the names are in docs/themes.md); the answer comes by
+    /// on_reply. False: no such question, no answer.
+    pub fn ask(&self, id: u64, what: String, args_json: String) -> bool {
+        if !rela_core::player::askable(&what) {
             return false;
         }
-        let params = match serde_json::from_str(&params_json) {
-            Ok(Value::Object(o)) => o,
-            _ => Map::new(),
-        };
+        let args = serde_json::from_str(&args_json).unwrap_or_default();
         self.player.call(move |c| {
-            c.request(id, &method, params, write);
+            c.ask(id, &what, args);
         });
         true
     }

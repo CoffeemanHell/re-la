@@ -19,6 +19,11 @@ QtObject {
     function outputs() { return [{ name: "auto", description: qsTr("Sistem varsayılanı") }].concat(Player.audioDevices) }
     // A copy of the songs in random order.
     function shuffled(songs) { return JSON.parse(Player.shuffledJson(JSON.stringify(songs))) }
+    // The queue as a new playlist, by a name asked for. owner: the page or panel asking, w: the window.
+    function saveQueue(owner, w) {
+        w.askName(qsTr("Kuyruğu playlist olarak kaydet"), "", name => Player.ask(owner, "playlistNew", { name: name, kind: "queue" },
+            r => w.notify(r ? qsTr("Playlist oluşturuldu: %1").arg(name) : qsTr("İşlem başarısız"))))
+    }
     // File name a download is saved under. kind: song (original file), album / playlist (zip).
     function fileName(item, kind) { return Player.downloadNameJson(JSON.stringify(item), kind) }
 }

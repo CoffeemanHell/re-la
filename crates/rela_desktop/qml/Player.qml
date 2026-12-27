@@ -1,5 +1,5 @@
 // `Player` for themes (import Rela): the Rust PlayerCore (src/player.rs) with what only JS can
-// hold. get/set keep each `done` callback here until the core answers; calls that take JS values hand them over as
+// hold. ask keeps each `done` callback here until the core answers; calls that take JS values hand them over as
 // JSON. The API themes use is in docs/themes.md.
 pragma Singleton
 import QtQuick
@@ -11,18 +11,16 @@ PlayerCore {
     property int _next: 1
     property var _pending: ({}) // request id -> {owner, done}
 
-    function _call(owner, method, params, done, write) {
+    // What a page shows or does, by name (docs/themes.md lists them): done(answer), done(null) when it failed.
+    // Skipped once owner is destroyed.
+    function ask(owner, what, args, done) {
         const id = _next++
-        if (!request(id, method, JSON.stringify(params || {}), write)) {
-            done(null) // not a method themes may call
+        if (!request(id, what, JSON.stringify(args || {}))) {
+            done(null) // no such question
             return
         }
         _pending[id] = { owner: owner, done: done }
     }
-    // Read-only Subsonic call for pages: done(response) or done(null). Skipped once owner is destroyed.
-    function get(owner, method, params, done) { _call(owner, method, params, done, false) }
-    // Writes (favorites, ratings, playlists): the same, for the few methods allowed.
-    function set(owner, method, params, done) { _call(owner, method, params, done, true) }
 
     onReplied: (id, json, call) => {
         const p = _pending[id]
