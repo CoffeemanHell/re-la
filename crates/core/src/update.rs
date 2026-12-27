@@ -2,9 +2,9 @@
 //! the user does. The new exe is checked against the SHA-256 GitHub gives for it, and is what the next start runs.
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use tokio::io::AsyncWriteExt;
 
 const RELEASES: &str = "https://api.github.com/repos/CoffeemanHell/re-la/releases?per_page=100"; // re-with's are among them
 const ASSET: &str = "-windows-x64.exe"; // as build.yml names it
@@ -43,13 +43,13 @@ fn beside(exe: &Path, ending: &str) -> PathBuf {
 
 async fn download(http: &reqwest::Client, r: &Release, to: &Path) -> Result<(), String> {
     let mut answer = http.get(&r.url).send().await.and_then(|a| a.error_for_status()).map_err(|e| e.to_string())?;
-    let mut file = std::fs::File::create(to).map_err(|e| format!("{}: {e}", to.display()))?;
+    let mut file = tokio::fs::File::create(to).await.map_err(|e| format!("{}: {e}", to.display()))?;
     let mut hash = Sha256::new();
     while let Some(part) = answer.chunk().await.map_err(|e| e.to_string())? {
         hash.update(&part);
-        file.write_all(&part).map_err(|e| format!("{}: {e}", to.display()))?;
+        file.write_all(&part).await.map_err(|e| format!("{}: {e}", to.display()))?;
     }
-    file.sync_all().map_err(|e| format!("{}: {e}", to.display()))?;
+    file.sync_all().await.map_err(|e| format!("{}: {e}", to.display()))?;
     let got: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
     if got != r.sha256 {
         return Err(format!("{}: sha256 {got}, the release says {}", r.url, r.sha256));
@@ -77,7 +77,7 @@ async fn update_from(http: &reqwest::Client, api: &str, exe: &Path, running: &st
         e => e,
     };
     if done.is_err() {
-        let _ = std::fs::remove_file(&new);
+        let _ = tokio::fs::remove_file(&new).await;
     }
     done.map(|()| Some(r.version))
 }
