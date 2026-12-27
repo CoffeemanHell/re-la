@@ -575,19 +575,20 @@ Item {
             Player.duration = 200; Player.position = 50
             Player.waveform = [0.2, 0.9, 0.5, 0.7]; Player.waveformRms = [0.1, 0.5, 0.3, 0.4]
             const m = createTemporaryObject(mainWindow, null)
-            const line = () => F.all(m.footer, it => it.objectName === "playhead" && it.visible)[0]
-            tryVerify(line)
-            const at = () => (line().x + line().width / 2) / line().parent.width
-            tryVerify(() => Math.abs(at() - 0.25) < 0.01)
+            const dot = () => F.all(m.footer, it => it.objectName === "playhead" && it.visible)[0]
+            tryVerify(dot)
+            const seek = F.all(m.footer, it => it instanceof Slider && it.to === 200 && it.parent !== dot())[0]
+            const wave = F.all(m.footer, it => it.levels !== undefined)[0]
+            const lit = () => Math.abs(wave.x + wave.cut - dot().x - dot().width / 2) <= 1 // the played part ends under it
+            tryVerify(() => Math.abs(seek.visualPosition - 0.25) < 0.01 && dot().x === seek.handle.x && lit())
             Player.position = 150
-            tryVerify(() => Math.abs(at() - 0.75) < 0.01)
+            tryVerify(() => Math.abs(seek.visualPosition - 0.75) < 0.01 && dot().x === seek.handle.x && lit())
             m.openSettings("Genel")
             const row = F.all(m.settingsDialog.contentItem, it => it.label === "Dalga formu")[0]
             verify(row.checked)
             row.toggled(false)
             compare(Player.options.waveform, false)
-            tryVerify(() => !line())
-            const seek = F.all(m.footer, it => it instanceof Slider && it.to === 200)[0]
+            tryVerify(() => !dot())
             compare(seek.opacity, 1) // the plain bar is back
             compare(seek.value, 150)
         }

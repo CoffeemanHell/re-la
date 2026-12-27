@@ -289,7 +289,21 @@ ApplicationWindow {
                         readonly property bool wave: Player.options.waveform !== false && Player.waveform.length > 0
                         Layout.fillWidth: true; implicitHeight: Math.max(28, seek.implicitHeight)
                         // the waveform shows through an invisible slider, which still takes clicks and drags
-                        Wave { anchors.fill: parent; anchors.margins: 4; visible: seekArea.wave; levels: Player.waveform; rms: Player.waveformRms; mood: Player.options.moodbar !== false ? Player.waveformMood : []; value: seek.value / seek.to }
+                        Wave { anchors.fill: parent; anchors.margins: 4; visible: seekArea.wave; levels: Player.waveform; rms: Player.waveformRms; mood: Player.options.moodbar !== false ? Player.waveformMood : []; value: (seek.handle.x + seek.handle.width / 2 - x) / width }
+                        // KDE's style draws the handle and the track as one: this shows only the handle's part of a slider like seek
+                        Item {
+                            objectName: "playhead"
+                            visible: seekArea.wave; clip: true
+                            x: seek.handle.x; y: seek.handle.y; width: seek.handle.width; height: seek.handle.height
+                            Slider {
+                                id: look
+                                x: -parent.x; y: -parent.y; width: seek.width; height: seek.height
+                                enabled: seek.enabled; pressed: seek.pressed; focusPolicy: Qt.NoFocus; Accessible.ignored: true
+                                from: seek.from; to: seek.to; value: seek.value
+                                Binding { target: look.background; when: look.background.hover !== undefined; property: "hover"; value: seek.hovered }
+                                Binding { target: look.background; when: look.background.hasFocus !== undefined; property: "hasFocus"; value: seek.activeFocus }
+                            }
+                        }
                         Slider {
                             id: seek
                             anchors.fill: parent

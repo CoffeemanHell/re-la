@@ -336,12 +336,12 @@ ApplicationWindow {
                         id: seekArea
                         readonly property bool wave: Player.options.waveform !== false && Player.waveform.length > 0
                         Layout.fillWidth: true; implicitHeight: Math.max(28, seek.implicitHeight)
-                        // the waveform shows through an invisible slider, which still takes clicks and drags
-                        Wave { anchors.fill: parent; anchors.margins: 4; visible: seekArea.wave; levels: Player.waveform; rms: Player.waveformRms; mood: Player.options.moodbar !== false ? Player.waveformMood : []; value: seek.value / seek.to }
+                        // the waveform in the place of the slider's track; the handle stays as it is
+                        Wave { anchors.fill: parent; anchors.margins: 4; anchors.leftMargin: seek.leftPadding; anchors.rightMargin: seek.rightPadding; visible: seekArea.wave; levels: Player.waveform; rms: Player.waveformRms; mood: Player.options.moodbar !== false ? Player.waveformMood : []; value: (seek.handle.x + seek.handle.width / 2 - x) / width }
                         Slider {
                             id: seek
                             anchors.fill: parent
-                            opacity: seekArea.wave ? 0 : 1
+                            background.visible: !seekArea.wave
                             enabled: Sync.canControl && win.hasSong
                             from: 0; to: Math.max(1, Player.duration)
                             onPressedChanged: if (!pressed) Player.seek(value)
