@@ -39,8 +39,9 @@ QtObject {
     property int bitrate: 0
     property var waveform: []
     property var waveformRms: []
+    property var waveformMood: []
 
-    function reset() { calls = []; replies = {}; queue = []; index = -1; current = {}; station = {}; playing = false; hold = false; held = []; shuffle = false; repeat = 0; position = 0; duration = 0; bitrate = 0; streamInfo = ""; dj = false; connecting = false; loginFailed = false; online = true; offline = false; cacheBytes = 0; packageSongs = 0; packageComplete = false; audioDevices = []; signedIn = true; options = { autoContinue: true, scrobble: true, nowPlaying: true } }
+    function reset() { calls = []; waveform = []; waveformRms = []; waveformMood = []; replies = {}; queue = []; index = -1; current = {}; station = {}; playing = false; hold = false; held = []; shuffle = false; repeat = 0; position = 0; duration = 0; bitrate = 0; streamInfo = ""; dj = false; connecting = false; loginFailed = false; online = true; offline = false; cacheBytes = 0; packageSongs = 0; packageComplete = false; audioDevices = []; signedIn = true; options = { autoContinue: true, scrobble: true, nowPlaying: true } }
     function rec(c) { calls = calls.concat([c]) }
     signal raiseRequested()
     function setStatus(t) { status = t; rec(["setStatus", t]) }

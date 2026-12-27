@@ -13,6 +13,7 @@ pub mod songs;
 pub mod subsonic;
 pub mod subwave;
 pub mod sync;
+pub mod update;
 pub mod waveform;
 
 /// What every HTTP client here starts from. With HTTP/2 all calls to a server share one connection: one that went

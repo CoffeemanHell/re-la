@@ -214,6 +214,7 @@ fn main() {
     e.as_mut().add_import_path(&QString::from("qrc:/themes")); // `import shared`: the pages' data and actions
     e.as_mut().on_object_creation_failed(|_, _| std::process::exit(1)).release(); // Shell.qml itself broken
     e.as_mut().load(&QUrl::from("qrc:/qt/qml/Rela/qml/Shell.qml"));
+    rela_desktop::update::start();
     let code = app.pin_mut().exec();
 
     // where we left off, for the next start; followers keep playing on their own, now

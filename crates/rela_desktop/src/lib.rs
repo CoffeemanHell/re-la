@@ -11,4 +11,5 @@ pub mod settings;
 mod smtc;
 pub mod subwave;
 pub mod sync;
+pub mod update;
 pub mod wheel;

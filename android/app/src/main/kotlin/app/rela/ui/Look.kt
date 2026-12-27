@@ -21,6 +21,7 @@ data class Look(
     val coverTap: String = "lyrics",
     val tabs: List<String> = tabIds,
     val coverQuality: String = "high",
+    val waveform: Boolean = true,
     val moodbar: Boolean = true,
     val sourceCheck: Boolean = true,
 )
@@ -59,6 +60,7 @@ fun look(optionsJson: String): Look {
         coverTap = pick("coverTap", setOf("lyrics", "queue", "none"), d.coverTap),
         tabs = o["tabs"].text().takeIf { o.containsKey("tabs") }?.let(::tabs) ?: d.tabs,
         coverQuality = pick("coverQuality", setOf("low", "medium", "high"), d.coverQuality),
+        waveform = on("waveform", d.waveform),
         moodbar = on("moodbar", d.moodbar),
         sourceCheck = on("sourceCheck", d.sourceCheck),
     )

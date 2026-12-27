@@ -573,6 +573,38 @@ Item {
             tryVerify(() => F.text(m.footer, hd("SUB/WAVE")) && F.text(m.footer, hd("● Canlı")))
             verify(!F.all(m.footer, it => it.visible && it instanceof Slider && it.to !== 100).length) // seek bar hidden (the volume slider stays)
         }
+        function test_waveform_playhead_and_switch() {
+            Player.current = { id: "1", title: "Song", duration: 200 }
+            Player.duration = 200; Player.position = 50
+            Player.waveform = [0.2, 0.9, 0.5, 0.7]; Player.waveformRms = [0.1, 0.5, 0.3, 0.4]
+            const m = createTemporaryObject(mainWindow, null)
+            const line = () => F.all(m.footer, it => it.objectName === "playhead" && it.visible)[0]
+            tryVerify(line)
+            const at = () => (line().x + line().width / 2) / line().parent.width
+            tryVerify(() => Math.abs(at() - 0.25) < 0.01)
+            Player.position = 150
+            tryVerify(() => Math.abs(at() - 0.75) < 0.01)
+            m.openSettings("Genel")
+            const row = F.all(m.settingsDialog.contentItem, it => it.label === "Dalga formu")[0]
+            verify(row.checked)
+            row.toggled(false)
+            compare(Player.options.waveform, false)
+            tryVerify(() => !line())
+            const seek = F.all(m.footer, it => it instanceof Slider && it.to === 200)[0]
+            compare(seek.opacity, 1) // the plain bar is back
+            compare(seek.value, 150)
+        }
+        function test_auto_update_switch() {
+            const m = createTemporaryObject(mainWindow, null)
+            m.openSettings("Hakkında")
+            const row = F.all(m.settingsDialog.contentItem, it => it.label === "Otomatik güncelleme")[0]
+            verify(!row.visible) // dnf's job on Linux
+            App.updatesItself = true
+            tryVerify(() => row.visible && row.checked)
+            row.toggled(false)
+            compare(Player.options.autoUpdate, false)
+            App.updatesItself = false
+        }
         function volumeX(m) { return F.all(m.footer, it => it.objectName === "volume")[0].mapToItem(null, 0, 0).x }
         function test_transport_is_centered() {
             Player.current = { id: "1", title: "Song", artist: "A", album: "B", duration: 200 }

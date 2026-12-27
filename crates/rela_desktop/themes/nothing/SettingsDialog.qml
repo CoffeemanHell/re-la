@@ -174,6 +174,12 @@ Dialog {
                         onPicked: v => Player.setOption("gridSize", 120 + Math.round(v * 14) * 10)
                     }
                     SwitchRow {
+                        label: qsTr("DALGA FORMU")
+                        hint: qsTr("ÇALMA ÇUBUĞUNDA ŞARKININ DALGA FORMU GÖRÜNÜR. KAPALIYKEN DÜZ ÇUBUK GÖRÜNÜR.")
+                        checked: Player.options.waveform !== false
+                        onToggled: on => Player.setOption("waveform", on)
+                    }
+                    SwitchRow {
                         label: qsTr("KAYIPLI KAYNAK UYARISI")
                         hint: qsTr("KAYIPSIZ BİR DOSYANIN SPEKTRUMU KAYIPLI KODLAMANIN YA DA YÜKSELTMENİN BIRAKTIĞI GİBİ KESİKSE, ÇALAN ŞARKININ BİLGİSİNDE YAZAR. BU BİR TAHMİNDİR: 320 KBPS MP3 CD'DEN AYIRT EDİLEMEZ, BAZI MASTERLAR DA KENDİLİĞİNDEN KESİKTİR.")
                         checked: Player.options.sourceCheck !== false
@@ -349,6 +355,13 @@ Dialog {
                     Dots { text: "NSYNC"; font.pixelSize: 24 }
                     Mono { text: qsTr("SÜRÜM: %1").arg(App.version || qsTr("GELİŞTİRME")); color: App.theme.muted }
                     Mono { text: qsTr("YAPI TARİHİ: %1").arg(App.buildDate); color: App.theme.muted }
+                    SwitchRow {
+                        visible: App.updatesItself
+                        label: qsTr("OTOMATİK GÜNCELLEME")
+                        hint: qsTr("YENİ SÜRÜM GITHUB'DAN İNER, RE-LA YENİDEN AÇILINCA BAŞLAR.")
+                        checked: Player.options.autoUpdate !== false
+                        onToggled: on => Player.setOption("autoUpdate", on)
+                    }
                 }
             }
         }

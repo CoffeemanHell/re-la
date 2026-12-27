@@ -1,0 +1,189 @@
+//! The portable Windows exe replaces itself with the newest release on GitHub. On Linux dnf updates re-la, on Android
+//! the user does. The new exe is checked against the SHA-256 GitHub gives for it, and is what the next start runs.
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+const RELEASES: &str = "https://api.github.com/repos/CoffeemanHell/re-la/releases?per_page=100"; // re-with's are among them
+const ASSET: &str = "-windows-x64.exe"; // as build.yml names it
+
+#[derive(Debug, PartialEq)]
+struct Release {
+    version: String,
+    url: String,
+    sha256: String,
+}
+
+/// "0.0.70-alpha" as [0, 0, 70] and whether it is final: 0.0.70 comes after 0.0.70-alpha. None: no version.
+fn key(v: &str) -> Option<(Vec<u64>, bool)> {
+    let (n, stage) = v.split_once('-').map_or((v, ""), |(n, s)| (n, s));
+    Some((n.split('.').map(|p| p.parse().ok()).collect::<Option<_>>()?, stage.is_empty()))
+}
+
+/// The newest release after `running` that has the exe and its hash. A final version is not offered a pre-release.
+fn newest(releases: &Value, running: &str) -> Option<Release> {
+    let now = key(running)?;
+    let one = |r: &Value| {
+        let version = r["tag_name"].as_str()?.strip_prefix('v')?;
+        let k = key(version).filter(|k| *k > now && (k.1 || !now.1) && r["draft"] != true)?;
+        let a = r["assets"].as_array()?.iter().find(|a| a["name"].as_str().is_some_and(|n| n.ends_with(ASSET)))?;
+        let sha256 = a["digest"].as_str()?.strip_prefix("sha256:")?.to_ascii_lowercase();
+        Some((k, Release { version: version.into(), url: a["browser_download_url"].as_str()?.into(), sha256 }))
+    };
+    releases.as_array()?.iter().filter_map(one).max_by(|a, b| a.0.cmp(&b.0)).map(|(_, r)| r)
+}
+
+fn beside(exe: &Path, ending: &str) -> PathBuf {
+    let mut name = exe.file_name().unwrap_or_default().to_os_string();
+    name.push(ending);
+    exe.with_file_name(name)
+}
+
+async fn download(http: &reqwest::Client, r: &Release, to: &Path) -> Result<(), String> {
+    let mut answer = http.get(&r.url).send().await.and_then(|a| a.error_for_status()).map_err(|e| e.to_string())?;
+    let mut file = std::fs::File::create(to).map_err(|e| format!("{}: {e}", to.display()))?;
+    let mut hash = Sha256::new();
+    while let Some(part) = answer.chunk().await.map_err(|e| e.to_string())? {
+        hash.update(&part);
+        file.write_all(&part).map_err(|e| format!("{}: {e}", to.display()))?;
+    }
+    file.sync_all().map_err(|e| format!("{}: {e}", to.display()))?;
+    let got: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    if got != r.sha256 {
+        return Err(format!("{}: sha256 {got}, the release says {}", r.url, r.sha256));
+    }
+    Ok(())
+}
+
+/// `new` takes `exe`'s name. Windows neither overwrites nor deletes an exe that runs, but renames it: it stays beside as
+/// `<exe>.old`, which the launcher removes at the next start (crates/launcher).
+fn swap(exe: &Path, new: &Path) -> std::io::Result<()> {
+    let old = beside(exe, ".old");
+    std::fs::rename(exe, &old)?;
+    std::fs::rename(new, exe).inspect_err(|_| {
+        let _ = std::fs::rename(&old, exe);
+    })
+}
+
+async fn update_from(http: &reqwest::Client, api: &str, exe: &Path, running: &str) -> Result<Option<String>, String> {
+    let list = http.get(api).send().await.and_then(|a| a.error_for_status()).map_err(|e| e.to_string())?;
+    let list: Value = list.json().await.map_err(|e| e.to_string())?;
+    let Some(r) = newest(&list, running) else { return Ok(None) };
+    let new = beside(exe, ".new");
+    let done = match download(http, &r, &new).await {
+        Ok(()) => swap(exe, &new).map_err(|e| format!("{}: {e}", exe.display())),
+        e => e,
+    };
+    if done.is_err() {
+        let _ = std::fs::remove_file(&new);
+    }
+    done.map(|()| Some(r.version))
+}
+
+/// Puts the newest release in `exe`'s place if it is newer than `running`; its version, or None when there is none.
+/// Not again in the same run: the `.old` of the first time is still running.
+pub async fn update(exe: &Path, running: &str) -> Result<Option<String>, String> {
+    // not http_client(): GitHub hands the file over from another host, and no login travels here
+    let http = reqwest::Client::builder()
+        .user_agent("re-la") // GitHub's API wants one
+        .https_only(true)
+        .connect_timeout(Duration::from_secs(15))
+        .read_timeout(Duration::from_secs(30))
+        .build()
+        .map_err(|e| e.to_string())?;
+    update_from(&http, RELEASES, exe, running).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn release(tag: &str, url: &str, digest: Value) -> Value {
+        json!({"tag_name": tag, "draft": false, "assets": [
+            {"name": format!("re-la-{tag}-fedora45-x86_64.rpm"), "browser_download_url": "rpm", "digest": "sha256:00"},
+            {"name": format!("re-la-{tag}-windows-x64.exe"), "browser_download_url": url, "digest": digest}]})
+    }
+
+    #[test]
+    fn newest_cases() {
+        let r = |tag: &str| release(tag, tag, json!("sha256:AB"));
+        let mut draft = r("v9.0.0");
+        draft["draft"] = json!(true);
+        let list = json!([r("v0.0.9-alpha"), r("v0.0.70-alpha"), r("re-with-v5.0.0"), draft, release("v8.0.0", "x", Value::Null),
+            {"tag_name": "v7.0.0", "assets": []}, {"tag_name": "vnext"}]);
+        let v = |running: &str| newest(&list, running).map(|r| (r.version, r.url, r.sha256));
+        assert_eq!(v("0.0.69-alpha"), Some(("0.0.70-alpha".into(), "v0.0.70-alpha".into(), "ab".into())));
+        assert_eq!(v("0.0.70-alpha"), None);
+        assert_eq!(v("0.0.71-alpha"), None, "never back");
+        assert_eq!(v("0.0.69"), None, "a final version gets no pre-release");
+        assert_eq!(v(""), None, "a local build");
+        assert_eq!(newest(&json!([r("v0.0.70-alpha"), r("v0.0.70")]), "0.0.70-alpha").unwrap().version, "0.0.70");
+        assert_eq!(newest(&json!({"message": "rate limit"}), "0.0.1"), None);
+    }
+
+    fn dir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("re-la-update-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// GitHub with one release, v0.0.2, whose exe is "new exe" and whose digest is `digest`.
+    async fn github(digest: &str) -> String {
+        use axum::{Json, Router, routing::get};
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let at = format!("http://{}", l.local_addr().unwrap());
+        let list = json!([release("v0.0.2", &format!("{at}/exe"), json!(format!("sha256:{digest}")))]);
+        let app = Router::new().route("/releases", get(move || async move { Json(list) })).route("/exe", get(|| async { "new exe" }));
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        format!("{at}/releases")
+    }
+
+    #[tokio::test]
+    async fn takes_the_place_only_when_the_hash_is_right() {
+        let d = dir("hash");
+        let exe = d.join("re-la.exe");
+        std::fs::write(&exe, "old exe").unwrap();
+        let http = reqwest::Client::new();
+        let bad = github(&"0".repeat(64)).await;
+        assert!(update_from(&http, &bad, &exe, "0.0.1").await.unwrap_err().contains("sha256"));
+        assert_eq!(std::fs::read(&exe).unwrap(), b"old exe");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1, "nothing left beside it");
+
+        let sum: String = Sha256::digest(b"new exe").iter().map(|b| format!("{b:02x}")).collect();
+        let good = github(&sum).await;
+        assert_eq!(update_from(&http, &good, &exe, "0.0.2").await, Ok(None));
+        assert_eq!(update_from(&http, &good, &exe, "0.0.1").await, Ok(Some("0.0.2".into())));
+        assert_eq!(std::fs::read(&exe).unwrap(), b"new exe");
+        assert_eq!(std::fs::read(d.join("re-la.exe.old")).unwrap(), b"old exe");
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    #[ignore = "run by swaps_an_exe_that_runs, as the exe"]
+    fn stays_up() {
+        std::io::stdin().read_line(&mut String::new()).unwrap();
+    }
+
+    /// The point of the renames, on Windows above all: this test binary's copy is replaced while it runs.
+    #[test]
+    fn swaps_an_exe_that_runs() {
+        use std::process::{Command, Stdio};
+        let d = dir("running");
+        let (exe, new) = (d.join("re-la.exe"), d.join("re-la.exe.new"));
+        std::fs::copy(std::env::current_exe().unwrap(), &exe).unwrap();
+        std::fs::write(&new, "new exe").unwrap();
+        let mut app = Command::new(&exe).args(["--ignored", "--exact", "update::tests::stays_up"]).stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
+        let swapped = swap(&exe, &new);
+        let up = app.try_wait().unwrap().is_none();
+        drop(app.stdin.take()); // its read ends
+        assert!(app.wait().unwrap().success());
+        swapped.unwrap();
+        assert!(up);
+        assert_eq!(std::fs::read(&exe).unwrap(), b"new exe");
+        std::fs::remove_dir_all(d).unwrap();
+    }
+}

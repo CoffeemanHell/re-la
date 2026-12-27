@@ -48,7 +48,7 @@ impl PlayerCore {
         if (self.playing && self.station.is_empty()) || self.fading { 50 } else { 1000 }
     }
 
-    fn opt(&self, key: &str) -> bool {
+    pub fn opt(&self, key: &str) -> bool {
         self.options.get(key).and_then(Value::as_bool).unwrap_or(false)
     }
 

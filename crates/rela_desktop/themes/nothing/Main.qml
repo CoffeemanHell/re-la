@@ -287,7 +287,7 @@ ApplicationWindow {
                     DotBar {
                         Layout.fillWidth: true
                         dots: Math.max(10, Math.floor(width / 10))
-                        levels: Player.waveform
+                        levels: Player.options.waveform !== false ? Player.waveform : []
                         enabled: Sync.canControl && win.hasSong
                         value: Player.duration ? Player.position / Player.duration : 0
                         onPicked: v => Player.seek(v * Player.duration)

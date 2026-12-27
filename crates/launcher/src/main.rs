@@ -121,6 +121,12 @@ fn run() -> io::Result<i32> {
             "this build carries no app (built without RELA_PAYLOAD)",
         ));
     }
+    if let Ok(exe) = std::env::current_exe() {
+        // the exe an update replaced (rela_core::update), while it still ran; in use: a later start
+        let mut old = exe.into_os_string();
+        old.push(".old");
+        let _ = fs::remove_file(old);
+    }
     let base = base().ok_or_else(|| io::Error::other("LOCALAPPDATA is not set"))?;
     let (code, made) = launch(&base, None)?;
     if code == NO_LIBRARY && made.is_some() {
@@ -150,6 +156,7 @@ fn launch(base: &Path, broken: Option<SystemTime>) -> io::Result<(i32, Option<Sy
     let when = made(&dir); // the folder this start runs, before another start can replace it
     let mut app = process::Command::new(dir.join(APP))
         .args(std::env::args_os().skip(1))
+        .envs(std::env::current_exe().map(|exe| ("RELA_EXE", exe))) // what the app replaces when it updates itself
         .spawn()?;
     drop(held); // the app runs: its folder is safe now
     Ok((app.wait()?.code().unwrap_or(1), when))

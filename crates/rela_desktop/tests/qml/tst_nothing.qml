@@ -344,6 +344,15 @@ Item {
             Subwave.request = { state: "rejected", message: "no" }
             tryVerify(() => F.text(page, "REDDEDİLDİ") && F.text(page, "NO"))
         }
+        function test_waveform_switch() {
+            Player.current = { id: "1", title: "Song", duration: 200 }
+            Player.duration = 200; Player.waveform = [0.2, 0.9]
+            const m = createTemporaryObject(mainWindow, null)
+            const wave = () => F.all(m.footer, it => it.visible && it.levels !== undefined && it.levels.length === 2).length
+            tryCompare({ get n() { return wave() } }, "n", 1)
+            Player.setOption("waveform", false)
+            compare(wave(), 0)
+        }
         function test_footer_progress() {
             live({ duration: 271 })
             Subwave.elapsedMs = 42000

@@ -205,6 +205,13 @@ Dialog {
                         onMoved: v => Player.setOption("gridSize", v)
                     }
                     SwitchRow {
+                        label: qsTr("Dalga formu")
+                        hint: qsTr("Çalma çubuğunda şarkının dalga formu görünür. Kapalıyken düz çubuk görünür.")
+                        checked: Player.options.waveform !== false
+                        onToggled: on => Player.setOption("waveform", on)
+                    }
+                    SwitchRow {
+                        enabled: Player.options.waveform !== false
                         label: qsTr("Renkli dalga formu")
                         hint: qsTr("Dalga formu, şarkının o anki sesine göre renklenir: bas kırmızı, orta yeşil, tiz mavi (moodbar). Renkleri re-with hesaplar.")
                         checked: Player.options.moodbar !== false
@@ -374,6 +381,13 @@ Dialog {
                     Plain { text: "re-la"; font.weight: Font.DemiBold }
                     Hint { text: qsTr("Sürüm: %1").arg(App.version || qsTr("geliştirme")) }
                     Hint { text: qsTr("Yapı tarihi: %1").arg(App.buildDate) }
+                    SwitchRow {
+                        visible: App.updatesItself
+                        label: qsTr("Otomatik güncelleme")
+                        hint: qsTr("Yeni sürüm GitHub'dan iner, re-la yeniden açılınca başlar.")
+                        checked: Player.options.autoUpdate !== false
+                        onToggled: on => Player.setOption("autoUpdate", on)
+                    }
                 }
             }
         }

@@ -185,6 +185,7 @@ pub mod ffi {
         #[qproperty(bool, tray_available, cxx_name = "trayAvailable", READ, WRITE, NOTIFY = tray_changed)] // set by Shell.qml
         #[qproperty(QString, build_date, cxx_name = "buildDate", READ, CONSTANT)] // "12.11.2026 14:05", UTC
         #[qproperty(QString, version, READ, CONSTANT)] // "0.0.17-alpha"; empty in a local build
+        #[qproperty(bool, updates_itself, cxx_name = "updatesItself", READ, CONSTANT)] // the portable Windows exe (update.rs)
         type App = super::AppRust;
     }
 
@@ -212,6 +213,7 @@ pub struct AppRust {
     tray_available: bool,
     build_date: QString,
     version: QString,
+    updates_itself: bool,
 }
 
 impl Default for AppRust {
@@ -228,6 +230,7 @@ impl Default for AppRust {
             tray_available: false,
             build_date: QString::from(env!("RELA_BUILD_DATE")),
             version: QString::from(env!("RELA_VERSION")),
+            updates_itself: crate::update::exe().is_some(),
         }
     }
 }

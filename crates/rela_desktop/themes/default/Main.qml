@@ -290,13 +290,15 @@ ApplicationWindow {
                     visible: !Player.station.id // a live stream has no timeline
                     Plain { text: win.fmt(seek.pressed ? seek.value : Player.position); color: palette.placeholderText; font.features: { "tnum": 1 } }
                     Item {
+                        id: seekArea
+                        readonly property bool wave: Player.options.waveform !== false && Player.waveform.length > 0
                         Layout.fillWidth: true; implicitHeight: Math.max(28, seek.implicitHeight)
                         // the waveform shows through an invisible slider, which still takes clicks and drags
-                        Wave { anchors.fill: parent; anchors.margins: 4; visible: Player.waveform.length > 0; levels: Player.waveform; rms: Player.waveformRms; mood: Player.options.moodbar !== false ? Player.waveformMood : []; value: seek.value / seek.to }
+                        Wave { anchors.fill: parent; anchors.margins: 4; visible: seekArea.wave; levels: Player.waveform; rms: Player.waveformRms; mood: Player.options.moodbar !== false ? Player.waveformMood : []; value: seek.value / seek.to }
                         Slider {
                             id: seek
                             anchors.fill: parent
-                            opacity: Player.waveform.length > 0 ? 0 : 1
+                            opacity: seekArea.wave ? 0 : 1
                             enabled: Sync.canControl && win.hasSong
                             from: 0; to: Math.max(1, Player.duration)
                             onPressedChanged: if (!pressed) Player.seek(value)

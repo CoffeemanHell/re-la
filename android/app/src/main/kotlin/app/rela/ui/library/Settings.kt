@@ -442,7 +442,8 @@ fun SettingsPage(page: String) {
                     item {
                         ChoiceRow(str(R.string.cover_tap), listOf("lyrics" to str(R.string.lyrics), "queue" to str(R.string.queue), "none" to str(R.string.nothing)), look.coverTap) { set("coverTap", it) }
                     }
-                    item { SwitchRow(str(R.string.moodbar), str(R.string.moodbar_hint), look.moodbar) { set("moodbar", it) } }
+                    item { SwitchRow(str(R.string.waveform), str(R.string.waveform_hint), look.waveform) { set("waveform", it) } }
+                    item { SwitchRow(str(R.string.moodbar), str(R.string.moodbar_hint), look.moodbar, enabled = look.waveform) { set("moodbar", it) } }
                     item { SwitchRow(str(R.string.source_check), str(R.string.source_check_hint), look.sourceCheck) { set("sourceCheck", it) } }
                 }
                 "bar" -> {
