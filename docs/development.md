@@ -130,8 +130,9 @@ settings in `%APPDATA%\re-la\re-la.ini`, brought over once from the C++ app's re
 - Every push to `main` that changes the app publishes a release: the last `v*` tag's last number goes up by one. What
   counts is the change since the last published release, so a push whose run a newer push cancelled is in the newer
   one's release, and a tag whose run failed does not hide its changes.
-- Fedora users get releases from Copr (`coffeeicus/re-la`); its spec is in the `re-la-copr` repository, which follows the
-  `v*` tags here once a day.
+- Fedora users get releases from Copr (`coffeeicus/re-la`). After a release, `build.yml`'s `copr` job calls Copr's webhook
+  (secret `COPR_WEBHOOK`); Copr then runs `.copr/Makefile`, which packs the newest `v*` tag and its Rust crates with
+  `.copr/re-la.spec`. No commit starts a build. After a change to the packaging alone, press "Rebuild" on Copr.
 - The portable Windows exe updates itself (`rela_core::update`, `crates/rela_desktop/src/update.rs`): an hourly look at the
   releases, the `-windows-x64.exe` of the newest one checked against GitHub's SHA-256 for it, then two renames. The
   one it replaced stays beside it as `re-la-….exe.old-<pid>`, to go back to, until the new one has run and closed well;
