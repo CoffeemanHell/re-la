@@ -16,10 +16,13 @@ struct Release {
     sha256: String,
 }
 
-/// "0.0.70-alpha" as [0, 0, 70] and whether it is final: 0.0.70 comes after 0.0.70-alpha. None: no version.
-fn key(v: &str) -> Option<(Vec<u64>, bool)> {
-    let (n, stage) = v.split_once('-').map_or((v, ""), |(n, s)| (n, s));
-    Some((n.split('.').map(|p| p.parse().ok()).collect::<Option<_>>()?, stage.is_empty()))
+/// "0.0.70-rc2" as ([0, 0, 70], not final, "rc", 2), so that alpha, rc1, rc2, rc10 and the final 0.0.70 come in that
+/// order. None: no version.
+fn key(v: &str) -> Option<(Vec<u64>, bool, String, u64)> {
+    let (n, stage) = v.split_once('-').unwrap_or((v, ""));
+    let word = stage.trim_end_matches(|c: char| c.is_ascii_digit());
+    let number = stage[word.len()..].parse().unwrap_or(0);
+    Some((n.split('.').map(|p| p.parse().ok()).collect::<Option<_>>()?, stage.is_empty(), word.into(), number))
 }
 
 /// The newest release after `running` that has the exe and its hash. A final version is not offered a pre-release.
@@ -35,21 +38,23 @@ fn newest(releases: &Value, running: &str) -> Option<Release> {
     releases.as_array()?.iter().filter_map(one).max_by(|a, b| a.0.cmp(&b.0)).map(|(_, r)| r)
 }
 
-fn beside(exe: &Path, ending: &str) -> PathBuf {
+/// `<exe>.new-<pid>` and `<exe>.old-<pid>`: this process' own, whoever else updates the same exe. The launcher
+/// (crates/launcher), which outlives the app, looks after both by these names.
+fn beside(exe: &Path, what: &str) -> PathBuf {
     let mut name = exe.file_name().unwrap_or_default().to_os_string();
-    name.push(ending);
+    name.push(format!(".{what}-{}", std::process::id()));
     exe.with_file_name(name)
 }
 
-async fn download(http: &reqwest::Client, r: &Release, to: &Path) -> Result<(), String> {
+async fn download(http: &reqwest::Client, r: &Release, mut file: tokio::fs::File) -> Result<(), String> {
     let mut answer = http.get(&r.url).send().await.and_then(|a| a.error_for_status()).map_err(|e| e.to_string())?;
-    let mut file = tokio::fs::File::create(to).await.map_err(|e| format!("{}: {e}", to.display()))?;
     let mut hash = Sha256::new();
     while let Some(part) = answer.chunk().await.map_err(|e| e.to_string())? {
         hash.update(&part);
-        file.write_all(&part).await.map_err(|e| format!("{}: {e}", to.display()))?;
+        file.write_all(&part).await.map_err(|e| e.to_string())?;
     }
-    file.sync_all().await.map_err(|e| format!("{}: {e}", to.display()))?;
+    file.flush().await.map_err(|e| e.to_string())?; // the last write's error: sync_all does not give it
+    file.sync_all().await.map_err(|e| e.to_string())?;
     let got: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
     if got != r.sha256 {
         return Err(format!("{}: sha256 {got}, the release says {}", r.url, r.sha256));
@@ -58,33 +63,35 @@ async fn download(http: &reqwest::Client, r: &Release, to: &Path) -> Result<(), 
 }
 
 /// `new` takes `exe`'s name. Windows neither overwrites nor deletes an exe that runs, but renames it: it stays beside as
-/// `<exe>.old`, which the launcher removes at the next start (crates/launcher).
+/// `<exe>.old-<pid>` until the new one has run. The app may end between the two renames: the launcher then puts it back.
 fn swap(exe: &Path, new: &Path) -> std::io::Result<()> {
-    let old = beside(exe, ".old");
+    let old = beside(exe, "old");
     std::fs::rename(exe, &old)?;
     std::fs::rename(new, exe).inspect_err(|_| {
         let _ = std::fs::rename(&old, exe);
     })
 }
 
-async fn update_from(http: &reqwest::Client, api: &str, exe: &Path, running: &str) -> Result<Option<String>, String> {
+async fn update_from(http: &reqwest::Client, api: &str, exe: &Path, running: &str, wanted: impl Fn() -> bool) -> Result<Option<String>, String> {
     let list = http.get(api).send().await.and_then(|a| a.error_for_status()).map_err(|e| e.to_string())?;
     let list: Value = list.json().await.map_err(|e| e.to_string())?;
     let Some(r) = newest(&list, running) else { return Ok(None) };
-    let new = beside(exe, ".new");
-    let done = match download(http, &r, &new).await {
-        Ok(()) => swap(exe, &new).map_err(|e| format!("{}: {e}", exe.display())),
-        e => e,
+    let new = beside(exe, "new");
+    let file = tokio::fs::File::create_new(&new).await.map_err(|e| format!("{}: {e}", new.display()))?;
+    let done = match download(http, &r, file).await {
+        Ok(()) if !wanted() => Ok(None), // turned off meanwhile
+        Ok(()) => swap(exe, &new).map(|()| Some(r.version)).map_err(|e| e.to_string()),
+        Err(e) => Err(e),
     };
-    if done.is_err() {
+    if !matches!(done, Ok(Some(_))) {
         let _ = tokio::fs::remove_file(&new).await;
     }
-    done.map(|()| Some(r.version))
+    done.map_err(|e| format!("{}: {e}", exe.display()))
 }
 
 /// Puts the newest release in `exe`'s place if it is newer than `running`; its version, or None when there is none.
-/// Not again in the same run: the `.old` of the first time is still running.
-pub async fn update(exe: &Path, running: &str) -> Result<Option<String>, String> {
+/// `wanted` is asked once more before the exe is replaced. Not again in the same run: `<exe>.old-<pid>` is taken.
+pub async fn update(exe: &Path, running: &str, wanted: impl Fn() -> bool) -> Result<Option<String>, String> {
     // not http_client(): GitHub hands the file over from another host, and no login travels here
     let http = reqwest::Client::builder()
         .user_agent("re-la") // GitHub's API wants one
@@ -93,7 +100,7 @@ pub async fn update(exe: &Path, running: &str) -> Result<Option<String>, String>
         .read_timeout(Duration::from_secs(30))
         .build()
         .map_err(|e| e.to_string())?;
-    update_from(&http, RELEASES, exe, running).await
+    update_from(&http, RELEASES, exe, running, wanted).await
 }
 
 #[cfg(test)]
@@ -121,6 +128,9 @@ mod tests {
         assert_eq!(v("0.0.69"), None, "a final version gets no pre-release");
         assert_eq!(v(""), None, "a local build");
         assert_eq!(newest(&json!([r("v0.0.70-alpha"), r("v0.0.70")]), "0.0.70-alpha").unwrap().version, "0.0.70");
+        for (older, newer) in [("0.1.0-alpha", "0.1.0-rc1"), ("0.1.0-rc2", "0.1.0-rc10"), ("0.1.0-rc10", "0.1.0"), ("0.1.0", "0.1.1-alpha")] {
+            assert!(key(older) < key(newer), "{older}, {newer}");
+        }
         assert_eq!(newest(&json!({"message": "rate limit"}), "0.0.1"), None);
     }
 
@@ -149,16 +159,26 @@ mod tests {
         std::fs::write(&exe, "old exe").unwrap();
         let http = reqwest::Client::new();
         let bad = github(&"0".repeat(64)).await;
-        assert!(update_from(&http, &bad, &exe, "0.0.1").await.unwrap_err().contains("sha256"));
+        assert!(update_from(&http, &bad, &exe, "0.0.1", || true).await.unwrap_err().contains("sha256"));
         assert_eq!(std::fs::read(&exe).unwrap(), b"old exe");
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1, "nothing left beside it");
 
         let sum: String = Sha256::digest(b"new exe").iter().map(|b| format!("{b:02x}")).collect();
         let good = github(&sum).await;
-        assert_eq!(update_from(&http, &good, &exe, "0.0.2").await, Ok(None));
-        assert_eq!(update_from(&http, &good, &exe, "0.0.1").await, Ok(Some("0.0.2".into())));
+        assert_eq!(update_from(&http, &good, &exe, "0.0.2", || true).await, Ok(None));
+        assert_eq!(update_from(&http, &good, &exe, "0.0.1", || false).await, Ok(None), "turned off during the download");
+        assert_eq!(std::fs::read(&exe).unwrap(), b"old exe");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1, "nothing left beside it");
+
+        let new = beside(&exe, "new");
+        std::fs::write(&new, "someone's").unwrap();
+        assert!(update_from(&http, &good, &exe, "0.0.1", || true).await.is_err());
+        assert_eq!(std::fs::read(&new).unwrap(), b"someone's", "a file that was there stays");
+        std::fs::remove_file(new).unwrap();
+
+        assert_eq!(update_from(&http, &good, &exe, "0.0.1", || true).await, Ok(Some("0.0.2".into())));
         assert_eq!(std::fs::read(&exe).unwrap(), b"new exe");
-        assert_eq!(std::fs::read(d.join("re-la.exe.old")).unwrap(), b"old exe");
+        assert_eq!(std::fs::read(beside(&exe, "old")).unwrap(), b"old exe");
         std::fs::remove_dir_all(d).unwrap();
     }
 

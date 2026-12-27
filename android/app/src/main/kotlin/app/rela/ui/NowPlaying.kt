@@ -339,13 +339,13 @@ private fun SeekBar(s: PlayerState, songId: String, wave: Wave?, enabled: Boolea
             },
             track = {
                 val progress = { (sl.value / s.duration.toFloat()).coerceIn(0f, 1f) }
-                // the song's waveform; until it comes (without the relay, or switched off): waves while playing, flat while paused
+                // the song's waveform; until it comes, or without the relay: waves while playing, flat while paused; switched off: flat
                 val look = LocalLook.current
                 if (wave != null && look.waveform) WaveTrack(wave, progress, colours = look.moodbar)
                 else LinearWavyProgressIndicator(
                     progress = progress,
                     modifier = Modifier.fillMaxWidth(),
-                    amplitude = { if (s.playing) 1f else 0f },
+                    amplitude = { if (s.playing && look.waveform) 1f else 0f },
                 )
             },
         )

@@ -26,13 +26,13 @@ pub fn start() {
         std::thread::sleep(Duration::from_secs(20)); // the start has enough to load
         loop {
             if wanted() {
-                match rt.block_on(rela_core::update::update(&exe, VERSION)) {
+                match rt.block_on(rela_core::update::update(&exe, VERSION, wanted)) {
                     Ok(Some(v)) => {
-                        let msg = if rela_core::i18n::english() {
-                            format!("re-la {v} is ready: it starts the next time you open re-la.")
-                        } else {
-                            format!("re-la {v} hazır: re-la'yı yeniden açınca bu sürüm başlar.")
-                        };
+                        let msg = rela_core::i18n::tr(
+                            "re-la {v} hazır: re-la'yı yeniden açınca bu sürüm başlar.",
+                            "re-la {v} is ready: it starts the next time you open re-la.",
+                        )
+                        .replace("{v}", &v);
                         player().call(move |c| c.set_status(msg));
                         return;
                     }

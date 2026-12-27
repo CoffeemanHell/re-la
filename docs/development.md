@@ -132,8 +132,9 @@ settings in `%APPDATA%\re-la\re-la.ini`, brought over once from the C++ app's re
 - Fedora users get releases from Copr (`coffeeicus/re-la`); its spec is in the `re-la-copr` repository, which follows the
   `v*` tags here once a day.
 - The portable Windows exe updates itself (`rela_core::update`, `crates/rela_desktop/src/update.rs`): an hourly look at the
-  releases, the `-windows-x64.exe` of the newest one checked against GitHub's SHA-256 for it, then two renames; the
-  launcher removes the `.old` one at the next start. A local build (no `RELA_VERSION`) never does.
+  releases, the `-windows-x64.exe` of the newest one checked against GitHub's SHA-256 for it, then two renames. The
+  one it replaced stays beside it as `re-la-….exe.old-<pid>`, to go back to, until the new one has run and closed well;
+  the launcher then removes it. A local build (no `RELA_VERSION`) never does.
 - To pick a version yourself, push a tag: `git tag v0.1.0 && git push origin v0.1.0`. Tags with a dash (`-alpha`) are pre-releases.
 
 ## Relay protocol (v1)
