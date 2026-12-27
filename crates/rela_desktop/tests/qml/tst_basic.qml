@@ -101,7 +101,7 @@ Item {
         function test_color_dialog_sets_accent() {
             const m = look()
             mouseClick(named(m.settingsDialog.contentItem, "accentPick"))
-            const dlg = m.settingsDialog.colorDialog
+            const dlg = named(m.settingsDialog.contentItem, "lookPage").colorDialog
             tryVerify(() => dlg.visible)
             dlg.selectedColor = "#ff8800"
             dlg.accept()
@@ -151,7 +151,7 @@ Item {
             const st = named(r, "star4")
             tryVerify(() => named(r, "coverStars").opacity === 1)
             mouseClick(st)
-            const c = Player.called("set", "setRating")
+            const c = Player.called("ask", "rate")
             compare(c.length, 1)
             compare(c[0][2].rating, 4)
         }
@@ -441,7 +441,7 @@ Item {
         }
         // ------------------------------------------------------------ narrow artist page, big home cards
         function test_artist_actions_fit_a_narrow_page() {
-            Player.replies = { getArtist: { artist: { id: "ar1", name: "The Stranglers", album: [] } } }
+            Player.replies = { artist: { artist: { id: "ar1", name: "The Stranglers" }, albums: [] } }
             page = createTemporaryObject(artistPage, host, { args: { id: "ar1" }, width: 392, height: 600 })
             tryVerify(() => F.all(page, it => it.objectName === "artistActions").length === 1)
             const row = F.all(page, it => it.objectName === "artistActions")[0]
@@ -455,7 +455,7 @@ Item {
         }
         function test_home_strip_fits_big_cards() {
             Player.options = { gridSize: 240 }
-            Player.replies = { getAlbumList2: { albumList2: { album: [{ id: "al1", name: "A", artist: "B" }] } } }
+            Player.replies = { albums: { items: [{ id: "al1", name: "A", artist: "B" }], more: false } }
             page = make(homePage, {})
             const lists = () => F.all(page, it => it instanceof ListView && it.orientation === ListView.Horizontal)
             tryVerify(() => lists().length > 0 && lists()[0].count > 0)
@@ -477,7 +477,7 @@ Item {
             Player.hold = true
             Player.replies = {}
             i.load("a") // will fail, and late
-            Player.replies = { getSong: { song: { id: "b", title: "B" } } }
+            Player.replies = { songInfo: [{ key: "title", value: "B" }] }
             i.load("b")
             const h = Player.held; Player.held = []; Player.hold = false
             h.reverse().forEach(f => f())
@@ -495,7 +495,7 @@ Item {
         }
         // ------------------------------------------------------------ narrow pages (1000 px, queue pinned: 392 px)
         function test_album_actions_fit_a_narrow_page() {
-            Player.replies = { getAlbum: { album: { id: "al1", name: "La Folie", artist: "The Stranglers", song: [{ id: "a", title: "A" }, { id: "b", title: "B" }] } } }
+            Player.replies = { album: { album: { id: "al1", name: "La Folie", artist: "The Stranglers" }, genres: [], multiDisc: false, songs: [{ id: "a", title: "A" }, { id: "b", title: "B" }] } }
             page = createTemporaryObject(albumPage, host, { args: { id: "al1" }, width: 392, height: 600 })
             tryVerify(() => F.all(page, it => it.objectName === "albumActions").length === 1)
             const row = F.all(page, it => it.objectName === "albumActions")[0]

@@ -20,7 +20,7 @@ use tokio::time::Instant;
 /// Called on the player's (or the relay client's, or SUB/WAVE's) thread.
 pub trait PlayerListener: Send + Sync {
     fn on_player(&self, changes: Changes, snapshot: PlayerSnapshot);
-    /// A Player.get/set reply: None = null; call false = the login changed meanwhile, drop the callback.
+    /// The answer to `PlayerCore::ask`: None = it failed; call false = the login changed meanwhile, drop the callback.
     fn on_reply(&self, id: u64, reply: Option<Value>, call: bool);
     fn on_sync(&self, event: SyncEvent, snapshot: SyncSnapshot);
     fn on_subwave(&self, event: SubwaveEvent, snapshot: SubwaveSnapshot);

@@ -1,6 +1,7 @@
 // Waveform bars for the seek row: one bar per 2 px, the song's peaks as a light outer bar and its
 // loudness (RMS) as a solid inner one. The played part is in the highlight color, the rest dimmed. With the song's
 // mood (its colours along the song, as a moodbar's) each bar takes its own colour instead, the rest dimmed more.
+// A line in the text color marks where the song is.
 // Both parts are drawn once per song and size; playing only moves the cut between them (no repaint per tick).
 import QtQuick
 
@@ -38,11 +39,18 @@ Item {
     onPaletteChanged: { lit.requestPaint(); dim.requestPaint() }
 
     Item { // left of the cut: the played canvas
-        width: wv.cut; height: wv.height; clip: true
+        width: Math.max(0, line.x - 2); height: wv.height; clip: true
         Canvas { id: lit; width: wv.width; height: wv.height; onPaint: wv.draw(this, true); onWidthChanged: requestPaint(); onHeightChanged: requestPaint() }
     }
     Item { // right of the cut: the rest, shifted so its bars line up
-        x: wv.cut; width: wv.width - wv.cut; height: wv.height; clip: true
-        Canvas { id: dim; x: -wv.cut; width: wv.width; height: wv.height; onPaint: wv.draw(this, false); onWidthChanged: requestPaint(); onHeightChanged: requestPaint() }
+        x: line.x + line.width + 2; width: Math.max(0, wv.width - x); height: wv.height; clip: true
+        Canvas { id: dim; x: -parent.x; width: wv.width; height: wv.height; onPaint: wv.draw(this, false); onWidthChanged: requestPaint(); onHeightChanged: requestPaint() }
+    }
+    Rectangle { // the playhead: taller than the bars, which stop 2 px short of it on each side
+        id: line
+        objectName: "playhead"
+        x: Math.max(0, Math.min(wv.width - width, wv.cut - 1)); y: -4
+        width: 3; height: wv.height + 8; radius: 1.5
+        color: palette.windowText
     }
 }

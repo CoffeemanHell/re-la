@@ -1,4 +1,4 @@
-// Star rating 0..5 of a song (setRating): rate(n) sets it, the same n again clears it. A failed write goes back and says so.
+// Star rating 0..5 of a song: rate(n) sets it, the same n again clears it. A failed write goes back and says so.
 import QtQuick
 import Rela
 
@@ -15,7 +15,7 @@ QtObject {
         const was = rating, id = item.id
         rating = n === rating ? 0 : n
         ratedId = id
-        Player.set(owner, "setRating", { id: id, rating: rating }, r => {
+        Player.ask(owner, "rate", { id: id, rating: rating }, r => {
             if (r) return
             rating = was
             w.notify(qsTr("İşlem başarısız"))

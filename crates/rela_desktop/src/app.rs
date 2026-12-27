@@ -2,12 +2,12 @@
 //! a folder with `theme.json` (tokens) and optionally `Main.qml` (the whole UI); without one it uses the Main.qml of
 //! its `base` (default: "default"). Searched in the user data dir, then next to the exe, then the built-in ones
 //! (`:/themes/<folder>`, a Qt resource).
-use crate::hub::player;
+use crate::hub::{GATE_QT, player, settings, to};
 use crate::qt::to_qvariant_map;
 use core::pin::Pin;
 use cxx_qt::CxxQtType;
 use cxx_qt_lib::{QMap, QMapPair_QString_QVariant, QString, QStringList};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -185,6 +185,7 @@ pub mod ffi {
         #[qproperty(bool, tray_available, cxx_name = "trayAvailable", READ, WRITE, NOTIFY = tray_changed)] // set by Shell.qml
         #[qproperty(QString, build_date, cxx_name = "buildDate", READ, CONSTANT)] // "12.11.2026 14:05", UTC
         #[qproperty(QString, version, READ, CONSTANT)] // "0.0.17-alpha"; empty in a local build
+        #[qproperty(bool, updates_itself, cxx_name = "updatesItself", READ, CONSTANT)] // the portable Windows exe (update.rs)
         type App = super::AppRust;
     }
 
@@ -199,6 +200,21 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "addCoverProvider"]
         fn add_cover_provider(self: Pin<&mut App>);
+        /// The app's own login window (gate.rs), when no one is logged in.
+        #[qinvokable]
+        #[cxx_name = "openLogin"]
+        fn open_login(self: &App);
+        /// The app's own window for the permission to update; nothing where re-la does not update itself.
+        #[qinvokable]
+        #[cxx_name = "openUpdates"]
+        fn open_updates(self: &App);
+        /// The window's size when re-la last ran: {w, h, max}; w is 0 when none was kept (shared/WindowSize.qml).
+        #[qinvokable]
+        #[cxx_name = "savedWindow"]
+        fn saved_window(self: &App) -> QMap_QString_QVariant;
+        #[qinvokable]
+        #[cxx_name = "saveWindow"]
+        fn save_window(self: &App, w: i32, h: i32, max: bool);
         /// Makes `name` the theme being drawn (tokens, fonts) and returns the Main.qml URL to load.
         #[qinvokable]
         fn load(self: Pin<&mut App>, name: &QString) -> QString;
@@ -212,6 +228,7 @@ pub struct AppRust {
     tray_available: bool,
     build_date: QString,
     version: QString,
+    updates_itself: bool,
 }
 
 impl Default for AppRust {
@@ -228,6 +245,7 @@ impl Default for AppRust {
             tray_available: false,
             build_date: QString::from(env!("RELA_BUILD_DATE")),
             version: QString::from(env!("RELA_VERSION")),
+            updates_itself: crate::update::exe().is_some(),
         }
     }
 }
@@ -247,6 +265,24 @@ impl ffi::App {
                 Pin::new_unchecked(e).add_image_provider(&QString::from("cover"), p as *mut cxx_qt_lib::QQmlImageProviderBase)
             },
             _ => eprintln!("covers: no engine or CoverProvider is not registered"),
+        }
+    }
+    fn open_login(&self) {
+        to(&GATE_QT, |g| g.login_requested());
+    }
+    fn open_updates(&self) {
+        if self.rust().updates_itself {
+            to(&GATE_QT, |g| g.updates_requested());
+        }
+    }
+    fn saved_window(&self) -> QMap<QMapPair_QString_QVariant> {
+        let s = settings();
+        let (w, h) = (s.get_i64("window/w", 0), s.get_i64("window/h", 0));
+        to_qvariant_map(&json!({"w": if h > 0 { w } else { 0 }, "h": h, "max": s.get_bool("window/max", false)}))
+    }
+    fn save_window(&self, w: i32, h: i32, max: bool) {
+        for (key, value) in [("window/w", json!(w)), ("window/h", json!(h)), ("window/max", json!(max))] {
+            settings().set(key, value);
         }
     }
     fn load(mut self: Pin<&mut Self>, name: &QString) -> QString {

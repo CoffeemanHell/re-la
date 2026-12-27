@@ -15,12 +15,7 @@ ApplicationWindow {
     width: Math.max(minimumWidth, geo.w); height: Math.max(minimumHeight, geo.h); minimumWidth: 920; minimumHeight: 600
     visible: true
     visibility: geo.max ? Window.Maximized : Window.AutomaticVisibility
-    // size (and maximized) kept between runs; Wayland gives windows no position, so none is kept
-    Settings { id: geo; category: "window"; property int w: 1200; property int h: 760; property bool max: false }
-    property bool geoReady: false // set once the saved size is applied (onCompleted), so the startup size isn't saved over it
-    onWidthChanged: if (geoReady && visibility === Window.Windowed) geo.w = width
-    onHeightChanged: if (geoReady && visibility === Window.Windowed) geo.h = height
-    onVisibilityChanged: if (geoReady && (visibility === Window.Windowed || visibility === Window.Maximized)) geo.max = visibility === Window.Maximized
+    WindowSize { id: geo; window: win } // kept between runs
     title: Player.station.id ? Player.station.name + " · re-la" : Player.current.title ? Player.current.title + " · " + Player.current.artist : "re-la"
     color: App.theme.bg
     font.family: App.theme.font
@@ -287,7 +282,7 @@ ApplicationWindow {
                     DotBar {
                         Layout.fillWidth: true
                         dots: Math.max(10, Math.floor(width / 10))
-                        levels: Player.waveform
+                        levels: Player.options.waveform !== false ? Player.waveform : []
                         enabled: Sync.canControl && win.hasSong
                         value: Player.duration ? Player.position / Player.duration : 0
                         onPicked: v => Player.seek(v * Player.duration)
@@ -380,14 +375,10 @@ ApplicationWindow {
         anchors.centerIn: parent
         width: 380
         spacing: 18
-        Dots { text: "NSYNC"; font.pixelSize: 64; Layout.alignment: Qt.AlignHCenter }
+        Dots { text: "RE-LA"; font.pixelSize: 64; Layout.alignment: Qt.AlignHCenter }
         Mono { text: qsTr("KAYIPSIZ · BİRLİKTE"); color: App.theme.muted; Layout.alignment: Qt.AlignHCenter }
         Item { Layout.preferredHeight: 12 }
-        // saved login: no form, just the connection status (with retries) and a way out
-        Field { id: url; visible: !Player.signedIn; Layout.fillWidth: true; placeholderText: qsTr("SUNUCU (HTTPS://MUZIK.ORNEK.COM)"); text: Player.setting("url") }
-        Field { id: user; visible: !Player.signedIn; Layout.fillWidth: true; placeholderText: qsTr("KULLANICI ADI"); text: Player.setting("user") }
-        Field { id: pass; visible: !Player.signedIn; Layout.fillWidth: true; placeholderText: qsTr("ŞİFRE"); echoMode: TextInput.Password; onAccepted: connectBtn.clicked() }
-        Item { Layout.preferredHeight: 8 }
+        // the form is the app's own window; here the connection's status (with retries) and a way out
         Mono {
             visible: Player.connecting
             Layout.alignment: Qt.AlignHCenter
@@ -399,11 +390,10 @@ ApplicationWindow {
             }
         }
         Pill {
-            id: connectBtn
             Layout.alignment: Qt.AlignHCenter
-            text: Player.signedIn ? qsTr("VAZGEÇ") : qsTr("BAĞLAN") // while connecting: "VAZGEÇ", a hanging connect can be abandoned
+            text: Player.signedIn ? qsTr("VAZGEÇ") : qsTr("GİRİŞ YAP") // while connecting: "VAZGEÇ", a hanging connect can be abandoned
             on: !Player.signedIn
-            onClicked: Player.signedIn ? Player.logout() : Player.login(url.text, user.text, pass.text)
+            onClicked: Player.signedIn ? Player.logout() : App.openLogin()
         }
         Mono {
             Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
@@ -424,7 +414,7 @@ ApplicationWindow {
     // --settings opens the panel at start (handy while designing a theme with --demo)
     Component.onCompleted: {
         Util.plainTips(ToolTip.toolTip)
-        geoReady = true
+        geo.ready = true
         start()
         if (Qt.application.arguments.indexOf("--settings") >= 0) openSettings("Genel")
     }

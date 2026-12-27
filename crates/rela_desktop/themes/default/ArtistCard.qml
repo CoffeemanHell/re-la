@@ -1,5 +1,5 @@
 // Artist tile: round picture, name, album count. Click opens the artist page.
-// artist: a getArtists / search3 / getStarred2 artist entry.
+// artist: an artist as the pages get it.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts

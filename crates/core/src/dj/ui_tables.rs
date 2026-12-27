@@ -1,5 +1,6 @@
 //! The UIs keep their own copies of the DJ knob tables (shared/DjKnobs.qml, android DjKnobs.kt). These tests keep their
-//! defaults equal to the core's, so a changed default shows up here and not as a reset that goes nowhere.
+//! defaults equal to the core's, so a changed default shows up here and not as a reset that goes nowhere. The same for
+//! the desktop's other settings (shared/SettingsTable.qml).
 
 #[cfg(test)]
 mod tests {
@@ -28,6 +29,19 @@ mod tests {
         // nothing else: every knob the UIs show is one the core reads
         assert_eq!(QML.matches("{ key:").count(), RANGES.len());
         assert_eq!(KOTLIN.matches("Knob(\"").count(), RANGES.len());
+    }
+
+    #[test]
+    fn the_settings_table_names_the_cores_options_and_defaults() {
+        let table = include_str!("../../../rela_desktop/themes/shared/SettingsTable.qml");
+        let core = crate::player::default_options();
+        let rows: Vec<_> = table.split("_option(\"").skip(1).collect(); // kind", "key", default, {
+        assert!(rows.len() > 10, "{}", rows.len());
+        for r in rows {
+            let mut parts = r.splitn(4, ", ").skip(1);
+            let (key, def) = (parts.next().unwrap().trim_matches('"'), parts.next().unwrap());
+            assert_eq!(core.get(key), Some(&serde_json::from_str(def).unwrap()), "{key}");
+        }
     }
 
     #[test]

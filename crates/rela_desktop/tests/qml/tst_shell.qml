@@ -9,7 +9,7 @@ Item {
 
     TestCase {
         name: "shell"
-        function init() { Player.reset(); Player.theme = "default"; App.broken = []; App.loaded = []; App.during = null }
+        function init() { Player.reset(); Player.theme = "default"; App.broken = []; App.loaded = []; App.during = null; App.kept = { w: 0, h: 0, max: false } }
 
         function test_broken_theme_falls_back_to_default() {
             Player.theme = "broken"; App.broken = ["broken"]
@@ -52,6 +52,22 @@ Item {
             compare(App.loaded, ["basic"])
             compare(Player.called("setStatus").length, 0)
             s.win.destroy()
+        }
+        function test_window_size_is_kept_data() { return ["default", "nothing", "basic"].map(t => ({ tag: t })) }
+        function test_window_size_is_kept(row) {
+            App.kept = { w: 1300, h: 800, max: false }; App.saves = 0
+            Player.theme = row.tag
+            const s = createTemporaryObject(shellComp, null)
+            compare([s.win.width, s.win.height], [1300, 800])
+            wait(600)
+            compare(App.saves, 0) // opening it is no change
+            s.win.width = 1310; s.win.width = 1320; s.win.height = 810
+            tryCompare(App, "saves", 1)
+            compare(App.kept, { w: 1320, h: 810, max: false })
+            s.win.width = 1330 // and the theme changes at once
+            s.win.destroy()
+            tryCompare(App, "saves", 2)
+            compare(App.kept.w, 1330)
         }
         function test_switch_theme_and_back() {
             const s = createTemporaryObject(shellComp, null)

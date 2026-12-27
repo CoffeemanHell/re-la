@@ -1,4 +1,4 @@
-// Every song (search3 with an empty query), 100 at a time while scrolling. Double click plays from that row.
+// Every song, a page at a time while scrolling. Double click plays from that row.
 // The data and actions only: each theme draws it (its page inherits this).
 import QtQuick
 import Rela
@@ -18,12 +18,11 @@ Item {
         if (loading || !more || restoring) return
         loading = true
         failed = false
-        Player.get(root, "search3", { query: "", songCount: 100, songOffset: loaded.length, artistCount: 0, albumCount: 0 }, r => {
+        Player.ask(root, "tracks", { offset: loaded.length }, r => {
             loading = false
             if (!r) return failed = true
-            const list = r.searchResult3.song || []
-            more = list.length === 100
-            for (const s of list) { loaded.push(s); rows.append({ i: loaded.length - 1 }) }
+            more = r.more
+            for (const s of r.items) { loaded.push(s); rows.append({ i: loaded.length - 1 }) }
         })
     }
     function saveState() { return { songs: loaded, more: more, row: scroller.indexAt(30, scroller.contentY + 30) } }

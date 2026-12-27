@@ -1,4 +1,4 @@
-// One artist: picture and bio (getArtistInfo2), play top songs / artist radio, popular songs, albums, similar artists.
+// One artist: picture and bio, play top songs / artist radio, popular songs, albums, similar artists.
 // The data and actions only: each theme draws it (its page inherits this).
 import QtQuick
 import Rela
@@ -9,33 +9,34 @@ Item {
     property var args
     readonly property var w: Window.window
     property var artist: null
-    property var info: null
+    property var albums: []
+    property var info: null    // {bio, similar}: comes after the artist, the server may ask elsewhere for it
     property var topSongs: []
     property bool loading: false
     property bool failed: false
     property var saved: null  // from history: what was loaded and the scroll position
     property real pendingY: -1 // restored once the page is tall enough
-    readonly property string bio: info && info.biography ? info.biography.replace(/<a[^>]*>.*?<\/a>/g, "").replace(/<[^>]+>/g, "").trim() : ""
-    readonly property var similar: info ? (info.similarArtist || []).filter(a => a.id) : [] // only artists in this library
+    readonly property string bio: info ? info.bio : ""
+    readonly property var similar: info ? info.similar : [] // only artists in this library
 
     function load() {
         loading = true
         failed = false
-        Player.get(root, "getArtist", { id: args.id }, r => {
+        Player.ask(root, "artist", { id: args.id }, r => {
             loading = false
             if (!r) return failed = true
             artist = r.artist
-            Player.get(root, "getTopSongs", { artist: r.artist.name, count: 50 }, t => topSongs = t ? t.topSongs.song || [] : [])
+            albums = r.albums
+            Player.ask(root, "topSongs", { artist: r.artist.name }, t => topSongs = t || [])
         })
-        Player.get(root, "getArtistInfo2", { id: args.id }, r => info = r ? r.artistInfo2 : null)
+        Player.ask(root, "artistInfo", { id: args.id }, r => info = r)
     }
-    function radio() {
-        Player.get(root, "getSimilarSongs2", { id: args.id, count: 50 }, r => { if (r) Player.play(r.similarSongs2.song || [], 0) })
-    }
-    function saveState() { return { artist: artist, info: info, topSongs: topSongs, y: scroller.contentY } }
+    function radio() { Player.ask(root, "play", { kind: "artistRadio", item: { id: args.id } }, r => {}) }
+    function saveState() { return { artist: artist, albums: albums, info: info, topSongs: topSongs, y: scroller.contentY } }
     Component.onCompleted: {
         if (!saved) return load()
         artist = saved.artist
+        albums = saved.albums
         info = saved.info
         topSongs = saved.topSongs
         pendingY = saved.y

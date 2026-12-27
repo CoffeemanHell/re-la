@@ -45,7 +45,7 @@ fun JsonObject.listOf(key: String): List<JsonObject> = when (val v = this[key]) 
     else -> emptyList()
 }
 
-/** A key's songs (album `song`, playlist `entry`, ...). */
+/** A key's songs (an album's or a playlist's `songs`, ...). */
 fun JsonObject.songs(key: String): List<Song> = listOf(key).map(::Song)
 
 /** The same object with row [i] of the list [key] gone. */

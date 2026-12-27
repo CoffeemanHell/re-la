@@ -31,10 +31,15 @@ fn basic_from_default(themes: &Path) {
                 out += "import QtQuick.Controls.Basic\nimport \"controls\"\n";
                 continue;
             }
-            // icon.name: "x" or Util.icon("x") -> icon.source: "icons/x.svg"
+            // icon.name: "x" or Util.icon("x") -> icon.source: "icons/x.svg"; Util.icon(a.b), a name from a shared table:
+            // the same from its value
             let mut parts = line.split("icon.name: ");
             out += parts.next().unwrap();
             for p in parts {
+                if let Some((name, rest)) = p.strip_prefix("Util.icon(").and_then(|p| p.split_once(')')).filter(|(n, _)| n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.')) {
+                    out += &format!("icon.source: {name} && \"icons/\" + {name} + \".svg\"{rest}");
+                    continue;
+                }
                 let (icon, rest) = match p.strip_prefix("Util.icon(\"") {
                     Some(p) => p.split_once("\")"),
                     None => p.strip_prefix('"').and_then(|p| p.split_once('"')),
@@ -95,8 +100,8 @@ fn translations(src: &Path) -> Vec<(String, std::path::PathBuf)> {
         .collect()
 }
 
-/// The built-in themes at :/themes/<folder>/ (loaded by path, as user themes are), the tray icon at :/re-la.svg and the
-/// translations at :/qt/qml/Rela/qml/i18n/.
+/// The built-in themes at :/themes/<folder>/ (loaded by path, as user themes are), the tray icon at :/re-la.svg, the app's own
+/// windows at :/gate/Gate.qml (outside the Rela module: no theme gets them as a type) and the translations at :/qt/qml/Rela/qml/i18n/.
 fn resources(src: &Path) -> std::path::PathBuf {
     fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
         for e in std::fs::read_dir(dir).unwrap().flatten() {
@@ -116,6 +121,8 @@ fn resources(src: &Path) -> std::path::PathBuf {
     }
     let icon = src.join("extras/linux/re-la.svg");
     qrc += &format!("</qresource>\n<qresource prefix=\"/\">\n<file alias=\"re-la.svg\">{}</file>\n", esc(&icon));
+    qrc += &format!("<file alias=\"gate/Gate.qml\">{}</file>\n", esc(&src.join("qml/Gate.qml")));
+    println!("cargo::rerun-if-changed={}", src.join("qml/Gate.qml").display());
     for (name, qm) in translations(src) {
         qrc += &format!("<file alias=\"qt/qml/Rela/qml/i18n/{name}\">{}</file>\n", esc(&qm));
     }
@@ -178,9 +185,9 @@ fn main() {
         .file("src/player.rs")
         .file("src/covers.rs")
         .file("src/qtgui.rs")
-        .file("src/settings.rs")
         .file("src/wheel.rs")
         .file("src/app.rs")
+        .file("src/gate.rs")
         .qrc(qrc)
         .build();
 }

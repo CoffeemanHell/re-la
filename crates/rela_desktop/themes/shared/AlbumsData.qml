@@ -22,13 +22,12 @@ Item {
         if (loading || !more || restoring) return
         loading = true
         const g = gen
-        Player.get(root, "getAlbumList2", { type: type, size: 60, offset: albums.count }, r => {
+        Player.ask(root, "albums", { order: type, offset: albums.count }, r => {
             if (g !== gen) return
             loading = false
             if (!r) return failed = true
-            const list = r.albumList2.album || []
-            more = list.length === 60
-            for (const a of list) { albums.append(a); loaded.push(a) }
+            more = r.more
+            for (const a of r.items) { albums.append(a); loaded.push(a) }
         })
     }
     function order(t) {

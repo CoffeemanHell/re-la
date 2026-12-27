@@ -80,7 +80,7 @@ AlbumData {
                             id: addAll
                             text: qsTr("Tümünü playlist'e ekle"); icon.source: "icons/view-media-playlist.svg"; enabled: root.songs.length > 0
                             onClicked: albumMenu.popup(addAll, 0, addAll.height)
-                            PlaylistMenu { id: albumMenu; songs: root.songs; w: root.w }
+                            PlaylistMenu { id: albumMenu; kind: "album"; item: root.album || {}; w: root.w }
                         }
                         Heart { item: root.album; kind: "album" }
                         Button {

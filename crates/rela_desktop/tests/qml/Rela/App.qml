@@ -16,6 +16,7 @@ QtObject {
     property bool trayAvailable: false
     property string buildDate: "01.02.2026"
     property string version: ""
+    property bool updatesItself: false
     // Shell.qml: a theme's Main.qml by folder; "broken" (and anything in `broken`) gives a file that does not exist
     property var broken: []
     property var loaded: []
@@ -26,10 +27,12 @@ QtObject {
         return Qt.resolvedUrl("../../../themes/" + (broken.indexOf(name) >= 0 ? "no-such-theme" : name) + "/Main.qml")
     }
     function addCoverProvider() {}
+    property var opened: [] // the app's own windows a theme asked for
+    function openLogin() { opened = opened.concat(["login"]) }
+    function openUpdates() { opened = opened.concat(["updates"]) }
 
-    // Main.qml's Settings (window size) need an app identity; the test command keeps them in a scratch config dir
-    Component.onCompleted: {
-        Qt.application.organization = "re-la-test"
-        Qt.application.name = "qml_test"
-    }
+    property var kept: ({ w: 0, h: 0, max: false }) // the window's size
+    property int saves: 0
+    function savedWindow() { return kept }
+    function saveWindow(w, h, max) { kept = { w: w, h: h, max: max }; saves++ }
 }

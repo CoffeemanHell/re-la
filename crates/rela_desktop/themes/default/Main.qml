@@ -15,12 +15,7 @@ ApplicationWindow {
     width: Math.max(minimumWidth, geo.w); height: Math.max(minimumHeight, geo.h); minimumWidth: 900; minimumHeight: 600
     visible: true
     visibility: geo.max ? Window.Maximized : Window.AutomaticVisibility
-    // size (and maximized) kept between runs; Wayland gives windows no position, so none is kept
-    Settings { id: geo; category: "window"; property int w: 1200; property int h: 760; property bool max: false }
-    property bool geoReady: false // set once the saved size is applied (onCompleted), so the startup size isn't saved over it
-    onWidthChanged: if (geoReady && visibility === Window.Windowed) geo.w = width
-    onHeightChanged: if (geoReady && visibility === Window.Windowed) geo.h = height
-    onVisibilityChanged: if (geoReady && (visibility === Window.Windowed || visibility === Window.Maximized)) geo.max = visibility === Window.Maximized
+    WindowSize { id: geo; window: win } // kept between runs
     title: Player.station.id ? Player.station.name + " · re-la" : Player.current.title ? Player.current.title + " · " + Player.current.artist : "re-la"
     color: palette.window
 
@@ -290,13 +285,15 @@ ApplicationWindow {
                     visible: !Player.station.id // a live stream has no timeline
                     Plain { text: win.fmt(seek.pressed ? seek.value : Player.position); color: palette.placeholderText; font.features: { "tnum": 1 } }
                     Item {
+                        id: seekArea
+                        readonly property bool wave: Player.options.waveform !== false && Player.waveform.length > 0
                         Layout.fillWidth: true; implicitHeight: Math.max(28, seek.implicitHeight)
                         // the waveform shows through an invisible slider, which still takes clicks and drags
-                        Wave { anchors.fill: parent; anchors.margins: 4; visible: Player.waveform.length > 0; levels: Player.waveform; rms: Player.waveformRms; mood: Player.options.moodbar !== false ? Player.waveformMood : []; value: seek.value / seek.to }
+                        Wave { anchors.fill: parent; anchors.margins: 4; visible: seekArea.wave; levels: Player.waveform; rms: Player.waveformRms; mood: Player.options.moodbar !== false ? Player.waveformMood : []; value: seek.value / seek.to }
                         Slider {
                             id: seek
                             anchors.fill: parent
-                            opacity: Player.waveform.length > 0 ? 0 : 1
+                            opacity: seekArea.wave ? 0 : 1
                             enabled: Sync.canControl && win.hasSong
                             from: 0; to: Math.max(1, Player.duration)
                             onPressedChanged: if (!pressed) Player.seek(value)
@@ -371,18 +368,14 @@ ApplicationWindow {
             spacing: 12
             Plain { text: "re-la"; font.pointSize: Qt.application.font.pointSize * 2.2; font.weight: Font.Bold }
             Plain { text: qsTr("Navidrome üzerinden birlikte, kayıpsız dinle."); color: palette.placeholderText; Layout.bottomMargin: 10 }
-            // saved login: no form, just the connection status (with retries) and a way out
-            TextField { id: url; visible: !Player.signedIn; Layout.fillWidth: true; placeholderText: qsTr("Sunucu (https://muzik.ornek.com)"); text: Player.setting("url") }
-            TextField { id: user; visible: !Player.signedIn; Layout.fillWidth: true; placeholderText: qsTr("Kullanıcı adı"); text: Player.setting("user") }
-            TextField { id: pass; visible: !Player.signedIn; Layout.fillWidth: true; placeholderText: qsTr("Şifre"); echoMode: TextInput.Password; onAccepted: connectBtn.clicked() }
+            // the form is the app's own window; here the connection's status (with retries) and a way out
             BusyIndicator { Layout.alignment: Qt.AlignHCenter; running: Player.connecting; visible: running }
             Button {
-                id: connectBtn
                 Layout.fillWidth: true; Layout.topMargin: 6
                 highlighted: !Player.signedIn // while connecting this is "Vazgeç": a hanging connect can be abandoned
 
-                text: Player.signedIn ? qsTr("Vazgeç") : qsTr("Bağlan")
-                onClicked: Player.signedIn ? Player.logout() : Player.login(url.text, user.text, pass.text)
+                text: Player.signedIn ? qsTr("Vazgeç") : qsTr("Giriş yap")
+                onClicked: Player.signedIn ? Player.logout() : App.openLogin()
             }
             Plain {
                 text: Player.status
@@ -418,7 +411,7 @@ ApplicationWindow {
     Component.onCompleted: {
         Util.plainTips(ToolTip.toolTip)
         for (const item of [contentItem, header, footer, Overlay.overlay]) followStyle(item) // header, footer, popups sit beside the content
-        geoReady = true
+        geo.ready = true
         start()
         if (Qt.application.arguments.indexOf("--settings") >= 0) openSettings("Genel")
     }

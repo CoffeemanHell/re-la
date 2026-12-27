@@ -6,8 +6,8 @@ A small native music player for [Navidrome](https://www.navidrome.org/) that let
 
 Get the latest build from [Releases](../../releases). re-la was called Nsync: on the first start it takes over Nsync's login, settings and queue.
 
-- **Windows:** `re-la-*-windows-x64.exe`. Put it anywhere and run it; nothing to install. The first start of each version unpacks the app once to `%LOCALAPPDATA%\re-la\app` (a few seconds); each start removes the older versions there that are not running. Your login and settings from the older single-exe versions come over on the first start.
-- **Linux (Fedora):** `re-la-*-fedoraNN-x86_64.rpm`, built for that Fedora release. Install with `sudo dnf install ./re-la-*.rpm`; it uses the system Qt and libmpv, so it follows your desktop theme. Other distros: build from source (below).
+- **Windows:** `re-la-*-windows-x64.exe`. Put it anywhere and run it; nothing to install. The first start of each version unpacks the app once to `%LOCALAPPDATA%\re-la\app` (a few seconds); each start removes the older versions there that are not running. Your login and settings from the older single-exe versions come over on the first start. It keeps itself up to date: a new release downloads from GitHub in the background, takes the exe's place (under the same file name) and runs from the next start; Settings → About turns that off.
+- **Linux (Fedora):** `sudo dnf copr enable coffeeicus/re-la && sudo dnf install re-la`; new versions then come with the system's updates. Or `re-la-*-fedoraNN-x86_64.rpm`, built for that Fedora release: `sudo dnf install ./re-la-*.rpm`. It uses the system Qt and libmpv, so it follows your desktop theme. Other distros: build from source (below).
 - **Android:** `re-la-*-android-arm64.apk`, for Android 15 or newer on 64-bit ARM.
 
 ## Build on Linux

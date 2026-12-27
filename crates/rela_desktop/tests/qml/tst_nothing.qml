@@ -66,15 +66,13 @@ Item {
             compare(win.opened, ["album", { id: "al1" }])
         }
         function test_search_groups() {
-            Player.replies = { search3: { searchResult3: { artist: [{ id: "ar1", name: "A" }], album: [{ id: "al1", name: "B" }], song: [{ id: "s1", title: "C" }] } } }
+            Player.replies = { search: { artists: [{ id: "ar1", name: "A" }], albums: [{ id: "al1", name: "B" }], songs: [{ id: "s1", title: "C" }] } }
             make(searchPage, { args: { query: "x" } })
             tryVerify(() => F.text(page, hd("Sanatçılar")) && F.text(page, hd("Albümler")) && F.text(page, hd("Şarkılar")))
-            const c = Player.called("get", "search3")
-            compare(c.length, 1)
-            compare(c[0][2], { query: "x", artistCount: 6, albumCount: 12, songCount: 30 })
+            compare(Player.called("ask"), [["ask", "search", { text: "x" }]])
         }
         function test_search_no_results_only_after_reply() {
-            Player.replies = { search3: { searchResult3: {} } }
+            Player.replies = { search: { artists: [], albums: [], songs: [] } }
             Player.hold = true
             make(searchPage, { args: { query: "zz" } })
             verify(!F.text(page, hd("Sonuç yok"))) // the request is still running
@@ -86,14 +84,14 @@ Item {
             compare(win.opened, ["artist", { id: "ar1" }])
         }
         function test_genre_row_opens_genre() {
-            Player.replies = { getGenres: { genres: { genre: [{ value: "Rock", albumCount: 2, songCount: 9 }] } } }
+            Player.replies = { genres: [{ value: "Rock", albumCount: 2, songCount: 9 }] }
             make(genresPage, { args: {} })
             tryVerify(() => F.text(page, hd("Rock")))
             mouseClick(F.text(page, hd("Rock")))
             compare(win.opened, ["genre", { name: "Rock" }])
         }
         function test_radio_click_plays_station() {
-            Player.replies = { getInternetRadioStations: { internetRadioStations: { internetRadioStation: [{ id: "1", name: "Wave", streamUrl: "x" }] } } }
+            Player.replies = { stations: [{ id: "1", name: "Wave" }] }
             make(radioPage, { args: {} })
             tryVerify(() => F.text(page, hd("Wave")))
             mouseClick(F.text(page, hd("Wave")))
@@ -144,11 +142,11 @@ Item {
             compare(tabs(), ["SIRA 00", "SÖZLER"])
         }
         function test_radio_subtitle() {
-            Player.replies = { getInternetRadioStations: { internetRadioStations: { internetRadioStation: [
-                { id: "1", name: "Wave", streamUrl: "x", homePageUrl: "https://radio.example.com" },
-                { id: "2", name: "Plain", streamUrl: "y", homePageUrl: "https://plain.example.com" },
-                { id: "3", name: "Flac", streamUrl: "z", originUrl: "https://flac.example.com" },
-                { id: "4", name: "Nowhere", streamUrl: "q", originUrl: "" }] } } }
+            Player.replies = { stations: [
+                { id: "1", name: "Wave", homePageUrl: "https://radio.example.com" },
+                { id: "2", name: "Plain", homePageUrl: "https://plain.example.com" },
+                { id: "3", name: "Flac", originUrl: "https://flac.example.com" },
+                { id: "4", name: "Nowhere", originUrl: "" }] }
             make(radioPage, { args: {} })
             tryVerify(() => F.text(page, "WAVE"))
             compare(Subwave.called("probe").map(c => c[1]), ["https://radio.example.com", "https://plain.example.com", "https://flac.example.com"])
@@ -165,7 +163,7 @@ Item {
         function ln(start, value, more) { return Object.assign({ start: start, value: value, side: -1 }, more || {}) }
         function gapLn(start, until) { return { start: start, value: "", side: 0, gap: true, until: until } }
         function words(list) { return list.map(w => ({ start: w[0], value: w[1] })) }
-        function navidrome(lines, more) { Player.replies = { getLyricsBySongId: Object.assign({ synced: true, offset: 0, lines: lines }, more || {}) } }
+        function navidrome(lines, more) { Player.replies = { lyrics: Object.assign({ synced: true, offset: 0, lines: lines }, more || {}) } }
         function test_live_lyrics_follow_clock() {
             liveLyrics("ok", { synced: true, offset: 0, lines: [ln(1000, "a"), ln(5000, "b")] })
             Subwave.elapsedMs = 5200
@@ -173,18 +171,17 @@ Item {
             tryCompare(l, "line", 1)
             Subwave.elapsedMs = 500
             tryCompare(l, "line", -1)
-            compare(Player.called("get", "getLyricsBySongId").length, 0) // the Navidrome lyrics are not asked for
+            compare(Player.called("ask", "lyrics").length, 0) // the Navidrome lyrics are not asked for
             mouseClick(F.text(l, "b"))
             compare(Player.called("seek").length, 0) // a live stream has no seek
         }
-        function test_navidrome_words_light_up() { // the core's answer to getLyricsBySongId is what the page shows
+        function test_navidrome_words_light_up() { // the core's answer is what the page shows
             navidrome([ln(1000, "Bir iki", { words: words([[1000, "Bir "], [1400, "iki"]]) }), ln(3000, "üç")])
             Player.position = 1.5
             const l = make(lyrics, { song: { id: "s1" } })
             tryCompare(l, "line", 0)
             compare(l.word, 1)
             verify(!l.lines[1].words)
-            compare(Player.called("lyricsJson").length, 1)
         }
         function test_syllables_light_up_whole() { // one cue per syllable, spaces as cues
             navidrome([ln(2747, "눈을 뜬 순간", { words: words([[2747, "눈"], [3018, "을"], [3179, " "], [3582, "뜬"], [4100, " "], [4500, "순"], [5200, "간"]]) })])
@@ -344,6 +341,15 @@ Item {
             Subwave.request = { state: "rejected", message: "no" }
             tryVerify(() => F.text(page, "REDDEDİLDİ") && F.text(page, "NO"))
         }
+        function test_waveform_switch() {
+            Player.current = { id: "1", title: "Song", duration: 200 }
+            Player.duration = 200; Player.waveform = [0.2, 0.9]
+            const m = createTemporaryObject(mainWindow, null)
+            const wave = () => F.all(m.footer, it => it.visible && it.levels !== undefined && it.levels.length === 2).length
+            tryCompare({ get n() { return wave() } }, "n", 1)
+            Player.setOption("waveform", false)
+            compare(wave(), 0)
+        }
         function test_footer_progress() {
             live({ duration: 271 })
             Subwave.elapsedMs = 42000
@@ -406,22 +412,22 @@ Item {
             App.version = "0.0.17-alpha"
             const m = createTemporaryObject(mainWindow, null)
             m.openSettings("Hakkında")
-            tryVerify(() => F.text(m.settingsDialog.contentItem, "SÜRÜM: 0.0.17-alpha"))
+            tryVerify(() => F.text(m.settingsDialog.contentItem, "SÜRÜM: 0.0.17-ALPHA"))
             App.version = "" // a local build
             tryVerify(() => F.text(m.settingsDialog.contentItem, "SÜRÜM: GELİŞTİRME"))
         }
         function test_favorites_empty() {
-            Player.replies = { getStarred2: { starred2: {} } }
+            Player.replies = { favorites: { artists: [], albums: [], songs: [] } }
             make(favoritesPage, { args: {} })
             tryVerify(() => F.text(page, "HENÜZ FAVORİ YOK"))
         }
         function test_heart_stars_song() {
-            Player.replies = { star: {} }
+            Player.replies = { star: true }
             const r = make(songRow, {})
             mouseMove(r, r.width / 2, r.height / 2)
             tryVerify(() => F.text(r, "♡"))
             mouseClick(F.text(r, "♡"))
-            compare(Player.called("set"), [["set", "star", { id: "s1" }]])
+            compare(Player.called("ask"), [["ask", "star", { kind: "song", id: "s1", on: true }]])
             verify(F.text(r, "♥"))
             wait(50)
             verify(F.text(r, "♥")) // the reply kept it
@@ -434,7 +440,7 @@ Item {
             tryVerify(() => F.text(r, "♡") && win.notice === "İşlem başarısız")
         }
         function test_heart_follows_a_new_item() {
-            Player.replies = { star: {} }
+            Player.replies = { star: true }
             const h = make(heart, { item: { id: "s1" } })
             mouseClick(h)
             tryCompare(h, "on", true)
@@ -443,23 +449,23 @@ Item {
             h.item = { id: "s3", starred: "2026-01-01" }
             compare(h.on, true)
         }
-        function plReply(owner) {
-            return { getPlaylist: { playlist: { id: "p1", name: "Mix", owner: owner, songCount: 2, duration: 300,
-                                                entry: [{ id: "s1", title: "One" }, { id: "s2", title: "Two" }] } }, updatePlaylist: {} }
+        function plReply(mine) {
+            return { playlist: { playlist: { id: "p1", name: "Mix", owner: mine ? "me" : "x", songCount: 2, duration: 300 },
+                                 songs: [{ id: "s1", title: "One" }, { id: "s2", title: "Two" }], mine: mine }, playlistRemove: true }
         }
         function rightClick(t) { mouseClick(F.text(page, hd(t)), 1, 1, Qt.RightButton) }
         function test_playlist_remove_song() {
-            Player.replies = plReply("me")
+            Player.replies = plReply(true)
             make(playlistPage, { args: { id: "p1" } })
             tryVerify(() => F.text(page, hd("Two")))
             rightClick("Two")
             compare(win.menued[0], "song")
             win.menued[2].onRemove()
-            compare(Player.called("set"), [["set", "updatePlaylist", { playlistId: "p1", songIndexToRemove: [1] }]])
+            compare(Player.called("ask", "playlistRemove"), [["ask", "playlistRemove", { id: "p1", index: 1 }]])
             tryVerify(() => !F.text(page, hd("Two")))
         }
         function test_playlist_not_editable_for_others() {
-            Player.replies = plReply("x")
+            Player.replies = plReply(false)
             make(playlistPage, { args: { id: "p1" } })
             tryVerify(() => F.text(page, hd("Two")))
             rightClick("Two")
@@ -473,7 +479,7 @@ Item {
             verify(!F.all(m.footer, it => it.visible && it instanceof Slider && it.to !== 100).length) // seek bar hidden (the volume slider stays)
         }
         function test_playlist_removals_one_at_a_time() {
-            Player.replies = plReply("me")
+            Player.replies = plReply(true)
             make(playlistPage, { args: { id: "p1" } })
             tryVerify(() => F.text(page, hd("Two")))
             Player.hold = true
@@ -485,13 +491,12 @@ Item {
             tryVerify(() => { rightClick("One"); return !!win.menued[2].onRemove })
         }
         function test_album_card_play_button() {
-            Player.replies = { getAlbum: { album: { id: "al1", song: [{ id: "a" }] } } }
             const c = make(albumCard, {})
             mouseMove(c, c.width / 2, c.width / 2)
             const b = F.all(c, it => it.objectName === "cardPlay")[0]
             tryVerify(() => b.visible)
             mouseClick(b)
-            tryVerify(() => Player.called("play").length === 1)
+            compare(Player.called("ask"), [["ask", "play", { kind: "album", item: { id: "al1", name: "X" }, how: "" }]])
             compare(win.opened, null)
         }
         function test_album_card_right_click_menu() {
@@ -523,13 +528,13 @@ Item {
             verify(!F.text(page, hd("Paylaş")))
         }
         function test_stars_rate_and_clear() {
-            Player.replies = { setRating: {} }
+            Player.replies = { rate: true }
             const s = make(stars, { item: { id: "s1", userRating: 2 } })
             mouseClick(F.all(s, it => it.objectName === "star4")[0])
-            compare(Player.called("set"), [["set", "setRating", { id: "s1", rating: 4 }]])
+            compare(Player.called("ask"), [["ask", "rate", { id: "s1", rating: 4 }]])
             compare(s.rating, 4)
             mouseClick(F.all(s, it => it.objectName === "star4")[0])
-            compare(Player.called("set")[1], ["set", "setRating", { id: "s1", rating: 0 }])
+            compare(Player.called("ask")[1], ["ask", "rate", { id: "s1", rating: 0 }])
         }
         function test_stars_revert_on_failure() {
             const s = make(stars, { item: { id: "s1", userRating: 2 } })
@@ -537,11 +542,11 @@ Item {
             tryVerify(() => s.rating === 2 && win.notice === "İşlem başarısız")
         }
         function test_share_copies_link() {
-            Player.replies = { createShare: { shares: { share: [{ url: "https://m/share/abc" }] } } }
+            Player.replies = { share: { url: "https://m/share/abc" } }
             const m = make(itemMenu, { kind: "song", item: { id: "s1", title: "S" } })
             m.popup(); mi(m, "Paylaş…").triggered()
             tryVerify(() => Player.called("copy").length === 1)
-            compare(Player.called("set")[0], ["set", "createShare", { id: "s1" }])
+            compare(Player.called("ask")[0], ["ask", "share", { id: "s1" }])
             compare(Player.called("copy")[0][1], "https://m/share/abc")
             compare(win.notice, "Link kopyalandı")
         }
@@ -558,12 +563,15 @@ Item {
             Player.position = 6
             const l = make(lyrics, { song: { id: "s1" } })
             tryVerify(() => l.line === 1)
-            compare(Player.called("get", "getLyricsBySongId")[0][2], { id: "s1", enhanced: true })
+            compare(Player.called("ask", "lyrics")[0][2], { id: "s1" })
         }
         function test_song_menu_actions() {
             const m = make(itemMenu, { kind: "song", item: { id: "s1", title: "S" } })
             m.popup()
-            mi(m, "Sıradaki yap").triggered(); compare(Player.called("add")[0], ["add", [{ id: "s1", title: "S" }], 1])
+            mi(m, "Sıradaki yap").triggered()
+            m.popup(); mi(m, "Şarkı radyosu").triggered()
+            const song = { id: "s1", title: "S" }
+            compare(Player.called("ask"), [["ask", "play", { kind: "song", item: song, how: "next" }], ["ask", "play", { kind: "songRadio", item: song }]])
             m.popup(); mi(m, "Bilgileri göster…").triggered(); compare(win.infoed, "s1")
             m.popup(); mi(m, "İndir…").triggered(); compare(win.downloaded[1], "song")
         }
@@ -575,12 +583,12 @@ Item {
             verify(mi(m, "Favorilere ekle").enabled && mi(m, "Paylaş…").enabled)
         }
         function test_song_menu_rating() {
-            Player.replies = { setRating: {} }
+            Player.replies = { rate: true }
             const m = make(itemMenu, { kind: "song", item: { id: "s1" } })
             m.popup()
             const sub = mi(m, "Derecelendirme").subMenu
             mi(sub, "★★★").triggered()
-            compare(Player.called("set")[0], ["set", "setRating", { id: "s1", rating: 3 }])
+            compare(Player.called("ask")[0], ["ask", "rate", { id: "s1", rating: 3 }])
         }
         function test_queue_menu_removes() {
             const m = make(itemMenu, { kind: "song", item: { id: "s1" }, queueIndex: 4 })
@@ -588,19 +596,29 @@ Item {
             compare(Player.called("remove")[0], ["remove", 4])
         }
         function test_album_menu_plays_album() {
-            Player.replies = { getAlbum: { album: { id: "al1", song: [{ id: "a" }, { id: "b" }] } } }
-            const m = make(itemMenu, { kind: "album", item: { id: "al1", name: "X" } })
+            const m = make(itemMenu, { kind: "album", item: { id: "al1", name: "X", artist: "A" } })
             m.popup(); mi(m, "Çal").triggered()
-            tryVerify(() => Player.called("play").length === 1)
-            compare(Player.called("play")[0], ["play", [{ id: "a" }, { id: "b" }], 0])
+            m.popup(); mi(m, "Karıştır").triggered()
+            const al = { id: "al1", name: "X" }
+            compare(Player.called("ask"), [["ask", "play", { kind: "album", item: al, how: "" }], ["ask", "play", { kind: "album", item: al, how: "shuffle" }]])
+            tryVerify(() => win.notice === "İşlem başarısız") // no answer: it says so
+        }
+        function test_add_to_a_playlist_of_mine() {
+            Player.replies = { playlists: [{ id: "p1", name: "Mix", mine: true }, { id: "p2", name: "Theirs", mine: false }], playlistAdd: true }
+            const m = make(itemMenu, { kind: "album", item: { id: "al1", name: "X" } })
+            m.popup(); mi(m, "PLAYLIST'E EKLE…").triggered()
+            tryVerify(() => mi(m.plMenu, "MIX"))
+            verify(!mi(m.plMenu, "THEIRS"))
+            mi(m.plMenu, "MIX").triggered()
+            compare(Player.called("ask", "playlistAdd")[0][2], { id: "p1", kind: "album", item: { id: "al1", name: "X" } })
+            tryCompare(win, "notice", "Mix listesine eklendi")
         }
         function test_info_dialog_rows() {
-            Player.replies = { getSong: { song: { id: "s1", title: "Gone", path: "a/b.flac", size: 47185920, samplingRate: 44100, composer: "" } } }
+            Player.replies = { songInfo: [{ key: "title", value: "Gone" }, { key: "path", value: "a/b.flac" }, { key: "size", value: 47185920 }, { key: "samplingRate", value: 44100 }] }
             const d = make(infoDialog, {})
             d.show("s1")
             tryVerify(() => F.text(d.contentItem, "a/b.flac") !== null)
             verify(F.text(d.contentItem, Qt.locale().formattedDataSize(47185920, 1, Locale.DataSizeTraditionalFormat)) && F.text(d.contentItem, "44.1 kHz"))
-            verify(!F.text(d.contentItem, trUp("Besteciler"))) // empty field dropped
         }
         function test_settings_categories() {
             const m = createTemporaryObject(mainWindow, null)
@@ -674,7 +692,7 @@ Item {
             mouseClick(named("output_pipewire/dac"))
             compare(Player.options.audioDevice, "pipewire/dac")
             m.openSettings("Önbellek")
-            tryVerify(() => named("cache_5").visible)
+            tryVerify(() => named("cache_5").visible && named("cache_5").x > 0)
             mouseClick(named("cache_5"))
             compare(Player.options.offlineGb, 5)
             verify(named("cache_5").on)
@@ -688,6 +706,7 @@ Item {
             const named = n => F.all(m.settingsDialog.contentItem, it => it.objectName === n)[0]
             tryVerify(() => named("key_keyNext") && named("key_keyNext").visible)
             const b = named("key_keyNext")
+            tryVerify(() => m.settingsDialog.opened && b.x > 0 && b.parent.y > 0) // the rows are new: placed at the next frame
             compare(b.text, "Ctrl+Right")
             mouseClick(b)
             keyClick(Qt.Key_Space) // the play key: taken
@@ -733,6 +752,13 @@ Item {
             verify(b !== null) // a hanging connect can still be abandoned
             mouseClick(b)
             compare(Player.called("logout").length, 1)
+        }
+        function test_login_is_the_apps_window() {
+            Player.online = false; Player.signedIn = false; App.opened = []
+            const m = createTemporaryObject(mainWindow, null)
+            verify(!F.all(m.contentItem, it => it.visible && it.echoMode === TextInput.Password).length) // no form in a theme
+            mouseClick(F.text(m.contentItem, trUp("Giriş yap")))
+            compare(App.opened, ["login"])
         }
         function test_login_error_is_red() {
             Player.online = false; Player.signedIn = false; Player.status = "olmadı"
@@ -807,7 +833,7 @@ Item {
             compare(win.opened, null)
         }
         function test_album_genre_link() {
-            Player.replies = { getAlbum: { album: { id: "al1", name: "A", duration: 600, genres: [{ name: "Folk" }, { name: "Rock" }], song: [{ id: "s1" }, { id: "s2" }] } } }
+            Player.replies = { album: { album: { id: "al1", name: "A", duration: 600 }, genres: ["Folk", "Rock"], multiDisc: false, songs: [{ id: "s1" }, { id: "s2" }] } }
             make(albumPage, { args: { id: "al1" } })
             tryVerify(() => F.text(page, "FOLK") !== null)
             mouseClick(F.text(page, "FOLK"))
@@ -843,7 +869,7 @@ Item {
             verify(tc.keys.indexOf("bitrate") >= 0)
         }
         function test_no_lyrics() {
-            Player.replies = { getLyricsBySongId: { lyricsList: {} } }
+            Player.replies = { lyrics: { synced: false, offset: 0, lines: [] } }
             make(lyrics, { song: { id: "s1" } })
             tryVerify(() => F.text(page, hd("Söz bulunamadı")))
         }

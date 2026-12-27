@@ -137,9 +137,7 @@ NowPlayingData {
                         text: qsTr("Kuyruğu playlist olarak kaydet")
                         display: AbstractButton.IconOnly
                         ToolTip.visible: hovered; ToolTip.text: text; ToolTip.delay: 500
-                        onClicked: root.w.askName(qsTr("Kuyruğu playlist olarak kaydet"), "", name =>
-                            Player.set(root, "createPlaylist", { name: name, songId: Player.queue.map(s => s.id) },
-                                       r => root.w.notify(r ? qsTr("Playlist oluşturuldu: %1").arg(name) : qsTr("İşlem başarısız"))))
+                        onClicked: Util.saveQueue(root, root.w)
                     }
                     Button {
                         visible: !root.live && tabs.currentIndex === 0 && Player.index < Player.queueLength - 1

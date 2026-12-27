@@ -1,6 +1,6 @@
 // Album tile: cover, name, "artist · year". Click opens the album page; hovering shows a play button on the
 // cover (plays without opening the page), a heart and ⋮; right click opens the album menu.
-// album: a getAlbumList2 / getArtist entry (or a ListModel row with the same roles).
+// album: an album as the pages get it (or a ListModel row with the same roles).
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts

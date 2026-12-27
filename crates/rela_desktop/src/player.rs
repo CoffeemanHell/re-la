@@ -7,7 +7,7 @@ use core::pin::Pin;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QList, QMap, QMapPair_QString_QVariant, QString, QVariant};
 use rela_core::player::{Changes, PlayerSnapshot};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 #[cxx_qt::bridge]
 pub mod ffi {
@@ -116,7 +116,7 @@ pub mod ffi {
         #[cxx_name = "setTheme"]
         fn set_theme(self: Pin<&mut RustPlayer>, name: QString);
 
-        /// Only what the login form shows (url, user): themes are user code and must not read the token or salt.
+        /// Only whose account it is (url, user): themes are user code and must not read the token or salt.
         #[qinvokable]
         fn setting(self: &RustPlayer, key: &QString) -> QString;
         #[qinvokable]
@@ -132,12 +132,10 @@ pub mod ffi {
         #[cxx_name = "resetDjSettings"]
         fn reset_dj_settings(self: &RustPlayer);
         #[qinvokable]
-        fn login(self: &RustPlayer, server: &QString, user: &QString, password: &QString);
-        #[qinvokable]
         fn logout(self: &RustPlayer);
-        /// Player.get/set: false = not allowed (the wrapper calls done(null) at once); else the answer comes by replied(id).
+        /// Player.ask: false = no such question (the wrapper calls done(null) at once); else the answer comes by replied(id).
         #[qinvokable]
-        fn request(self: &RustPlayer, id: i32, method: &QString, params_json: &QString, write: bool) -> bool;
+        fn request(self: &RustPlayer, id: i32, what: &QString, args_json: &QString) -> bool;
         #[qinvokable]
         #[cxx_name = "playJson"]
         fn play_json(self: &RustPlayer, songs_json: &QString, start: i32);
@@ -173,10 +171,6 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "shuffledJson"]
         fn shuffled_json(self: &RustPlayer, songs_json: &QString) -> QString;
-        /// A getLyricsBySongId answer as the lyrics page shows it (`rela_core::lyrics::pick`), JSON in and out.
-        #[qinvokable]
-        #[cxx_name = "lyricsJson"]
-        fn lyrics_json(self: &RustPlayer, reply_json: &QString) -> QString;
         /// The file name a download is saved under (Util.fileName). kind: song, album, playlist.
         #[qinvokable]
         #[cxx_name = "downloadNameJson"]
@@ -442,24 +436,16 @@ impl ffi::RustPlayer {
     fn reset_dj_settings(&self) {
         player().call(|c| c.reset_dj_settings());
     }
-    fn login(&self, server: &QString, user: &QString, password: &QString) {
-        let (s, u, p) = (server.to_string(), user.to_string(), password.to_string());
-        player().call(move |c| c.login(&s, &u, &p));
-    }
     fn logout(&self) {
         player().call(|c| c.logout());
     }
-    fn request(&self, id: i32, method: &QString, params_json: &QString, write: bool) -> bool {
-        let m = method.to_string();
-        if !rela_core::queue::askable(&m, write) {
+    fn request(&self, id: i32, what: &QString, args_json: &QString) -> bool {
+        let (what, args) = (what.to_string(), json_value(args_json));
+        if !rela_core::player::askable(&what) {
             return false;
         }
-        let params = match json_value(params_json) {
-            Value::Object(o) => o,
-            _ => Map::new(),
-        };
         player().call(move |c| {
-            c.request(id as u64, &m, params, write);
+            c.ask(id as u64, &what, args);
         });
         true
     }
@@ -473,9 +459,6 @@ impl ffi::RustPlayer {
     }
     fn shuffled_json(&self, songs_json: &QString) -> QString {
         QString::from(Value::Array(rela_core::queue::shuffled(json_list(songs_json))).to_string())
-    }
-    fn lyrics_json(&self, reply_json: &QString) -> QString {
-        QString::from(rela_core::lyrics::pick(&json_value(reply_json)).to_string())
     }
     fn download_name_json(&self, item_json: &QString, kind: &QString) -> QString {
         QString::from(rela_core::queue::download_name(&json_value(item_json), &kind.to_string()))

@@ -1,4 +1,4 @@
-// Home: four strips of albums from getAlbumList2. "TÜMÜ" opens the Albums page with that order.
+// Home: four strips of albums. "TÜMÜ" opens the Albums page with that order.
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic

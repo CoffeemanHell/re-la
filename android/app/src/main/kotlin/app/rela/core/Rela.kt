@@ -26,7 +26,7 @@ import uniffi.rela.setLanguage
 
 /**
  * The Rust core of this process and what it last said. RelaService starts it and stops it; screens read the flows
- * and call [core] (or [get]/[set] for Subsonic calls through the core's guards).
+ * and call [core] (or [ask] for what a page shows or does).
  */
 object Rela {
     private var running: Core? = null
@@ -76,21 +76,15 @@ object Rela {
         replies.clear()
     }
 
-    suspend fun get(method: String, params: Map<String, Any?> = emptyMap()) = call(method, params, false)
-    suspend fun set(method: String, params: Map<String, Any?> = emptyMap()) = call(method, params, true)
-
-    /** The `subsonic-response` object, or null when the call failed (the core shows why in status). */
-    private suspend fun call(method: String, params: Map<String, Any?>, write: Boolean): JsonObject? =
-        raw(method, params, write)?.let { Json.parseToJsonElement(it) as? JsonObject }
-
-    private suspend fun raw(method: String, params: Map<String, Any?>, write: Boolean): String? {
+    /** The core's answer to [what] (the names are in docs/themes.md), or null when it failed (the core shows why in status). */
+    suspend fun ask(what: String, args: Map<String, Any?> = emptyMap()): JsonElement? {
         val c = running ?: return null
         val id = ids.incrementAndGet().toULong()
         val reply = CompletableDeferred<String?>()
         replies[id] = reply
         try {
-            if (!c.request(id, method, paramsJson(params), write)) return null
-            return reply.await()
+            if (!c.ask(id, what, paramsJson(args))) return null
+            return reply.await()?.let(Json::parseToJsonElement)
         } finally {
             replies.remove(id) // a screen that went away: its reply is dropped
         }
@@ -123,7 +117,7 @@ object Rela {
     }
 }
 
-/** Kotlin values (String, Number, Boolean, List of those) as the JSON object the core's request takes. */
+/** Kotlin values (String, Number, Boolean, List of those) as the JSON object the core's ask takes. */
 fun paramsJson(params: Map<String, Any?>): String = JsonObject(params.mapValues { (_, v) -> toJson(v) }).toString()
 
 private fun toJson(v: Any?): JsonElement = when (v) {

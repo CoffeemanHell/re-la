@@ -19,10 +19,12 @@ QtObject {
     function of(group) { return knobs.filter(k => k.group === group) }
     // at the default: nothing to reset (an unset value is the default)
     function isDefault(k, v) { return v === undefined || v === k.def }
+    // names and foreign words that keep their own I in Turkish capitals
+    readonly property var _foreign: /navidrome|re-with|bit-perfect|limiter|exclusive|listenbrainz|windows|github/gi
     // capitals for themes that write in them: Turkish i is İ (the UI is English only off a Turkish system)
     function upper(s) {
         s = s || ""
-        return Qt.uiLanguage && !Qt.uiLanguage.startsWith("tr") ? s.toUpperCase() : s.replace(/i/g, "İ").toUpperCase()
+        return Qt.uiLanguage && !Qt.uiLanguage.startsWith("tr") ? s.toUpperCase() : s.replace(_foreign, m => m.toUpperCase()).replace(/i/g, "İ").toUpperCase()
     }
     // a knob's value as the settings show it
     function text(k, v) {

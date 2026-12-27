@@ -23,7 +23,9 @@ SongInfo 1.0 SongInfo.qml
 TrackColumns 1.0 TrackColumns.qml
 ThemeColors 1.0 ThemeColors.qml
 TracksData 1.0 TracksData.qml
+WindowSize 1.0 WindowSize.qml
 singleton Columns 1.0 Columns.qml
 singleton DjKnobs 1.0 DjKnobs.qml
+singleton SettingsTable 1.0 SettingsTable.qml
 singleton Shortcuts 1.0 Shortcuts.qml
 singleton Util 1.0 Util.qml

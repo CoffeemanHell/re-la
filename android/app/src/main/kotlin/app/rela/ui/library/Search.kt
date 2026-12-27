@@ -32,7 +32,7 @@ import app.rela.core.text
 import app.rela.str
 import kotlinx.coroutines.delay
 
-/** search3 as you type (a short pause first): artists, albums, songs. A tapped song plays now. */
+/** Search as you type (a short pause first): artists, albums, songs. A tapped song plays now. */
 @Composable
 fun Search() {
     var q by rememberSaveable { mutableStateOf("") }
@@ -40,12 +40,12 @@ fun Search() {
     val l = load(query) {
         if (query.isEmpty()) return@load null
         delay(350) // typed on: this load is cancelled for the next one
-        getObj("search3", mapOf("query" to query, "artistCount" to 6, "albumCount" to 12, "songCount" to 30), "searchResult3")
+        askObj("search", mapOf("text" to query))
     }
     val r = l.value
-    val artists = r?.listOf("artist") ?: emptyList()
-    val albums = r?.listOf("album") ?: emptyList()
-    val songs = r?.songs("song") ?: emptyList()
+    val artists = r?.listOf("artists") ?: emptyList()
+    val albums = r?.listOf("albums") ?: emptyList()
+    val songs = r?.songs("songs") ?: emptyList()
     Page(str(R.string.search)) { pad ->
         LazyColumn(contentPadding = pad) {
             item {
@@ -81,13 +81,13 @@ fun Search() {
     }
 }
 
-/** Internet radio stations (getInternetRadioStations): a tap plays the stream, the queue waits. */
+/** Internet radio stations: a tap plays the stream, the queue waits. */
 @Composable
 fun Radio() {
     val st by Rela.player.collectAsStateWithLifecycle()
     val on = json(st?.stationJson ?: "{}")["id"].text()
     val ctl = canControl()
-    val l = load { getList("getInternetRadioStations", emptyMap(), "internetRadioStations", "internetRadioStation") }
+    val l = load { askList("stations") }
     val stations = l.value ?: emptyList()
     Page(str(R.string.radio), refreshing = l.loading && l.value != null, onRefresh = l.refresh, root = true) { pad ->
         Listing(stations.size, l.loading, l.failed, str(R.string.no_stations), l.refresh) {

@@ -1,4 +1,4 @@
-// Genres (getGenres) by name, with album and song counts. Click opens the genre page.
+// Genres by name, with album and song counts. Click opens the genre page.
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls

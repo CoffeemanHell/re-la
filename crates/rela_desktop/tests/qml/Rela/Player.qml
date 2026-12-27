@@ -1,4 +1,4 @@
-// Stands in for Player (import Rela) in QML tests: records every call; get/set answer from `replies` (keyed by method) a tick later.
+// Stands in for Player (import Rela) in QML tests: records every call; ask answers from `replies` (keyed by what is asked) a tick later.
 pragma Singleton
 import QtQuick
 
@@ -39,23 +39,23 @@ QtObject {
     property int bitrate: 0
     property var waveform: []
     property var waveformRms: []
+    property var waveformMood: []
 
-    function reset() { calls = []; replies = {}; queue = []; index = -1; current = {}; station = {}; playing = false; hold = false; held = []; shuffle = false; repeat = 0; position = 0; duration = 0; bitrate = 0; streamInfo = ""; dj = false; connecting = false; loginFailed = false; online = true; offline = false; cacheBytes = 0; packageSongs = 0; packageComplete = false; audioDevices = []; signedIn = true; options = { autoContinue: true, scrobble: true, nowPlaying: true } }
+    function reset() { calls = []; waveform = []; waveformRms = []; waveformMood = []; replies = {}; queue = []; index = -1; current = {}; station = {}; playing = false; hold = false; held = []; shuffle = false; repeat = 0; position = 0; duration = 0; bitrate = 0; streamInfo = ""; dj = false; connecting = false; loginFailed = false; online = true; offline = false; cacheBytes = 0; packageSongs = 0; packageComplete = false; audioDevices = []; signedIn = true; options = { autoContinue: true, scrobble: true, nowPlaying: true } }
     function rec(c) { calls = calls.concat([c]) }
     signal raiseRequested()
     function setStatus(t) { status = t; rec(["setStatus", t]) }
     function trayHint() { return false }
     function called(name, method) { return calls.filter(c => c[0] === name && (method === undefined || c[1] === method)) }
-    function answer(owner, method, done) {
-        const r = replies[method]
+    function ask(owner, what, args, done) {
+        rec(["ask", what, args])
+        const r = replies[what]
         // as qml/Player.qml: no answer for an owner without a parent (gone, or a QtObject that never had one)
         const f = () => { if (owner && owner.parent) done(r === undefined ? null : r) }
         if (hold) held = held.concat([f])
         else Qt.callLater(f)
     }
     function release() { const h = held; held = []; hold = false; h.forEach(f => f()) }
-    function get(owner, method, params, done) { rec(["get", method, params]); answer(owner, method, done) }
-    function set(owner, method, params, done) { rec(["set", method, params]); answer(owner, method, done) }
     function play(songs, start) { rec(["play", songs, start]) }
     function add(songs, where) { rec(["add", songs, where]) }
     function playStation(id) { rec(["playStation", id]) }
@@ -73,12 +73,9 @@ QtObject {
     function resetDjSettings() { rec(["resetDjSettings"]) }
     function setting(k) { return "" }
     function setOption(k, v) { rec(["setOption", k, v]); const o = Object.assign({}, options); o[k] = v; options = o }
-    // replies.getLyricsBySongId stands for the core's answer: the parsing itself is rela_core::lyrics's, tested in Rust
-    function lyricsJson(reply) { rec(["lyricsJson"]); return reply }
     function shuffledJson(songs) { rec(["shuffledJson"]); return JSON.stringify(JSON.parse(songs).reverse()) } // reversed: a test can tell
     function downloadNameJson(item, kind) { rec(["downloadNameJson", JSON.parse(item), kind]); return "file" }
     function download(id, f) { rec(["download", id, f]) }
-    function login(u, n, p) { rec(["login", u, n, p]) }
     function logout() { rec(["logout"]) }
 
 

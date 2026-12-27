@@ -46,6 +46,7 @@ ArtistData {          // artist, topSongs, similar, load(), radio() ... come fro
 - `Navigation`: the page history behind the window's `go`, `back`, `forward`.
 - `ItemActions`, `Favorite`, `Rating`: what a menu, a heart and the stars do.
 - `ThemeColors`: two colors (background, accent) into a readable set (text, muted, surfaces, lines, the accent in use and the text on it); Basic fills its window palette from it.
+- `SettingsTable`: the settings window's pages and rows, with their texts, limits and what they set. A theme draws one component per `kind` of row (the kinds are listed at the top of the file), so a new setting shows up in every theme by itself. A theme may leave a row out by its `key` and add pages of its own, as Basic does with `LookPage.qml`.
 - `Shortcuts` (the keyboard shortcuts, the user's or the standard ones: `Shortcut { sequences: Shortcuts.sequences("keyNext") }`) and `KeyCapture` (takes new keys for one).
 - `Columns` (the track table's columns) and `Util` (`shuffled`, `fileName`, `icon`).
 - Write icons as `icon.name: Util.icon("radio")` (it gives the name back as it is). On Linux the name comes from the system's icon theme, on Windows from the Breeze icons in the exe.
@@ -56,28 +57,67 @@ A new feature goes into `shared/` first; each theme then adds only how it looks.
 
 The app is the `Rela` module: `import Rela` gives the singletons `Player`, `Sync`, `Subwave` and `App` (see `crates/rela_desktop/`), typed, so `qmllint` checks a theme against them.
 
-- `Player`: queue, current song, settings and commands. The full list is the `qproperty` and `qinvokable` lines in `crates/rela_desktop/src/player.rs`, plus the functions in `crates/rela_desktop/qml/Player.qml` (`get`, `set`, `play`, `add`, `setOption`, `download`). The most used:
-  - `Player.get(page, method, params, r => ...)`: read from Navidrome (`get*` and `search3` only). `r` is the Subsonic response, or `null` on error.
-  - `Player.set(page, method, params, r => ...)`: write, limited to `star`, `unstar`, `createPlaylist`, `updatePlaylist`, `deletePlaylist`, `setRating`, `createShare`.
+- `Player`: queue, current song, settings and commands. The full list is the `qproperty` and `qinvokable` lines in `crates/rela_desktop/src/player.rs`, plus the functions in `crates/rela_desktop/qml/Player.qml` (`ask`, `play`, `add`, `setOption`, `download`). The most used:
+  - `Player.ask(page, name, args, r => ...)`: what a page shows or does, by name; the names are [below](#what-a-page-asks-for). `r` is the answer, or `null` when it failed. It is dropped when `page` is gone by then.
   - `Player.queueLength`: the number of songs in the queue. Use it instead of `Player.queue.length`: each read of `Player.queue` copies every song.
   - `Player.play(songs, i)`, `Player.add(songs, where)` (`0` now, `1` next, `2` last).
   - `Player.shuffle`, `Player.repeat` (`0` off, `1` all, `2` one), `Player.dj`, `Player.bitrate`. `Player.waveform` and `Player.waveformRms` (0..1) are the current song's levels from the relay, empty until they come or when the relay has none.
-  - `Player.options` and `Player.setOption(name, value)`: the names `Player.options` has, except `relayUrl` (the login goes to that address, so only the settings file sets it).
-  - `Player.online`; `Player.offline`: no server, but songs of the queue are on disk: show the player, not the login.
+  - `Player.options` and `Player.setOption(name, value)`: the names `Player.options` has, except `relayUrl` (the login goes to that address, so only the settings file sets it) and `autoUpdate` (see below).
+  - `Player.online`; `Player.offline`: no server, but songs of the queue are on disk: show the player, not the login page.
   - `Player.audioDevices` (`[{name, description}]`, after `Player.refreshAudioDevices()`), `Player.cacheBytes`, `Player.clearSongCache()`.
 - `Sync`: the relay connection (online users, following, listeners).
 - `Subwave`: the SUB/WAVE station that is playing (`active`, `now`, `coverUrl`, `elapsedMs`, `lyrics`, `request`, `like()`, `sendRequest(text, name)`). The full list is in `crates/rela_desktop/src/subwave.rs`.
 - `App` (`crates/rela_desktop/src/app.rs`):
   - `App.theme`: the `theme.json` contents, plus `App.theme.dir` for the folder's address.
   - `App.themeNames`: the theme folders. `App.themeTitles[folder]` is the `name` from that theme's `theme.json`, shown in the settings.
+  - `App.openLogin()`, `App.openUpdates()`: ask for the app's own login window and its window for the permission to update.
   - `App.buildDate`: when the app was built, as text (`12.11.2026 14:05`, UTC). `App.trayAvailable`: the desktop has a tray.
 - The window (`ApplicationWindow.window`): `go`, `back`, `notify`, `confirm`, `menu(type, item, options)`, `info(songId)`, `download(item, type)`, `openSettings(category)`.
 - Text from outside (song, artist and user names, ...): set `textFormat: Text.PlainText`, as `Plain.qml` (Default) and `Mono.qml` (Nothing) do. A bare `Text` or `Label` reads a tag in a name as HTML, and an `<img>` there fetches from anywhere.
 - Cover art: `Image { sourceSize: Qt.size(256, 256); source: "image://cover/" + song.coverArt }`. The app downloads it; themes never see the Navidrome token. Always give `sourceSize`, and have it set before `source` (the built-in `Cover.qml` does): without it the server's full-size original is downloaded and decoded, tens of MB per cover.
 
+**The login and the permission to update are not a theme's.** Their windows are the app's own (`qml/Gate.qml`) and run in a second QML engine, so a password never passes through a theme's code and no theme switches updates on or off. They keep the system's look with every theme. The login window opens by itself when no one is logged in; a theme shows `Player.status` and a button for `App.openLogin()`. `Player.login` no longer exists: an older theme's own form does nothing, take it out. This does not make every theme safe: one can still draw a form of its own and send what is typed there, so install only themes you trust and type your password only in the window titled "re-la: login".
+
+`Player.get` and `Player.set` (a Subsonic call by its method) no longer exist: an older theme that uses them opens, but those pages stay empty. Take the page's data from its `…Data` type in `shared/`, or ask for it by name.
+
 **A theme written for an older re-la** (with `player.`, `theme.`, ... and no `import Rela`) no longer loads: those lowercase names were removed. To update it, add `import Rela` to each file and write `Player.` for `player.`, `Sync.` for `sync.`, `Subwave.` for `subwave.`, and `App.theme.` for `theme.` (likewise `App.themeNames`, `App.themeTitles`, `App.trayAvailable`, `App.buildDate`). Until then re-la opens the default theme instead and says why at the bottom.
 
-Available modules: `QtQuick`, `QtQuick.Controls`, `QtQuick.Controls.Basic`, `QtQuick.Layouts`, `QtQuick.Effects`, `QtQuick.Dialogs`, `QtCore`.
+### What a page asks for
+
+The Rust core knows the server; themes and the Android app ask it by name (`crates/core/src/player/library.rs`). Songs, albums, artists and playlists come with the server's own keys (OpenSubsonic). The `…Data` types ask for all of this already.
+
+| Name | Arguments | Answer |
+|---|---|---|
+| `albums` | `order` (`newest`, `recent`, `frequent`, `random`, `highest`, `alphabeticalByName`, `alphabeticalByArtist`, `byYear` with `descending`), or `starred: true`, or `genre`; `offset`, `size` (60) | `{items, more}` |
+| `tracks` | `offset` | `{items, more}`: every song, 100 at a time |
+| `album` | `id` | `{album, songs, genres, multiDisc}` (`genres`: names) |
+| `artist` | `id` | `{artist, albums}` |
+| `topSongs` | `artist` (the name) | songs |
+| `artistInfo` | `id` | `{bio, similar}` |
+| `artists` | | artists, each with its `letter` |
+| `genres` | | `{value, albumCount, songCount}` each, sorted |
+| `favorites` | | `{songs, albums, artists}` |
+| `search` | `text` | `{songs, albums, artists}` |
+| `playlists` | | playlists, each with `mine` |
+| `playlist` | `id` | `{playlist, songs, mine}` |
+| `stations` | | stations, with `originUrl` in place of the stream's address (it can hold a password) |
+| `lyrics` | `id` | `{synced, offset, lines}` (see `crates/core/src/lyrics.rs`) |
+| `songInfo` | `id` | `{key, value}` rows, those the song has |
+| `play` | `kind`, `item`, `how` | `true` |
+| `star` | `kind` (`song`, `album`, `artist`), `id`, `on` | `true` |
+| `rate` | `id`, `rating` (0 to 5) | `true` |
+| `share` | `id` | `{url}` |
+| `playlistNew` | `name`, and `kind`, `item` for the songs in it | `true` |
+| `playlistAdd` | `id`, `kind`, `item` | `true` |
+| `playlistRemove` | `id`, `index` | `true` |
+| `playlistRename` | `id`, `name` | `true` |
+| `playlistDelete` | `id` | `true` |
+
+`kind` and `item` name songs: `song` (`item` is the whole song), `album`, `playlist`, `artist` (all albums by year), `artistTop`, `genre` (random songs, `item: {name}`), `songRadio`, `artistRadio`, `queue` (no `item`). `how`: `""` in place of the queue, `"shuffle"` the same in random order, `"now"`, `"next"`, `"end"` into the queue.
+
+`WindowSize { id: geo; window: win }` keeps the window's size between runs: bind `width`, `height` and `visibility` to its `w`, `h` and `max`, and set `geo.ready = true` when the window is complete (see `themes/default/Main.qml`).
+
+Available modules: `QtQml.Models`, `QtQuick`, `QtQuick.Controls`, `QtQuick.Controls.Basic`, `QtQuick.Layouts`, `QtQuick.Effects`, `QtQuick.Dialogs`, `QtCore`.
 
 To work on a theme without a server, run it with sample songs:
 

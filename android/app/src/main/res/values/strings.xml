@@ -250,6 +250,8 @@
     <string name="dj_batch_hint">How many songs the DJ adds when the queue runs low. Each batch follows on from the last song queued; fewer keeps the queue closer to what you hear.</string>
     <string name="source_upsampled">Nothing over %1$s kHz: possibly upsampled</string>
     <string name="source_lossy">Nothing over %1$s kHz: possibly a lossy source</string>
+    <string name="waveform">Waveform</string>
+    <string name="waveform_hint">The seek bar shows the song\'s waveform. Off, it is a plain bar.</string>
     <string name="moodbar">Coloured waveform</string>
     <string name="moodbar_hint">The waveform takes the song\'s colours as it sounds: bass red, mids green, highs blue (a moodbar). re-with works them out.</string>
     <string name="source_check">Lossy source warning</string>

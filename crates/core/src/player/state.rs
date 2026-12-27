@@ -233,6 +233,7 @@ pub(crate) fn default_options() -> Map<String, Value> {
     let mut o = json!({
         "relayUrl": "",       // empty: <server>/re-with
         "closeToTray": false, // the tray: its icon, and closing the window keeps playing there
+        "autoUpdate": true,   // the portable Windows exe replaces itself with a new release
         "audioDevice": "auto", // the desktop's output device
         "offlineGb": 0,       // song cache limit; 0: no new songs
         "offlineAhead": 3,    // songs of the queue to have on disk ahead
@@ -263,6 +264,7 @@ pub(crate) fn default_options() -> Map<String, Value> {
         "transcodeMobile": "",
         "coverQuality": "high",   // low | medium | high: cover pixels ×0.5 / ×0.75 / ×1
         "loudness": true,         // loudness normalization by re-with's gains: an album's own when it plays in a row
+        "waveform": true,         // the seek bar as the song's waveform; off: a plain bar
         "moodbar": true,          // the waveform in the song's colours (re-with's), not the theme's
         "sourceCheck": true,      // a lossless file whose spectrum is cut (re-with's cutoff) says so by its format
         // the desktop's Basic theme: its two colors (empty: the theme's own), the accent from the cover, the queue pinned
@@ -280,9 +282,10 @@ pub(crate) fn default_options() -> Map<String, Value> {
     o
 }
 
-/// Options a theme may set: those re-la has, but not the relay's address. The login goes there, and themes never see it.
+/// Options a theme may set: those re-la has, but not the relay's address (the login goes there, and themes never see it)
+/// nor the permission to update (the listener's own, in the app's window).
 pub fn theme_may_set(key: &str) -> bool {
-    key != "relayUrl" && default_options().contains_key(key)
+    !["relayUrl", "autoUpdate"].contains(&key) && default_options().contains_key(key)
 }
 
 pub struct PlayerCore {

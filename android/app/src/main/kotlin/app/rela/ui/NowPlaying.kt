@@ -103,6 +103,7 @@ import app.rela.plural
 import app.rela.str
 import app.rela.ui.library.Fav
 import app.rela.ui.library.ItemMenu
+import app.rela.ui.library.askObj
 import app.rela.ui.library.canControl
 import app.rela.ui.library.load
 import app.rela.ui.library.rememberFav
@@ -339,12 +340,13 @@ private fun SeekBar(s: PlayerState, songId: String, wave: Wave?, enabled: Boolea
             },
             track = {
                 val progress = { (sl.value / s.duration.toFloat()).coerceIn(0f, 1f) }
-                // the song's waveform; until it comes (or without the relay): waves while playing, flat while paused
-                if (wave != null) WaveTrack(wave, progress, colours = LocalLook.current.moodbar)
+                // the song's waveform; until it comes, or without the relay: waves while playing, flat while paused; switched off: flat
+                val look = LocalLook.current
+                if (wave != null && look.waveform) WaveTrack(wave, progress, colours = look.moodbar)
                 else LinearWavyProgressIndicator(
                     progress = progress,
                     modifier = Modifier.fillMaxWidth(),
-                    amplitude = { if (s.playing) 1f else 0f },
+                    amplitude = { if (s.playing && look.waveform) 1f else 0f },
                 )
             },
         )
@@ -504,11 +506,11 @@ private fun CrossfadeDialog(seconds: Long, onDismiss: () -> Unit) {
     )
 }
 
-/** getLyricsBySongId: synced lines follow the position and seek on tap; plain lyrics just scroll. */
+/** A song's lyrics: synced lines follow the position and seek on tap; plain lyrics just scroll. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LyricsView(songId: String, position: Double) {
-    val l = load(songId) { Rela.get("getLyricsBySongId", mapOf("id" to songId, "enhanced" to true))?.let(Lyrics::from) }
+    val l = load(songId) { askObj("lyrics", mapOf("id" to songId))?.let(Lyrics::read) }
     val ly = l.value
     when {
         ly == null && l.loading -> LoadingIndicator()

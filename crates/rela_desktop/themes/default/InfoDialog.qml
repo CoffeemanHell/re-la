@@ -1,4 +1,4 @@
-// "Bilgileri göster…": one song's tags and file details (getSong) as label / value rows; empty fields are left out.
+// "Bilgileri göster…": one song's tags and file details as label / value rows; empty fields are left out.
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls

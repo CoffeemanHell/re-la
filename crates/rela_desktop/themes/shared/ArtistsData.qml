@@ -1,4 +1,4 @@
-// All artists (getArtists), grouped by first letter. Click opens the artist page.
+// All artists, grouped by first letter. Click opens the artist page.
 // The data and actions only: each theme draws it (its page inherits this).
 import QtQuick
 import Rela
@@ -15,13 +15,7 @@ Item {
     function load() {
         artists = null
         failed = false
-        Player.get(root, "getArtists", {}, r => {
-            if (!r) return failed = true
-            const out = []
-            for (const ix of r.artists.index || [])
-                for (const a of ix.artist || []) out.push(Object.assign({ letter: ix.name }, a))
-            artists = out
-        })
+        Player.ask(root, "artists", {}, r => { if (r) artists = r; else failed = true })
     }
     function saveState() { return { artists: artists, row: scroller.indexAt(30, scroller.contentY + 30) } }
     Component.onCompleted: {

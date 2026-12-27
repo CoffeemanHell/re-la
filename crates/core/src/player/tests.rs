@@ -1328,11 +1328,12 @@ fn a_plain_relay_under_an_https_server_is_not_connected() {
 }
 
 #[test]
-fn a_theme_sets_known_options_but_not_the_relays_address() {
+fn a_theme_sets_known_options_but_not_the_critical_ones() {
     for k in ["columns", "keyNext", "themeBg", "djSmooth"] {
         assert!(super::theme_may_set(k), "{k}");
     }
     assert!(!super::theme_may_set("relayUrl"), "the login goes to that address");
+    assert!(!super::theme_may_set("autoUpdate"), "the listener's own permission");
     assert!(!super::theme_may_set("token") && !super::theme_may_set("relayUrl\n"));
 }
 
@@ -1667,7 +1668,7 @@ fn dj_picks_carry_why_and_keep_no_state_page() {
     dj_picks_from_pool(&mut t);
     let q = t.c.snapshot().queue;
     assert!(q[1..].iter().all(|s| !s["djWhy"].as_str().unwrap_or("").is_empty()), "{q:?}");
-    assert!(!t.c.request(7, "djState", Map::new(), false), "the DJ state page is gone");
+    assert!(!t.c.ask(7, "djState", json!({})), "the DJ state page is gone");
 }
 
 #[test]
@@ -1983,64 +1984,222 @@ fn commands_from_followers_act_here() {
     assert_eq!(t.published().len(), n + 1);
 }
 
-#[test]
-fn request_replies_for_themes_and_gen_drops() {
-    let mut t = T::new("request");
-    assert!(!t.c.request(1, "savePlayQueue", Map::new(), false), "not readable");
-    assert!(!t.c.request(1, "getAlbum", Map::new(), true), "not writable");
-    assert!(t.c.request(2, "getAlbum", Map::new(), false));
-    assert_eq!(t.c.take_replies(), [(2, None, true)], "offline: null at once");
+/// A signed-in player that asks one thing: the calls it took and the answer.
+fn asked(t: &mut T, what: &str, a: Value, answer: impl Fn(&str, &[(String, String)]) -> Option<Value>) -> (Vec<String>, Option<Value>) {
+    assert!(t.c.ask(3, what, a), "{what}");
+    let calls = t.run(false, |m, q| answer(m, q).or_else(|| answers(m, q)));
+    let r = t.c.take_replies();
+    assert!(r.len() == 1 && r[0].0 == 3 && r[0].2, "{what}: {r:?}");
+    (calls, r[0].1.clone())
+}
+
+fn signed_in(name: &str) -> T {
+    let mut t = T::new(name);
     t.c.start();
     t.run(false, answers);
-    assert!(t.c.request(3, "getInternetRadioStations", Map::new(), false));
-    t.run(false, stations);
-    let r = t.c.take_replies();
-    assert_eq!(r.len(), 1);
-    let (id, v, call) = r[0].clone();
-    let st = &v.unwrap()["internetRadioStations"]["internetRadioStation"][0];
-    assert_eq!((id, call, st.get("streamUrl").is_none(), st["originUrl"].as_str()), (3, true, true, Some("https://radio.example.com")));
-    t.c.request(4, "getAlbum", Map::new(), false);
-    let jobs = t.c.take_jobs();
-    t.c.logout();
-    for j in jobs {
-        if let Job::Api { then, .. } = j {
-            then(&mut t.c, Ok(json!({"status": "ok", "album": {}})));
+    t
+}
+
+#[test]
+fn only_named_questions_are_asked_and_an_old_logins_answer_is_dropped() {
+    let mut t = T::new("ask");
+    for what in ["getAlbum", "savePlayQueue", "deleteUser", "", "album/../star"] {
+        assert!(!t.c.ask(1, what, json!({})), "{what}");
+    }
+    assert!(t.c.ask(2, "album", json!({"id": "al1"})));
+    assert_eq!(t.c.take_replies(), [(2, None, true)], "offline: null at once");
+    assert!(t.c.take_jobs().is_empty());
+    t.c.start();
+    t.run(false, answers);
+    assert_eq!(asked(&mut t, "album", json!({"id": "al1"}), |_, _| None).1, None, "a failed call");
+    // the login goes while a call is on its way: also in the middle of an artist's albums
+    for (what, a) in [("album", json!({"id": "al1"})), ("play", json!({"kind": "artist", "item": {"id": "ar1"}}))] {
+        let mut t = signed_in("ask-late");
+        t.c.ask(4, what, a);
+        let mut jobs = t.c.take_jobs();
+        if what == "play" {
+            let Some(Job::Api { then, .. }) = jobs.pop() else { panic!("no call") };
+            then(&mut t.c, Ok(json!({"status": "ok", "artist": {"album": [{"id": "al1"}, {"id": "al2"}]}})));
+            jobs = t.c.take_jobs();
+            assert_eq!(jobs.len(), 2);
+        }
+        t.c.logout();
+        for j in jobs {
+            if let Job::Api { then, .. } = j {
+                then(&mut t.c, Ok(json!({"status": "ok", "album": {"song": songs(1)}})));
+            }
+        }
+        assert_eq!(t.c.take_replies(), [(4, None, false)], "{what}");
+        assert!(t.c.snapshot().queue.is_empty());
+    }
+}
+
+#[test]
+fn long_lists_come_in_pages() {
+    let mut t = signed_in("ask-pages");
+    let albums = |n: usize| move |m: &str, _: &[(String, String)]| (m == "getAlbumList2").then(|| ok(json!({"albumList2": {"album": songs(n)}})).unwrap());
+    let (calls, r) = asked(&mut t, "albums", json!({"order": "newest", "offset": 60}), albums(60));
+    assert_eq!(calls, ["getAlbumList2?type=newest&size=60&offset=60"]);
+    let r = r.unwrap();
+    assert!(r["more"] == true && r["items"].as_array().unwrap().len() == 60);
+    let (_, r) = asked(&mut t, "albums", json!({"order": "newest"}), albums(59));
+    assert_eq!(r.unwrap()["more"], false, "the last page is not full");
+    for (a, q) in [
+        (json!({"order": "recent", "size": 20}), "type=recent&size=20&offset=0"),
+        (json!({"genre": "R&B", "order": "recent"}), "type=byGenre&genre=R%26B&size=60&offset=0"),
+        (json!({"order": "byYear", "starred": true}), "type=starred&size=60&offset=0"),
+        (json!({"order": "byYear"}), "type=byYear&fromYear=9999&toYear=0&size=60&offset=0"),
+        (json!({"order": "byYear", "descending": false}), "type=byYear&fromYear=0&toYear=9999&size=60&offset=0"),
+    ] {
+        assert_eq!(asked(&mut t, "albums", a, albums(1)).0, [format!("getAlbumList2?{q}")]);
+    }
+    let (calls, r) = asked(&mut t, "tracks", json!({"offset": 100}), |_, _| ok(json!({"searchResult3": {"song": songs(100)}})));
+    assert_eq!(calls, ["search3?query=&songCount=100&songOffset=100&artistCount=0&albumCount=0"]);
+    assert_eq!(r.unwrap()["more"], true);
+    // an empty library has no list at all
+    let (_, r) = asked(&mut t, "tracks", json!({}), |_, _| ok(json!({"searchResult3": {}})));
+    assert_eq!(r, Some(json!({"items": [], "more": false})));
+}
+
+#[test]
+fn pages_get_data_ready_to_draw() {
+    let mut t = signed_in("ask-pages-data");
+    let mut get = |what: &str, a: Value, reply: Value| asked(&mut t, what, a, |_, _| ok(reply.clone())).1.unwrap();
+
+    let r = get("album", json!({"id": "al1"}), json!({"album": {"id": "al1", "name": "A", "genre": "Pop", "genres": [{"name": "Folk"}, {"name": "Rock"}],
+        "song": [{"id": "a"}, {"id": "b", "discNumber": 2}]}}));
+    assert_eq!((&r["genres"], &r["multiDisc"], &r["album"]["name"]), (&json!(["Folk", "Rock"]), &json!(true), &json!("A")));
+    assert_eq!(r["songs"].as_array().unwrap().len(), 2);
+    let r = get("album", json!({"id": "al1"}), json!({"album": {"id": "al1", "genre": "Pop", "song": {"id": "a", "discNumber": 1}}}));
+    assert_eq!((&r["genres"], &r["multiDisc"], &r["songs"][0]["id"]), (&json!(["Pop"]), &json!(false), &json!("a")), "one song: no array");
+
+    let r = get("artist", json!({"id": "ar1"}), json!({"artist": {"id": "ar1", "name": "X", "album": [{"id": "al1"}]}}));
+    assert_eq!(r, json!({"artist": {"id": "ar1", "name": "X"}, "albums": [{"id": "al1"}]}));
+    let bio = "Bir <b>grup</b> <A href=x>x</A> &amp; <a href='y'>Last.fm'de oku</a>. 1 < 2 ";
+    let r = get("artistInfo", json!({"id": "ar1"}), json!({"artistInfo2": {"biography": bio, "similarArtist": [{"name": "?"}, {"id": "ar2", "name": "Y"}]}}));
+    assert_eq!(r, json!({"bio": "Bir grup x &amp; . 1 < 2", "similar": [{"id": "ar2", "name": "Y"}]}));
+    assert_eq!(get("artistInfo", json!({"id": "ar1"}), json!({"artistInfo2": {}})), json!({"bio": "", "similar": []}));
+
+    let r = get("artists", json!({}), json!({"artists": {"index": [{"name": "A", "artist": [{"id": "1"}, {"id": "2"}]}, {"name": "B", "artist": [{"id": "3"}]}]}}));
+    assert_eq!(r, json!([{"id": "1", "letter": "A"}, {"id": "2", "letter": "A"}, {"id": "3", "letter": "B"}]));
+
+    let names = ["Şarkı", "Zeybek", "İlahi", "rock", "Indie", "Çocuk", "Caz", "Cumbia", "Sufi", "Électro", "Dans"];
+    let genres: Vec<Value> = names.iter().map(|n| json!({"value": n})).collect();
+    let r = get("genres", json!({}), json!({"genres": {"genre": genres}}));
+    let sorted: Vec<&str> = r.as_array().unwrap().iter().map(|g| g["value"].as_str().unwrap()).collect();
+    assert_eq!(sorted, ["Caz", "Cumbia", "Çocuk", "Dans", "Électro", "İlahi", "Indie", "rock", "Sufi", "Şarkı", "Zeybek"]);
+
+    for (what, key) in [("favorites", "starred2"), ("search", "searchResult3")] {
+        let r = get(what, json!({"text": "x"}), json!({key: {"song": [{"id": "s"}], "artist": [{"id": "a"}]}}));
+        assert_eq!(r, json!({"songs": [{"id": "s"}], "albums": [], "artists": [{"id": "a"}]}), "{what}");
+    }
+    let me = "ana";
+    let r = get("playlists", json!({}), json!({"playlists": {"playlist": [{"id": "1", "owner": me}, {"id": "2", "owner": "veli"}]}}));
+    assert_eq!((&r[0]["mine"], &r[1]["mine"]), (&json!(true), &json!(false)));
+    let r = get("playlist", json!({"id": "1"}), json!({"playlist": {"id": "1", "owner": me, "entry": [{"id": "a"}]}}));
+    assert_eq!(r, json!({"playlist": {"id": "1", "owner": me}, "songs": [{"id": "a"}], "mine": true}));
+    let r = asked(&mut t, "stations", json!({}), stations).1.unwrap();
+    assert!(r[0].get("streamUrl").is_none() && r[0]["originUrl"] == "https://radio.example.com", "the address may hold a password: {r}");
+}
+
+#[test]
+fn song_info_has_the_rows_a_song_fills() {
+    let mut t = signed_in("ask-info");
+    let song = json!({"id": "s1", "title": "Gone", "artist": "X", "artists": [{"name": "X"}, {"name": "Y"}], "path": "a/b.flac", "size": 47185920,
+        "track": 0, "composer": "", "contributors": [{"role": "composer", "artist": {"name": "C"}}, {"role": "mix", "artist": {"name": "M"}}],
+        "replayGain": {"trackGain": 0}});
+    let (calls, r) = asked(&mut t, "songInfo", json!({"id": "s1"}), |_, _| ok(json!({"song": song})));
+    assert_eq!(calls, ["getSong?id=s1"]);
+    let r = r.unwrap();
+    let rows: Vec<(&str, &Value)> = r.as_array().unwrap().iter().map(|x| (x["key"].as_str().unwrap(), &x["value"])).collect();
+    assert_eq!(rows, [("title", &json!("Gone")), ("artists", &json!("X, Y")), ("composers", &json!("C")), ("path", &json!("a/b.flac")),
+        ("size", &json!(47185920)), ("replayGain", &json!({"track": 0, "album": null}))]);
+}
+
+#[test]
+fn an_item_plays_from_its_name_alone() {
+    let mut t = signed_in("ask-play");
+    fn reply(m: &str, q: &[(String, String)]) -> Option<Value> {
+        let song = |id: &str, disc: i64, track: i64| json!({"id": id, "title": id, "discNumber": disc, "track": track, "duration": 200});
+        match (m, q.first()?.1.as_str()) {
+            ("getArtist", _) => ok(json!({"artist": {"album": [{"id": "new", "year": 2001, "name": "N"}, {"id": "gone", "year": 1990},
+                {"id": "old", "year": 1980, "name": "Ö"}, {"id": "old2", "year": 1980, "name": "P"}]}})),
+            ("getAlbum", "new") => ok(json!({"album": {"song": [song("n2", 1, 2), song("n1", 1, 1)]}})),
+            ("getAlbum", "old") => ok(json!({"album": {"song": [song("o2", 2, 1), song("o1", 1, 9)]}})),
+            ("getAlbum", "old2") => ok(json!({"album": {"song": song("p1", 1, 1)}})),
+            ("getAlbum", "empty") => ok(json!({"album": {"id": "empty"}})),
+            ("getSimilarSongs", _) => ok(json!({"similarSongs": {"song": [song("r1", 1, 1)]}})),
+            ("getTopSongs", _) => ok(json!({"topSongs": {"song": [song("t1", 1, 1)]}})),
+            _ => None,
         }
     }
-    assert_eq!(t.c.take_replies(), [(4, None, false)]);
+    let queue = |t: &T| t.c.snapshot().queue.iter().map(|s| s["id"].as_str().unwrap().to_string()).collect::<Vec<_>>().join(" ");
+    let (_, r) = asked(&mut t, "play", json!({"kind": "artist", "item": {"id": "ar1"}}), reply);
+    assert_eq!((queue(&t), r), ("o1 o2 p1 n1 n2".into(), Some(json!(true))), "by year and name, disc and track; a lost album is left out");
+    let (calls, _) = asked(&mut t, "play", json!({"kind": "songRadio", "item": {"id": "s9", "title": "S"}}), reply);
+    assert!(calls.contains(&"getSimilarSongs?id=s9&count=50".into()), "{calls:?}");
+    assert_eq!(queue(&t), "s9 r1", "the song first");
+    asked(&mut t, "play", json!({"kind": "album", "item": {"id": "old2"}, "how": "end"}), reply);
+    assert_eq!(queue(&t), "s9 r1 p1");
+    asked(&mut t, "play", json!({"kind": "artistTop", "item": {"id": "ar1", "name": "X"}, "how": "next"}), reply);
+    assert_eq!(queue(&t), "s9 t1 r1 p1");
+    let (_, r) = asked(&mut t, "play", json!({"kind": "album", "item": {"id": "empty"}}), reply);
+    assert_eq!((queue(&t), r), ("s9 t1 r1 p1".into(), Some(json!(true))), "nothing to play: the queue stays");
+    let (_, r) = asked(&mut t, "play", json!({"kind": "album", "item": {"id": "lost"}}), reply);
+    assert_eq!((queue(&t), r), ("s9 t1 r1 p1".into(), None));
+    // a song needs no server
+    t.c.online = false;
+    assert!(t.c.ask(9, "play", json!({"kind": "album", "item": {"id": "old"}})) && t.c.take_replies() == [(9, None, true)]);
 }
 
 #[test]
-fn set_rating_updates_queue_copy() {
-    let mut t = T::new("rating");
-    t.c.start();
-    t.run(false, answers);
+fn playlists_and_shares_are_written() {
+    let mut t = signed_in("ask-write");
     t.c.play(songs(2), 0);
-    let mut p = Map::new();
-    p.insert("id".into(), "s1".into());
-    p.insert("rating".into(), 4.into());
-    t.c.request(1, "setRating", p, true);
-    let n = t.published().len();
     t.run(false, answers);
-    assert_eq!(t.c.snapshot().queue[1]["userRating"], 4);
-    assert_eq!(t.published().len(), n + 1);
-}
-
-#[test]
-fn star_updates_queue_copy() {
-    let mut t = T::new("star");
-    t.c.start();
-    t.run(false, answers);
-    t.c.play(songs(2), 0);
-    let mut call = |method: &str, key: &str| {
-        t.c.request(1, method, json!({key: "s1"}).as_object().cloned().unwrap(), true);
-        let n = t.published().len();
-        t.run(false, answers);
-        (t.c.snapshot().queue[1].get("starred").is_some(), t.published().len() - n)
+    let reply = |m: &str, _: &[(String, String)]| match m {
+        "createPlaylist" | "updatePlaylist" | "deletePlaylist" => ok(json!({})),
+        "getAlbum" => ok(json!({"album": {"song": songs(2)}})),
+        "createShare" => ok(json!({"shares": {"share": [{"url": "https://m/share/abc"}]}})),
+        _ => None,
     };
-    assert_eq!(call("star", "albumId"), (false, 0), "an album of that id");
-    assert_eq!(call("star", "id"), (true, 1));
-    assert_eq!(call("unstar", "id"), (false, 1));
+    let album = json!({"id": "al1"});
+    for (what, a, last) in [
+        ("playlistNew", json!({"name": "R&B +"}), "createPlaylist?name=R%26B%20%2B"),
+        ("playlistNew", json!({"name": "Q", "kind": "queue"}), "createPlaylist?name=Q&songId=s0&songId=s1"),
+        ("playlistNew", json!({"name": "S", "kind": "song", "item": {"id": "x"}}), "createPlaylist?name=S&songId=x"),
+        ("playlistAdd", json!({"id": "p1", "kind": "album", "item": album}), "updatePlaylist?playlistId=p1&songIdToAdd=s0&songIdToAdd=s1"),
+        ("playlistRemove", json!({"id": "p1", "index": 1}), "updatePlaylist?playlistId=p1&songIndexToRemove=1"),
+        ("playlistRename", json!({"id": "p1", "name": "Y"}), "updatePlaylist?playlistId=p1&name=Y"),
+        ("playlistDelete", json!({"id": "p1"}), "deletePlaylist?id=p1"),
+    ] {
+        let (calls, r) = asked(&mut t, what, a, reply);
+        assert_eq!((calls.last().unwrap().as_str(), r), (last, Some(json!(true))), "{what}");
+    }
+    let (calls, r) = asked(&mut t, "playlistAdd", json!({"id": "p1", "kind": "album", "item": album}), |_, _| ok(json!({"album": {}})));
+    assert_eq!((calls.len(), r), (1, None), "no songs: nothing was added");
+    assert_eq!(asked(&mut t, "share", json!({"id": "s1"}), reply).1, Some(json!({"url": "https://m/share/abc"})));
+    assert_eq!(asked(&mut t, "share", json!({"id": "s1"}), |_, _| ok(json!({"shares": {}}))).1, None);
+}
+
+#[test]
+fn a_rating_or_favorite_reaches_the_queues_copy() {
+    let mut t = signed_in("ask-star");
+    t.c.play(songs(2), 0);
+    t.run(false, answers);
+    let mut call = |what: &str, a: Value| {
+        let n = t.published().len();
+        let (calls, _) = asked(&mut t, what, a, answers);
+        (calls[0].clone(), t.c.snapshot().queue[1].clone(), t.published().len() - n)
+    };
+    let (c, s, n) = call("rate", json!({"id": "s1", "rating": 4}));
+    assert_eq!((c.as_str(), &s["userRating"], n), ("setRating?id=s1&rating=4", &json!(4), 1));
+    let (c, s, n) = call("star", json!({"kind": "album", "id": "s1", "on": true}));
+    assert_eq!((c.as_str(), s.get("starred"), n), ("star?albumId=s1", None, 0), "an album of that id");
+    let (c, s, n) = call("star", json!({"kind": "song", "id": "s1", "on": true}));
+    assert_eq!((c.as_str(), s.get("starred").is_some(), n), ("star?id=s1", true, 1));
+    let (c, s, n) = call("star", json!({"kind": "song", "id": "s1", "on": false}));
+    assert_eq!((c.as_str(), s.get("starred"), n), ("unstar?id=s1", None, 1));
 }
 
 #[test]

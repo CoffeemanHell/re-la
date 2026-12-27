@@ -148,11 +148,41 @@ fn launch(base: &Path, broken: Option<SystemTime>) -> io::Result<(i32, Option<Sy
     }
     let dir = unpack(base)?;
     let when = made(&dir); // the folder this start runs, before another start can replace it
+    let exe = std::env::current_exe(); // asked before the app may rename it
     let mut app = process::Command::new(dir.join(APP))
         .args(std::env::args_os().skip(1))
+        .envs(exe.as_ref().map(|exe| ("RELA_EXE", exe))) // what the app replaces when it updates itself
         .spawn()?;
     drop(held); // the app runs: its folder is safe now
-    Ok((app.wait()?.code().unwrap_or(1), when))
+    let code = app.wait()?.code().unwrap_or(1);
+    if let Ok(exe) = exe {
+        after_update(&exe, app.id(), code == 0);
+    }
+    Ok((code, when))
+}
+
+/// What an update (rela_core::update) of the app that just ended, process `pid`, left beside `exe`: a download cut short
+/// goes, and if the app ended between the two renames the old exe gets its name back. Exes that earlier updates replaced
+/// go once this one's app `ran` well; until then they are there to go back to.
+fn after_update(exe: &Path, pid: u32, ran: bool) {
+    let (Some(dir), Some(name)) = (exe.parent(), exe.file_name().and_then(std::ffi::OsStr::to_str)) else {
+        return;
+    };
+    let _ = fs::remove_file(dir.join(format!("{name}.new-{pid}")));
+    let mine = format!("{name}.old-{pid}");
+    if !exe.exists() {
+        let _ = fs::rename(dir.join(&mine), exe);
+    }
+    if !ran {
+        return;
+    }
+    for e in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let n = e.file_name().to_string_lossy().into_owned();
+        let old = n.strip_prefix(name).and_then(|n| n.strip_prefix(".old-"));
+        if n != mine && old.is_some_and(|pid| pid.parse::<u32>().is_ok()) {
+            let _ = fs::remove_file(e.path()); // still running: a later start
+        }
+    }
 }
 
 fn main() {
@@ -182,6 +212,32 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn looks_after_an_update() {
+        use std::fs;
+        let d = std::env::temp_dir().join(format!("re-la-launcher-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let exe = d.join("re-la.exe");
+        let put = |names: &[&str]| names.iter().for_each(|n| fs::write(d.join(n), n).unwrap());
+        let left = || {
+            let mut l: Vec<_> = fs::read_dir(&d).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+            l.sort();
+            l
+        };
+        // the user's own files, another process' download and this run's old exe stay
+        put(&["re-la.exe", "re-la.exe.old", "re-la.exe.old-x", "re-la.exe.new-8", "re-la.exe.new-7", "re-la.exe.old-7", "re-la.exe.old-5"]);
+        super::after_update(&exe, 7, false);
+        assert_eq!(left(), ["re-la.exe", "re-la.exe.new-8", "re-la.exe.old", "re-la.exe.old-5", "re-la.exe.old-7", "re-la.exe.old-x"]);
+        super::after_update(&exe, 7, true);
+        assert_eq!(left(), ["re-la.exe", "re-la.exe.new-8", "re-la.exe.old", "re-la.exe.old-7", "re-la.exe.old-x"]);
+
+        fs::remove_file(&exe).unwrap(); // the app ended between the renames
+        super::after_update(&exe, 7, true);
+        assert_eq!(fs::read(&exe).unwrap(), b"re-la.exe.old-7");
+        fs::remove_dir_all(d).unwrap();
+    }
+
     #[test]
     fn cleans_only_its_own() {
         for name in [

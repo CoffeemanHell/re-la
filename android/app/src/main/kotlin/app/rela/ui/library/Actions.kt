@@ -127,8 +127,11 @@ fun <T : Any> load(vararg keys: Any?, fetch: suspend () -> T?): Loaded<T> {
     return Loaded(st.value, st.loading, st.failed, st::refresh, st::edit)
 }
 
-/** A list fetched [size] at a time while scrolling (albums, tracks). */
-class Pager<T>(private val scope: CoroutineScope, private val size: Int, private val page: suspend (offset: Int) -> List<T>?) {
+/** A piece of a long list; [more]: another may follow. */
+class Part<T>(val items: List<T>, val more: Boolean)
+
+/** A list fetched piece by piece while scrolling (albums, tracks). */
+class Pager<T>(private val scope: CoroutineScope, private val page: suspend (offset: Int) -> Part<T>?) {
     val items = mutableStateListOf<T>()
     var loading by mutableStateOf(false)
         private set
@@ -142,10 +145,10 @@ class Pager<T>(private val scope: CoroutineScope, private val size: Int, private
         loading = true
         failed = false
         job = scope.launch {
-            val l = page(items.size)
-            if (l == null) failed = true else {
-                items += l
-                hasMore = l.size >= size
+            val p = page(items.size)
+            if (p == null) failed = true else {
+                items += p.items
+                hasMore = p.more
             }
             loading = false
         }
@@ -161,8 +164,8 @@ class Pager<T>(private val scope: CoroutineScope, private val size: Int, private
 }
 
 @Composable
-fun <T> pager(vararg keys: Any?, size: Int, page: suspend (offset: Int) -> List<T>?): Pager<T> {
-    val p = kept(*keys) { scope -> Pager(scope, size, page) }
+fun <T> pager(vararg keys: Any?, page: suspend (offset: Int) -> Part<T>?): Pager<T> {
+    val p = kept(*keys) { scope -> Pager(scope, page) }
     LaunchedEffect(p) { if (p.items.isEmpty()) p.next() }
     return p
 }
@@ -188,36 +191,33 @@ fun add(songs: List<Song>, where: Int) {
 
 fun Context.say(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
-/** `reply[outer][inner]` as a list (getAlbumList2 → albumList2.album); null when the call failed. */
-suspend fun getList(method: String, params: Map<String, Any?>, outer: String, inner: String): List<JsonObject>? =
-    Rela.get(method, params)?.let { it[outer].obj().listOf(inner) }
+/** The core's answer as a list; null when it failed. */
+suspend fun askList(what: String, args: Map<String, Any?> = emptyMap()): List<JsonObject>? = (Rela.ask(what, args) as? JsonArray)?.map { it.obj() }
 
-/** `reply[outer]`; null when the call failed. */
-suspend fun getObj(method: String, params: Map<String, Any?>, outer: String): JsonObject? =
-    Rela.get(method, params)?.let { it[outer].obj() }
+/** The core's answer as an object; null when it failed. */
+suspend fun askObj(what: String, args: Map<String, Any?> = emptyMap()): JsonObject? = Rela.ask(what, args) as? JsonObject
 
-/** The songs behind a song, album or playlist; null when the call failed. */
-suspend fun songsOf(kind: String, item: JsonObject): List<Song>? = when (kind) {
-    "album" -> getList("getAlbum", mapOf("id" to item["id"].text()), "album", "song")?.map(::Song)
-    "playlist" -> getList("getPlaylist", mapOf("id" to item["id"].text()), "playlist", "entry")?.map(::Song)
-    else -> listOf(Song(item))
-}
+/** A piece of a long list, each row made with [row]. */
+suspend fun <T> askPart(what: String, args: Map<String, Any?>, row: (JsonObject) -> T): Part<T>? =
+    askObj(what, args)?.let { Part(it.listOf("items").map(row), it["more"].text() == "true") }
 
-/** star/unstar; true when the server took it. */
-suspend fun star(kind: String, id: String, on: Boolean): Boolean {
-    val key = when (kind) {
-        "album" -> "albumId"
-        "artist" -> "artistId"
-        else -> "id"
-    }
-    return Rela.set(if (on) "star" else "unstar", mapOf(key to id)) != null
+/** What the core needs of an item: a song goes along whole (it is what plays), of the others the id and the name. */
+private fun ref(kind: String, item: JsonObject) = if (kind == "song") item else JsonObject(item.filterKeys { it == "id" || it == "name" })
+
+/**
+ * Plays what is behind an item: a song, album, playlist, artist, genre, artistTop, songRadio or artistRadio. [how]: "" in place of
+ * the queue, "shuffle" the same in random order, "now", "next" and "end" into the queue.
+ */
+suspend fun playItem(ctx: Context, kind: String, item: JsonObject, how: String = "") {
+    if (!allowed()) return
+    val args = mapOf("kind" to kind, "item" to if (kind == "songRadio") item else ref(kind, item), "how" to how)
+    if (Rela.ask("play", args) == null) ctx.say(str(R.string.action_failed))
 }
 
 /** createShare, then the system share sheet with the link (a public share link, no login in it). */
 suspend fun share(ctx: Context, id: String) {
-    val url = Rela.set("createShare", mapOf("id" to id))?.get("shares").obj().listOf("share").firstOrNull()?.get("url").text()
-    if (url.isNullOrEmpty()) return ctx.say(str(R.string.action_failed))
-    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), null))
+    val url = askObj("share", mapOf("id" to id))?.get("url") ?: return ctx.say(str(R.string.action_failed))
+    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url.text()), null))
 }
 
 /** Favorite state of an item: flips at once, flips back and says so when the server refuses. */
@@ -229,7 +229,7 @@ class Fav(private val kind: String, private val id: String, initial: Boolean, pr
         val was = on
         on = !was
         scope.launch {
-            if (!star(kind, id, !was)) {
+            if (Rela.ask("star", mapOf("kind" to kind, "id" to id, "on" to !was)) == null) {
                 on = was
                 ctx.say(str(R.string.action_failed))
             } else if (!quiet) ctx.say(str(if (was) R.string.removed_favorite else R.string.added_favorite))
@@ -263,10 +263,7 @@ fun ItemMenu(
     val isSong = kind == "song"
     val id = item["id"].text()
 
-    fun withSongs(f: (List<Song>) -> Unit) = scope.launch {
-        val s = songsOf(kind, item)
-        if (s == null) ctx.say(str(R.string.action_failed)) else if (s.isNotEmpty()) f(s)
-    }
+    fun play(kind: String, how: String = "") = scope.launch { playItem(ctx, kind, item, how) }
 
     @Composable
     fun Act(text: String, icon: Int, enabled: Boolean = true, onClick: () -> Unit) =
@@ -278,21 +275,16 @@ fun ItemMenu(
             extra { open = false }
             Act(str(R.string.play_item), R.drawable.ic_play_arrow_fill, ctl) {
                 when (kind) {
-                    "song" -> add(listOf(Song(item)), 0)
-                    "artist" -> scope.launch { topSongs(item["name"].text())?.let { play(it) } }
-                    else -> withSongs { play(it) }
+                    "song" -> play(kind, "now")
+                    "artist" -> play("artistTop")
+                    else -> play(kind)
                 }
             }
-            if (kind == "album" || kind == "playlist") Act(str(R.string.shuffle), R.drawable.ic_shuffle, ctl) { withSongs { play(it, shuffle = true) } }
-            if (isSong || kind == "album") Act(str(R.string.play_next), R.drawable.ic_subdirectory_arrow_right, ctl) { withSongs { add(it, 1) } }
-            if (kind != "artist") Act(str(R.string.add_to_queue), R.drawable.ic_queue_music, ctl) { withSongs { add(it, 2) } }
-            if (isSong) Act(str(R.string.song_radio), R.drawable.ic_radio, ctl) {
-                scope.launch {
-                    val r = Rela.get("getSimilarSongs", mapOf("id" to id, "count" to 50))
-                    if (r == null) ctx.say(str(R.string.action_failed)) else play(listOf(Song(item)) + r["similarSongs"].obj().listOf("song").map(::Song))
-                }
-            }
-            if (kind == "artist") Act(str(R.string.artist_radio), R.drawable.ic_radio, ctl) { scope.launch { artistRadio(ctx, id) } }
+            if (kind == "album" || kind == "playlist") Act(str(R.string.shuffle), R.drawable.ic_shuffle, ctl) { play(kind, "shuffle") }
+            if (isSong || kind == "album") Act(str(R.string.play_next), R.drawable.ic_subdirectory_arrow_right, ctl) { play(kind, "next") }
+            if (kind != "artist") Act(str(R.string.add_to_queue), R.drawable.ic_queue_music, ctl) { play(kind, "end") }
+            if (isSong) Act(str(R.string.song_radio), R.drawable.ic_radio, ctl) { play("songRadio") }
+            if (kind == "artist") Act(str(R.string.artist_radio), R.drawable.ic_radio, ctl) { play("artistRadio") }
             if (isSong || kind == "album") {
                 HorizontalDivider()
                 Act(str(R.string.add_to_playlist_menu), R.drawable.ic_playlist_add) { dialog = "playlist" }
@@ -307,30 +299,21 @@ fun ItemMenu(
         }
     }
     when (dialog) {
-        "playlist" -> PlaylistPicker({ dialog = "" }) { pick -> withSongs { s -> scope.launch { pick(s) } } }
+        "playlist" -> PlaylistPicker({ dialog = "" }, mapOf("kind" to kind, "item" to ref(kind, item))) { scope.launch { it() } }
         "rating" -> RatingDialog(Song(item).rating, { dialog = "" }) { n ->
-            scope.launch { if (Rela.set("setRating", mapOf("id" to id, "rating" to n)) == null) ctx.say(str(R.string.action_failed)) }
+            scope.launch { if (Rela.ask("rate", mapOf("id" to id, "rating" to n)) == null) ctx.say(str(R.string.action_failed)) }
         }
     }
 }
 
-suspend fun topSongs(artist: String): List<Song>? =
-    getList("getTopSongs", mapOf("artist" to artist, "count" to 50), "topSongs", "song")?.map(::Song)
-
-suspend fun artistRadio(ctx: Context, id: String) {
-    val r = Rela.get("getSimilarSongs2", mapOf("id" to id, "count" to 50))
-    if (r == null) ctx.say(str(R.string.action_failed)) else play(r["similarSongs2"].obj().listOf("song").map(::Song))
-}
-
 /**
- * "Playlist'e ekle": the user's own playlists and a new one. [onPick] gets the add for the chosen list; it runs it
- * on the songs once they are known.
+ * "Playlist'e ekle": the user's own playlists and a new one, for what [added] names. [onPick] runs the add: this dialog is
+ * gone by then.
  */
 @Composable
-private fun PlaylistPicker(onDismiss: () -> Unit, onPick: (suspend (List<Song>) -> Unit) -> Unit) {
+private fun PlaylistPicker(onDismiss: () -> Unit, added: Map<String, Any?>, onPick: (suspend () -> Unit) -> Unit) {
     val ctx = LocalContext.current
-    val user = Rela.player.collectAsStateWithLifecycle().value?.user ?: ""
-    val lists = load { getList("getPlaylists", emptyMap(), "playlists", "playlist")?.filter { it["owner"].text() == user } }
+    val lists = load { askList("playlists")?.filter { it["mine"].text() == "true" } }
     var name by remember { mutableStateOf("") }
     fun done(ok: Boolean, what: String) = ctx.say(if (ok) what else str(R.string.action_failed))
     AlertDialog(
@@ -343,7 +326,7 @@ private fun PlaylistPicker(onDismiss: () -> Unit, onPick: (suspend (List<Song>) 
                     IconButton({
                         val n = name.trim()
                         onDismiss()
-                        onPick { s -> done(Rela.set("createPlaylist", mapOf("name" to n, "songId" to s.map { it.id })) != null, str(R.string.playlist_created, n)) }
+                        onPick { done(Rela.ask("playlistNew", added + ("name" to n)) != null, str(R.string.playlist_created, n)) }
                     }, enabled = name.isNotBlank()) { Icon(painterResource(R.drawable.ic_add), str(R.string.create)) }
                 }
                 when {
@@ -357,10 +340,7 @@ private fun PlaylistPicker(onDismiss: () -> Unit, onPick: (suspend (List<Song>) 
                             headlineContent = { Text(pn) },
                             modifier = Modifier.clickable {
                                 onDismiss()
-                                onPick { s ->
-                                    val ok = Rela.set("updatePlaylist", mapOf("playlistId" to p["id"].text(), "songIdToAdd" to s.map { it.id })) != null
-                                    done(ok, str(R.string.added_to_playlist, pn))
-                                }
+                                onPick { done(Rela.ask("playlistAdd", added + ("id" to p["id"].text())) != null, str(R.string.added_to_playlist, pn)) }
                             },
                         )
                     }

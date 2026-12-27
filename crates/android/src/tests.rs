@@ -20,7 +20,7 @@ fn snapshot_maps_to_record() {
 fn sync_events_keep_their_payload() {
     assert_eq!(sync_note(SyncEvent::ListenerJoined("ali".into())), SyncNote::ListenerJoined { name: "ali".into() });
     assert_eq!(sync_note(SyncEvent::Failed("auth".into())), SyncNote::Failed { code: "auth".into() });
-    assert_eq!(sync_note(SyncEvent::StateReceived(Map::new())), SyncNote::Changed);
+    assert_eq!(sync_note(SyncEvent::StateReceived(serde_json::Map::new())), SyncNote::Changed);
 }
 
 #[derive(Default)]

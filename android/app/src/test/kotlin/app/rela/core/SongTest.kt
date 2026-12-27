@@ -25,10 +25,10 @@ class SongTest {
     // the page keeps its playlist while another one is open: its rows must count as the server's do after a removal
     @Test
     fun withoutDropsOneRowAndKeepsTheRest() {
-        val p = obj("""{"id":"p1","name":"P","entry":[{"id":"a"},{"id":"b"},{"id":"a"}]}""").without("entry", 0)
-        assertEquals(listOf("b", "a"), p.songs("entry").map { it.id })
+        val p = obj("""{"id":"p1","name":"P","songs":[{"id":"a"},{"id":"b"},{"id":"a"}]}""").without("songs", 0)
+        assertEquals(listOf("b", "a"), p.songs("songs").map { it.id })
         assertEquals("P", p["name"].text())
-        assertEquals(0, obj("""{"id":"p1","entry":{"id":"a"}}""").without("entry", 0).songs("entry").size) // one song: no array
+        assertEquals(0, obj("""{"id":"p1","songs":{"id":"a"}}""").without("songs", 0).songs("songs").size) // one song: no array
     }
 
     @Test
@@ -45,8 +45,8 @@ class SongTest {
     fun songsUnderAKey() {
         val album = obj("""{"song":[{"id":"a"},{"id":"b"},7]}""")
         assertEquals(listOf("a", "b"), album.songs("song").map { it.id })
-        assertEquals(listOf("x"), obj("""{"entry":{"id":"x"}}""").songs("entry").map { it.id })
-        assertTrue(album.songs("entry").isEmpty())
+        assertEquals(listOf("x"), obj("""{"songs":{"id":"x"}}""").songs("songs").map { it.id })
+        assertTrue(album.songs("songs").isEmpty())
     }
 
     @Test

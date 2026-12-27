@@ -101,9 +101,7 @@ NowPlayingData {
                     Pill {
                         text: "⤓"; visible: !root.live && tabs.current === 0 && Player.queueLength > 0
                         ToolTip.visible: hovered; ToolTip.text: qsTr("Kuyruğu playlist olarak kaydet"); ToolTip.delay: 500
-                        onClicked: root.w.askName(qsTr("Kuyruğu playlist olarak kaydet"), "", name =>
-                            Player.set(root, "createPlaylist", { name: name, songId: Player.queue.map(s => s.id) },
-                                       r => root.w.notify(r ? qsTr("Playlist oluşturuldu: %1").arg(name) : qsTr("İşlem başarısız"))))
+                        onClicked: Util.saveQueue(root, root.w)
                     }
                     Pill {
                         text: "⌫"; visible: !root.live && tabs.current === 0 && Player.index < Player.queueLength - 1; enabled: Sync.canControl; onClicked: Player.clearUpcoming()

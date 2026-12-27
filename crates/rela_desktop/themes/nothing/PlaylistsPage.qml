@@ -24,7 +24,7 @@ PlaylistsData {
                 required property var modelData
                 showArt: true; art: modelData.coverArt || ""
                 title: modelData.name
-                detail: modelData.owner !== Player.user // someone else's: their name too
+                detail: !modelData.mine // someone else's: their name too
                         ? qsTr("%n ŞARKI · %1 · %2", "", modelData.songCount).arg(root.w.fmt(modelData.duration)).arg(modelData.owner.toUpperCase())
                         : qsTr("%n ŞARKI · %1", "", modelData.songCount).arg(root.w.fmt(modelData.duration))
                 onClicked: root.w.go("playlist", { id: modelData.id })
