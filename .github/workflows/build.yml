@@ -258,3 +258,15 @@ jobs:
           [ "$stage" != "$v" ] && title="${stage^} $name" pre=--prerelease || title="$name" pre=
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "re-la $title" --generate-notes $pre \
             "re-la-$TAG-fedora$fc-x86_64.rpm" "re-la-$TAG-windows-x64.exe" ${apk:+"$apk"}
+
+  copr: # Fedora's package (.copr/), from the tag the release just made. Its own job: it can run again without the release
+    needs: release
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Start the Copr build
+        env:
+          COPR_WEBHOOK: ${{ secrets.COPR_WEBHOOK }} # https://copr.fedorainfracloud.org/webhooks/custom/<id>/<secret>/re-la/
+        run: |
+          [[ -n $COPR_WEBHOOK ]] || { echo "::warning::no COPR_WEBHOOK secret: Copr stays at its last version"; exit 0; }
+          curl -fsS -X POST "$COPR_WEBHOOK" # answers with the build's number
