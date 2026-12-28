@@ -893,6 +893,37 @@ fn package_applies_sounds_and_gains_and_remembers_what_it_holds() {
     assert!(saved["have"].as_object().unwrap().is_empty() && saved["gains"].get("L1").is_none(), "{saved}");
 }
 
+// package.json says a sound is held, the index has not got it: without this no sync asks for it again
+#[test]
+fn package_sounds_the_index_lost_are_asked_for_again() {
+    use crate::waveform::{Package, Record};
+    let mut t = indexing("ix-package-lost");
+    t.c.tick();
+    t.run(false, |m, q| if m == "search3" { library(q, 2) } else { None });
+    let rec = |id: &str| Record { id: id.into(), sound: "[124.0,20,0.7,0.5,0.8,1.0]".into(), gain: "[-3,-2]".into() };
+    let have = [("L0", "h0"), ("L1", "h1")].into_iter().map(|(a, b)| (a.into(), b.into())).collect();
+    t.c.package_got(Package { etag: "e1".into(), have, removed: vec![], records: vec![rec("L0"), rec("L1")], complete: true });
+    t.run(true, |_, _| None);
+    let start = |name: &str| {
+        let mut n = T::with(name, t.dir.clone(), t.settings.clone());
+        n.c.start();
+        n.c.dj_brain();
+        let mut have: Vec<String> = n.c.package_have.keys().cloned().collect();
+        have.sort();
+        (n.c.package_etag.clone(), have)
+    };
+    assert_eq!(start("ix-package-lost2"), ("e1".into(), vec!["L0".into(), "L1".into()]), "nothing lost: nothing asked for");
+    // one song's sound gone from the index
+    let ix = &mut t.c.brain.as_mut().unwrap().1.index;
+    ix.songs.iter_mut().find(|s| s.id == "L1").unwrap().sound = None;
+    ix.save().unwrap();
+    let path = ix.path().to_path_buf();
+    assert_eq!(start("ix-package-lost3"), (String::new(), vec!["L0".into()]));
+    // the whole index gone
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(start("ix-package-lost4"), (String::new(), vec![]));
+}
+
 #[test]
 fn loudness_failed_album_ask_is_asked_again_for_songs_with_an_own_gain() {
     let mut t = T::new("gains_retry_album");
@@ -2796,6 +2827,24 @@ fn catch_refills() {
     let now = t.c.clock_ms;
     assert!(!t.c.dj_brain().session.searching(now, &Knobs::default()));
     assert!(t.c.extend_seq > seq, "picks made while searching make way");
+}
+
+#[test]
+fn a_dj_pick_that_catches_the_listener_is_the_new_anchor() {
+    let mut t = T::new("dj-catch-anchor");
+    t.c.set_dj(true);
+    let mut d = song("d0");
+    d["dj"] = true.into();
+    t.c.play(vec![song("s0"), song("s1"), d, song("e0")], 0);
+    for _ in 0..2 {
+        t.at(5.0);
+        t.c.next(); // the 2nd turns search mode on
+    }
+    assert_eq!(t.current(), "d0");
+    assert_eq!(crate::dj::anchor(&t.c.queue[..3]).unwrap()["id"], "s1");
+    t.at(110.0); // more than half of it
+    t.c.next();
+    assert_eq!(crate::dj::anchor(&t.c.queue[..3]).unwrap()["id"], "d0");
 }
 
 #[test]

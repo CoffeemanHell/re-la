@@ -199,8 +199,8 @@ impl DeckState {
 }
 
 /// Only what peers need to show and play a song (no server paths).
-const SONG_KEYS: [&str; 16] =
-    ["id", "title", "artist", "album", "albumId", "artistId", "duration", "coverArt", "suffix", "bitDepth", "samplingRate", "genre", "starred", "userRating", "auto", "dj"];
+const SONG_KEYS: [&str; 17] =
+    ["id", "title", "artist", "album", "albumId", "artistId", "duration", "coverArt", "suffix", "bitDepth", "samplingRate", "genre", "starred", "userRating", "auto", "dj", "caught"];
 
 pub(super) fn song_json(song: &Value) -> Value {
     let mut o = Map::new();
@@ -1281,6 +1281,14 @@ impl PlayerCore {
         if self.brain.as_ref().is_none_or(|(k, _)| *k != key) {
             self.brain = None;
             let b = Brain::open_lazy(&self.cache_dir.join("dj").join(&key), &self.data_dir.join("dj").join(&key));
+            // an index that lost sounds (thrown away by another version, broken) gets them again: a song counts as held
+            // only with its sound here. shortcut: a song re-with gives no sound for is fetched again each start
+            let held = self.package_have.len();
+            self.package_have.retain(|id, _| b.index.get(id).is_some_and(|s| s.sound.is_some()));
+            if self.package_have.len() < held {
+                self.package_etag.clear();
+                self.changes.options = true;
+            }
             self.brain = Some((key, b));
             self.index_next = 0.0; // the other account's refresh deadline
             self.dj_rebuild_genres();
@@ -1336,6 +1344,9 @@ impl PlayerCore {
         let was = b.session.searching(now, &k);
         let caught = b.session.hear(&s, h, now, ratio, &b.genres, &b.index, &k);
         let searching = b.session.searching(now, &k);
+        if caught {
+            Arc::make_mut(&mut self.queue)[self.idx as usize]["caught"] = true.into(); // the DJ keeps to it from here
+        }
         caught || (searching && !was)
     }
 

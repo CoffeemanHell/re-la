@@ -343,6 +343,33 @@ fn no_calm_to_loud() {
     }
 }
 
+// Each step may be small and still add up: after 40 songs (two hours or more) the music is as calm as the listener's own
+// song. Real libraries tag ballads and metal alike "Alternative Rock": here every song is, so only the sound tells them apart.
+#[test]
+fn calm_stays_calm_for_40_songs() {
+    let mut lib = Lib::new();
+    for s in &mut lib.songs {
+        s.family = 0;
+        s.json["title"] = "Track".into(); // no language to keep them apart either
+        s.json["genre"] = "Alternative Rock".into();
+        s.json["genres"] = json!([{"name": "Alternative Rock"}]);
+    }
+    let (mut rise, mut loud, mut songs, mut runs) = (0.0, 0, 0, 0.0);
+    for seed in ["trcalm-0-0", "encalm-1-1", "ambient-0-0", "jazz-0-0"] {
+        for r in 0..3 {
+            let run = sit(&lib, seed, &Knobs::default(), 41, r, |_| false);
+            let energy: Vec<f32> = run.played.iter().map(|id| lib.get(id).sound.energy).collect();
+            assert_eq!(energy.len(), 41, "{seed}");
+            rise += energy[31..].iter().sum::<f32>() / 10.0 - energy[0];
+            loud += energy.iter().filter(|e| **e > 0.65).count();
+            songs += 40;
+            runs += 1.0;
+        }
+    }
+    assert!(rise / runs <= 0.12, "the last 10 songs are {:.2} over the first; {loud}/{songs} loud", rise / runs);
+    assert!(loud * 100 <= songs, "{loud}/{songs} loud songs");
+}
+
 #[test]
 fn navidrome_is_the_backbone() {
     let lib = Lib::new();
