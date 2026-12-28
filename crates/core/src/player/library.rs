@@ -348,9 +348,18 @@ impl PlayerCore {
         if kind == "artist" {
             return self.discography(id, &item, then);
         }
+        // the DJ goes on from a radio's first song; Navidrome's list as it comes jumps in energy and repeats artists
+        let dj = self.dj && self.keeps_going();
+        if kind == "songRadio" && dj {
+            return then(self, vec![item]);
+        }
         if let Some((method, q, [outer, inner])) = songs_call(&kind, &item) {
             return self.fetch(id, method, q, move |c, r| {
                 let mut songs = list(&r[outer][inner]);
+                if kind == "artistRadio" && dj && !songs.is_empty() {
+                    let own = songs.iter().position(|s| text(&s["artistId"]) == text(&item["id"]));
+                    songs = vec![songs.swap_remove(own.unwrap_or(0))];
+                }
                 if kind == "songRadio" {
                     songs.insert(0, item); // the song it starts from
                 }

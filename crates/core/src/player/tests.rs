@@ -2184,6 +2184,39 @@ fn an_item_plays_from_its_name_alone() {
     assert!(t.c.ask(9, "play", json!({"kind": "album", "item": {"id": "old"}})) && t.c.take_replies() == [(9, None, true)]);
 }
 
+/// With the DJ on a radio is its first song: the DJ goes on from there, not Navidrome's 50 as they come.
+#[test]
+fn the_dj_goes_on_with_a_radio() {
+    let mut t = signed_in("ask-radio-dj");
+    let by = |id: &str, artist: &str| json!({"id": id, "title": id, "artistId": artist, "genre": "Pop"});
+    let reply = |m: &str, _: &[(String, String)]| match m {
+        "getSimilarSongs" => ok(json!({"similarSongs": {"song": [by("r1", "x"), by("r2", "y")]}})),
+        "getSimilarSongs2" => ok(json!({"similarSongs2": {"song": [by("o1", "x"), by("a1", "ar1"), by("a2", "ar1")]}})),
+        _ => None,
+    };
+    let radio = |t: &mut T, kind: &str, id: &str| asked(t, "play", json!({"kind": kind, "item": {"id": id, "title": "S"}}), reply).0;
+    t.c.set_dj(true);
+    let calls = radio(&mut t, "songRadio", "s9");
+    assert!(!calls.iter().any(|c| c.starts_with("getSimilarSongs")), "{calls:?}");
+    assert_eq!(t.ids(), ["s9"]);
+    t.c.tick();
+    t.run(false, reply);
+    let q = t.c.snapshot().queue;
+    assert!(q.len() > 1 && q[1..].iter().all(|s| s["dj"] == true), "the DJ filled it: {q:?}");
+    radio(&mut t, "artistRadio", "ar1");
+    assert_eq!(t.ids(), ["a1"], "a song of the artist, not of a similar one");
+    radio(&mut t, "artistRadio", "nobody");
+    assert_eq!(t.ids(), ["o1"], "none of the artist: the first similar one");
+    // where the DJ adds nothing, the whole list
+    t.c.set_option("autoContinue", json!(false));
+    radio(&mut t, "songRadio", "s9");
+    assert_eq!(t.ids(), ["s9", "r1", "r2"]);
+    t.c.set_option("autoContinue", json!(true));
+    t.c.set_dj(false);
+    radio(&mut t, "artistRadio", "ar1");
+    assert_eq!(t.ids(), ["o1", "a1", "a2"]);
+}
+
 #[test]
 fn playlists_and_shares_are_written() {
     let mut t = signed_in("ask-write");
