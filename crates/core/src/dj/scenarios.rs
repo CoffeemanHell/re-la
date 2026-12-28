@@ -199,8 +199,9 @@ fn sit(lib: &Lib, seed: &str, k: &Knobs, steps: usize, rng_seed: u64, skip: impl
                 pool.push(json!({ "id": id }));
             }
             let (h, u) = queue.split_at(idx + 1);
+            let searching = b.session.searching(now, &kk);
             // bare picks are fetched whole, as playback does with getSong
-            let got: Vec<Value> = pick(&mut b, &pool, h, u, &similar, &kk, false, DAY, &mut rng)
+            let got: Vec<Value> = pick(&mut b, &pool, h, u, &similar, &kk, searching, DAY, &mut rng)
                 .into_iter()
                 .map(|g| if super::bare(&g) { lib.get(g["id"].as_str().unwrap()).json.clone() } else { g })
                 .collect();
