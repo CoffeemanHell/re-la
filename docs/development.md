@@ -113,7 +113,8 @@ versions that are not in use (renamed aside first, so a running one keeps all it
 (`extras/windows/re-la.rc`, `IDI_ICON1`) is in both exes: Explorer shows it, and Qt gives it to the window and the taskbar. What differs from Linux: one instance through a named pipe; media
 keys and the media flyout through SMTC (`smtc.rs`) instead of MPRIS; the Fluent style and the system's icon font (`Util.icon`);
 settings in `%APPDATA%\re-la\re-la.ini`, brought over once from the C++ app's registry key
-(`HKCU\Software\nsync\nsync`); the cache in `%LOCALAPPDATA%\re-la\re-la\cache`. The Windows tests run in CI only.
+(`HKCU\Software\nsync\nsync`); the cache in `%LOCALAPPDATA%\re-la\re-la\cache`. The Windows tests run in CI only, beside the exe's build;
+`extras/windows/env.sh` sets up both.
 
 **The name.** The app was Nsync and the relay nsync-relay. On its first start re-la moves Nsync's folders to its own
 (`hub::move_from_nsync`: settings, cache and themes, on Linux and Windows); the relay is at `<server>/re-with` now.
@@ -130,8 +131,10 @@ settings in `%APPDATA%\re-la\re-la.ini`, brought over once from the C++ app's re
 - Every push to `main` that changes the app publishes a release: the last `v*` tag's last number goes up by one. What
   counts is the change since the last published release, so a push whose run a newer push cancelled is in the newer
   one's release, and a tag whose run failed does not hide its changes.
-- Fedora users get releases from Copr (`coffeeicus/re-la`). After a release, `build.yml`'s `copr` job calls Copr's webhook
-  (secret `COPR_WEBHOOK`); Copr then runs `.copr/Makefile`, which packs the newest `v*` tag and its Rust crates with
+- Fedora users get releases from Copr (`coffeeicus/re-la`). Once Linux passed, `build.yml`'s `copr` job makes the
+  version's tag and calls Copr's webhook (secret `COPR_WEBHOOK`), without waiting for Windows and Android: when one of
+  them fails, Fedora alone has that version. Keep fedora-review off in Copr's project settings: it adds about 16 minutes
+  to a build. Copr then runs `.copr/Makefile`, which packs the newest `v*` tag and its Rust crates with
   `.copr/re-la.spec`. No commit starts a build. After a change to the packaging alone, press "Rebuild" on Copr.
 - The portable Windows exe updates itself (`rela_core::update`, `crates/rela_desktop/src/update.rs`): an hourly look at the
   releases, the `-windows-x64.exe` of the newest one checked against GitHub's SHA-256 for it, then two renames. The

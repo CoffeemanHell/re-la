@@ -1,6 +1,6 @@
 # Copr runs this target as root, with network, in a clean Fedora: it makes the source package of the newest release (the
 # highest v* tag). The build after it has no network, so the source carries the Rust crates.
-# build.yml's copr job starts it after a release; no commit does.
+# build.yml's copr job starts it once it has tagged a version; no commit does.
 SHELL := /bin/bash
 .SHELLFLAGS := -eo pipefail -c
 .ONESHELL:
