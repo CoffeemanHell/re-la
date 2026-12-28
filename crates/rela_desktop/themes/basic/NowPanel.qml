@@ -63,11 +63,6 @@ NowPlayingData {
             active: !!root.cur.albumId
             onActivated: root.w.go("album", { id: root.cur.albumId })
         }
-        Plain { // why the DJ picked it
-            Layout.fillWidth: true; elide: Text.ElideRight
-            visible: root.song && !!root.cur.djWhy
-            text: root.cur.djWhy || ""; color: palette.placeholderText; font.italic: true
-        }
         Item { Layout.preferredHeight: 6 }
         Lyrics {
             Layout.fillWidth: true; Layout.fillHeight: true

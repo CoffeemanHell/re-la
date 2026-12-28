@@ -941,9 +941,10 @@ Item {
             compare(DjKnobs.text(b, 5), "5 şarkı")
             compare(b.presets, [1, 3, 5, 10, 20])
         }
-        function test_dj_why_in_queue() {
-            const r = make(songRow, { inQueue: true, song: { id: "s1", title: "Song", artist: "A", djWhy: "Sürpriz" } })
-            verify(F.text(r, "A  ·  Sürpriz"))
+        function test_queue_row_says_no_dj_reason() { // a queue saved by an older version still carries it
+            const r = make(songRow, { inQueue: true, song: { id: "s1", title: "Song", artist: "A", djWhy: "Reason" } })
+            verify(F.text(r, "A"))
+            compare(F.all(r, it => it.visible && /reason/i.test(it.text || "")).length, 0)
         }
         function test_settings_output_and_cache() {
             Player.audioDevices = [{ name: "pipewire/dac", description: "DAC" }]

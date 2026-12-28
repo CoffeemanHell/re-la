@@ -544,7 +544,7 @@ impl PlayerCore {
         let pool = similar_append(&self.queue, &p.songs);
         self.dj_brain();
         let brain = &mut self.brain.as_mut().unwrap().1;
-        let picked = pick(brain, &pool, &self.queue[..at], &self.queue[at..], &p.similar, &p.r.seed_id, &p.w, p.searching, p.day, &mut self.rng);
+        let picked = pick(brain, &pool, &self.queue[..at], &self.queue[at..], &p.similar, &p.w, p.searching, p.day, &mut self.rng);
         self.fetch_bare(&p.r, picked);
     }
 
@@ -561,9 +561,7 @@ impl PlayerCore {
             self.api("getSong", q(&[("id", &id)]), true, move |c, a| {
                 let mut d = done.lock().unwrap();
                 if let Some(song) = a.map(|a| a["song"].clone()).filter(Value::is_object) {
-                    let why = d.0[i]["djWhy"].clone();
                     d.0[i] = song;
-                    d.0[i]["djWhy"] = why;
                 } else if let Some(b) = c.brain.as_mut().filter(|_| r.generation == c.generation) {
                     b.1.gone.insert(id);
                 }

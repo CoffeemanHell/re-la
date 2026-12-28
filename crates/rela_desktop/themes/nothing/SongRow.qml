@@ -3,7 +3,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import shared
 import Rela
 
 Item {
@@ -38,8 +37,8 @@ Item {
             Layout.fillWidth: true
             spacing: 1
             Mono { text: row.w ? row.w.up(row.song.title) : ""; Layout.fillWidth: true; font.bold: row.isCurrent; color: row.inQueue && row.index < Player.index ? App.theme.muted : App.theme.fg }
-            Mono { // a DJ pick in the queue says why it came
-                text: row.w ? row.w.up(row.song.artist) + (row.inQueue && row.song.djWhy ? "  ·  " + DjKnobs.upper(row.song.djWhy) : "") : ""
+            Mono {
+                text: row.w ? row.w.up(row.song.artist) : ""
                 color: App.theme.muted; font.pixelSize: 9; Layout.fillWidth: true; elide: Text.ElideRight
             }
         }
