@@ -376,7 +376,7 @@ pub struct PlayerCore {
     pub(super) gains_epoch: u64,                  // library answers applied: older /gains answers are dropped
     pub(super) gains_save_seq: u64,               // the debounced package.json write that is still the latest
     pub(super) package_etag: String,              // the last complete package sync's manifest etag ("": none)
-    pub(super) package_have: HashMap<String, String>, // the hash of every song that sync holds whole
+    pub(super) package_have: HashMap<String, String>, // the hash of every song that sync holds whole ("": its sound was lost)
     pub(super) genres_seq: u64,                // the latest genre rebuild asked for
 }
 
@@ -541,7 +541,7 @@ impl PlayerCore {
             online: self.online,
             offline: self.offline,
             cache_bytes: self.cache_bytes,
-            package_songs: self.package_have.len() as u64,
+            package_songs: self.package_have.values().filter(|h| !h.is_empty()).count() as u64,
             package_complete: !self.package_etag.is_empty(),
             audio_devices: self.audio_devices.clone(),
             signed_in: !self.login.token.is_empty(),
@@ -1281,6 +1281,16 @@ impl PlayerCore {
         if self.brain.as_ref().is_none_or(|(k, _)| *k != key) {
             self.brain = None;
             let b = Brain::open_lazy(&self.cache_dir.join("dj").join(&key), &self.data_dir.join("dj").join(&key));
+            // an index that lost sounds (thrown away by another version, broken) gets them again: a song without its
+            // sound here loses its hash, not its place: the sync still sees when it is gone from the server.
+            // shortcut: a song re-with gives no sound for is fetched again each start
+            for (id, hash) in &mut self.package_have {
+                if b.index.get(id).is_none_or(|s| s.sound.is_none()) {
+                    hash.clear();
+                    self.package_etag.clear();
+                    self.changes.options = true;
+                }
+            }
             self.brain = Some((key, b));
             self.index_next = 0.0; // the other account's refresh deadline
             self.dj_rebuild_genres();
@@ -1336,6 +1346,9 @@ impl PlayerCore {
         let was = b.session.searching(now, &k);
         let caught = b.session.hear(&s, h, now, ratio, &b.genres, &b.index, &k);
         let searching = b.session.searching(now, &k);
+        if caught {
+            Arc::make_mut(&mut self.queue)[self.idx as usize]["caught"] = true.into(); // the DJ keeps to it from here
+        }
         caught || (searching && !was)
     }
 

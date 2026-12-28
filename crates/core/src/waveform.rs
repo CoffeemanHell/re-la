@@ -316,6 +316,22 @@ mod tests {
         assert!(cached(&dir, &login.server, "a").is_none(), "its old waveform is gone");
     }
 
+    // a song listed without a hash (its sound was lost) comes again, or is removed when the manifest has it no more
+    #[tokio::test]
+    async fn sync_songs_without_a_hash_are_fetched_or_removed() {
+        let (dir, login) = (tmp("nohash"), login());
+        let a = song(10);
+        let manifest = serde_json::json!({"etag": "e2", "songs": {"a": named(&a, "[1]", "")}}).to_string();
+        let (m, p, _) = relay(manifest, pack(&[("a", &a, "[1]", "")])).await;
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(file(&dir, &login.server, "gone"), song(20)).unwrap();
+        let have = [("a", ""), ("gone", "")].into_iter().map(|(i, h)| (i.to_string(), h.to_string())).collect();
+        let got = sync(&reqwest::Client::new(), m, p, &login, &dir, "", &have).await.unwrap();
+        assert!(got.complete && got.records.len() == 1);
+        assert_eq!(got.removed, ["gone"]);
+        assert!(cached(&dir, &login.server, "gone").is_none());
+    }
+
     #[tokio::test]
     async fn sync_unchanged_asks_little_and_drops_gone_songs() {
         let (dir, login) = (tmp("b"), login());

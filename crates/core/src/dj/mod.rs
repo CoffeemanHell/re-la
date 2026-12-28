@@ -71,7 +71,8 @@ pub struct Parts {
     pub genre: f64,
     /// in the language that plays (− for another known language)
     pub lang: f64,
-    /// tempo, energy and key after the song before it (≤ 0, a matching key a little above)
+    /// tempo, energy and key after the song before it, tempo and energy next to the listener's own last song (≤ 0, a
+    /// matching key a little above)
     pub flow: f64,
     /// sounds like the song before it and what plays now, and shares their moods
     pub feel: f64,
@@ -169,6 +170,12 @@ fn days_ago(s: &Song, day: u32) -> Option<u32> {
 /// part, so without it the tempo walks off to the library's commonest one (+35 % from a slow song in 10 picks).
 const HOLD: f64 = -0.6;
 
+/// The same pull towards the anchor's energy, at 0.3 apart, and the most it grows to (at 0.52 apart): steps too small for
+/// the flow part add up too (from calm songs to metal in 40 picks). It keeps growing past 0.3: held to 1 like a single
+/// step's, a song already far off had nothing left to lose.
+const HOLD_ENERGY: f64 = -0.6;
+const HOLD_ENERGY_MAX: f64 = 3.0;
+
 /// How far apart two tempos are, 0..1 (1 from `full` apart in log terms); half and double time cost `x2` more than
 /// the same tempo. Counts less for songs whose tempo wanders (prog, classical): they are not held to their average one.
 fn tempo_gap(a: &Song, b: &Song, x2: f64, full: f64) -> f64 {
@@ -181,6 +188,13 @@ fn tempo_gap(a: &Song, b: &Song, x2: f64, full: f64) -> f64 {
     let d = [r.abs(), (r - 2f64.ln()).abs() + x2, (r + 2f64.ln()).abs() + x2].into_iter().fold(f64::MAX, f64::min);
     let steady = f64::from(a.sound.map_or(1.0, |x| x.steady).min(b.sound.map_or(1.0, |x| x.steady)));
     (0.3 + 0.7 * steady) * (d / full).powi(2).min(1.0)
+}
+
+/// How much an energy change of `d` jars: 1 at 0.3 (a rise 1.3), growing with its square up to `most`.
+fn energy_gap(d: f32, most: f64) -> f64 {
+    let d = f64::from(d);
+    let lean = if d > 0.0 { 1.3 } else { 1.0 };
+    lean * (d / 0.3).powi(2).min(most)
 }
 
 /// Camelot neighbours: the same key, one step around the wheel, or the relative major/minor.
@@ -202,12 +216,7 @@ pub fn flow(prev: &Song, next: &Song) -> f64 {
     let mut f = -0.8 * tempo_gap(prev, next, 0.05, 0.15); // 15 % apart: the whole penalty
     if let (Some(a), Some(b)) = (a, b) {
         // each on its own: a quieter song overall must not hide a loud entrance
-        let jump = |d: f32| {
-            let d = f64::from(d);
-            let lean = if d > 0.0 { 1.3 } else { 1.0 };
-            lean * (d / 0.3).powi(2).min(1.0)
-        };
-        f -= 0.6 * jump(b.intro - a.outro) + 0.4 * jump(b.energy - a.energy); // where the two meet; overall
+        f -= 0.6 * energy_gap(b.intro - a.outro, 1.0) + 0.4 * energy_gap(b.energy - a.energy, 1.0); // where the two meet; overall
         if keys_mix(a.key, b.key) {
             f += 0.15;
         }
@@ -273,10 +282,10 @@ fn genre_part(ix: &Index, genres: &Genres, near_context: Option<f32>, near_ancho
     1.2 * f64::from(g) - 0.4
 }
 
-/// The listener's own last song in the queue (not a DJ pick nor an automatic one): what the DJ keeps coming back to,
-/// so its picks do not walk away from it pick by pick.
+/// The listener's own last song in the queue (not a DJ pick nor an automatic one, unless it caught them while they were
+/// looking for something else): what the DJ keeps coming back to, so its picks do not walk away from it pick by pick.
 pub fn anchor(queue: &[Value]) -> Option<&Value> {
-    queue.iter().rev().find(|m| m["dj"] != true && m["auto"] != true)
+    queue.iter().rev().find(|m| m["caught"] == true || (m["dj"] != true && m["auto"] != true))
 }
 
 /// The song Navidrome's similar songs are asked about for the `turn`th batch: the anchor every other time, so similar
@@ -394,7 +403,7 @@ fn weigh(
         /// closest genre to the anchor's
         near_anchor: Option<f32>,
         fit_tag: Option<session::Tag>,
-        /// tempo kept near the anchor's (see `HOLD`)
+        /// tempo and energy kept near the anchor's (see `HOLD`, `HOLD_ENERGY`)
         hold: f64,
     }
     let mut seen = HashSet::new();
@@ -421,7 +430,11 @@ fn weigh(
             taste: if s.starred { 0.3 } else { 0.0 } + if s.rating > 0 { 0.15 * (f64::from(s.rating) - 3.0) } else { 0.0 },
             recent: repeat_penalty(days_ago(s, day), k),
         };
-        let hold = anchored.map_or(0.0, |a| HOLD * tempo_gap(a, s, 0.15, 0.25));
+        let hold = anchored.map_or(0.0, |a| {
+            // looking for something else: that may well be louder or calmer
+            let energy = a.sound.zip(s.sound).filter(|_| !searching).map_or(0.0, |(x, y)| energy_gap(y.energy - x.energy, HOLD_ENERGY_MAX));
+            HOLD * tempo_gap(a, s, 0.15, 0.25) + HOLD_ENERGY * energy
+        });
         cands.push(C { song: m, s, artists: performers(ix, s), fixed: parts, near_context, near_anchor, fit_tag, hold });
     }
 
@@ -693,6 +706,9 @@ mod tests {
         assert_eq!(anchor(&q).unwrap()["id"], "x");
         assert_eq!(seed(&q, 0).unwrap()["id"], "x");
         assert_eq!(seed(&q, 1).unwrap()["id"], "z");
+        // a pick that caught a searching listener is where they want to be
+        let q = [song("x", "S", "X", "G"), json!({"id": "y", "dj": true, "caught": true}), json!({"id": "z", "dj": true})];
+        assert_eq!(anchor(&q).unwrap()["id"], "y");
     }
 
     // after a DJ pick a little faster than the listener's song, a pick as far back towards it wins over one as far on
@@ -720,6 +736,34 @@ mod tests {
             })
             .sum();
         assert!(back >= 30, "{back}/40 back towards the anchor");
+    }
+
+    // Navidrome's first songs are loud, the listener's own is calm: calm ones win, unless the listener is looking for
+    // something else
+    #[test]
+    fn energy_holds_to_anchor_unless_searching() {
+        let mut b = brain();
+        let history = vec![song("a", "S", "A", "Qqg"), json!({"id": "d", "title": "S", "artist": "D", "genre": "Qqg", "dj": true})];
+        let mut pool: Vec<Value> = (0..6).map(|i| song(&format!("l{i}"), "S", &format!("L{i}"), "Qqg")).collect();
+        pool.extend((0..6).map(|i| song(&format!("c{i}"), "S", &format!("C{i}"), "Qqg")));
+        for m in history.iter().chain(&pool) {
+            b.index.upsert(m, DAY);
+        }
+        // the picks have climbed half way already: from there loud is as near as calm
+        for (id, e) in [("a", 0.2), ("d", 0.5)].into_iter().map(|(i, e)| (i.to_string(), e)).chain((0..6).flat_map(|i| [(format!("l{i}"), 0.75), (format!("c{i}"), 0.25)])) {
+            b.index.set_sound(&id, Sound { bpm: 100.0, energy: e, intro: 0.5, outro: 0.5, ..Sound::default() });
+        }
+        let similar = ids(&pool);
+        let mut calm = |searching: bool| -> usize {
+            (0..40)
+                .map(|seed| {
+                    let p = pick(&mut b, &pool, &history, &[], &similar, "a", &kn(0, 1), searching, DAY, &mut fastrand::Rng::with_seed(seed));
+                    ids(&p).iter().filter(|id| id.starts_with('c')).count()
+                })
+                .sum()
+        };
+        assert!(calm(false) >= 38, "{}/40 calm", calm(false));
+        assert!(calm(true) <= 25, "{}/40 calm while searching", calm(true));
     }
 
     #[test]
