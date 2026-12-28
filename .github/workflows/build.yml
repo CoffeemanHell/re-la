@@ -84,10 +84,12 @@ jobs:
         with:
           persist-credentials: false
       # the crates only (not our own build output, which changes every push): a small cache, quick to restore; saved
-      # once per Cargo.lock and compiler
+      # once per Cargo.lock and compiler, and on main only: pull requests read that one, and copies of their own would fill
+      # the 10 GB a repository gets
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: fedora
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build
         env:
           RELA_VERSION: ${{ needs.version.outputs.tag }} # shown under Ayarlar → Hakkında
@@ -118,15 +120,20 @@ jobs:
           name: re-la-linux-x86_64
           path: dist/x86_64/*.rpm
 
-  windows:
+  windows: # the exe and the tests side by side: one after the other they were the whole run's longest wait
     needs: version
     if: needs.version.outputs.app == 'true'
     runs-on: windows-latest
+    strategy:
+      fail-fast: false # each says what is wrong with it
+      matrix:
+        part: [package, tests]
     defaults:
       run:
         shell: msys2 {0}
     env:
       CARGO_HOME: C:\cargo # outside MSYS2's home, so the cache below finds it
+      LIBMPV: /c/libmpv
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -164,19 +171,23 @@ jobs:
         run: cygpath -w /ucrt64/bin >> "$GITHUB_PATH"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: windows
+          key: windows-${{ matrix.part }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build and package
+        if: matrix.part == 'package'
         env:
-          LIBMPV: /c/libmpv
           RELA_VERSION: ${{ needs.version.outputs.tag }} # shown under Ayarlar → Hakkında
         run: bash crates/rela_desktop/extras/windows/package.sh
       # Only the crates with Windows code (settings import, the Qt style, media keys, libmpv). The rest, and clippy, run
-      # on Linux. RUSTFLAGS exactly as package.sh sets them: any other spelling (C:/ for C:\) rebuilds every crate.
+      # on Linux.
       - name: Rust tests
+        if: matrix.part == 'tests'
         run: |
-          export PATH="/c/libmpv:$PATH" RUSTFLAGS="-L native=$(cygpath -w /c/libmpv) -C link-arg=-fuse-ld=lld" QMAKE="$(cygpath -w /ucrt64/bin/qmake6.exe)"
+          . crates/rela_desktop/extras/windows/env.sh
+          export PATH="$LIBMPV:$PATH"
           cargo test --release --locked -p rela-core -p rela_desktop -p rela-mpv
       - name: QML tests
+        if: matrix.part == 'tests'
         env:
           QT_QPA_PLATFORM: offscreen
           QML_XHR_ALLOW_FILE_READ: 1
@@ -189,6 +200,7 @@ jobs:
       # The exe on its own, with no MSYS2 on PATH: it unpacks the app under LOCALAPPDATA and runs it (and waits for it).
       # A missing DLL or a QML error ends the app, and so the exe; running 15 s passes.
       - name: Smoke test the exe
+        if: matrix.part == 'package'
         shell: pwsh
         run: |
           New-Item -ItemType Directory C:/smoke | Out-Null
@@ -217,6 +229,7 @@ jobs:
           if (Select-String -Path C:/smoke/err.txt -Pattern 'Cannot load library.*(breeze|kirigami)') { throw "a KDE plugin in the exe cannot load (a DLL it needs is missing)" }
           if (Select-String -Path C:/smoke/err.txt -Pattern 'Breeze icons not found') { throw "the Breeze icon .rcc is missing from the exe or cannot be mounted" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.part == 'package'
         with:
           name: re-la-windows-x64
           path: dist/re-la.exe
@@ -259,11 +272,24 @@ jobs:
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "re-la $title" --generate-notes $pre \
             "re-la-$TAG-fedora$fc-x86_64.rpm" "re-la-$TAG-windows-x64.exe" ${apk:+"$apk"}
 
-  copr: # Fedora's package (.copr/), from the tag the release just made. Its own job: it can run again without the release
-    needs: release
+  # Fedora's package (.copr/). Copr builds it from the release's tag, for some minutes, so it starts as soon as Linux
+  # passed: the tag is made here, and the release, when Windows and Android pass too, is published under it. When one of
+  # them fails, Fedora alone has that version; the next push releases the one after it.
+  copr:
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    needs: [version, linux]
     runs-on: ubuntu-latest
-    permissions: {}
+    permissions:
+      contents: write # the tag
     steps:
+      - name: Tag the version
+        if: startsWith(github.ref, 'refs/heads/')
+        env:
+          GH_TOKEN: ${{ github.token }} # a tag it makes starts no workflow
+          TAG: ${{ needs.version.outputs.tag }}
+        run: | # there already when this job runs again, or when the release was quicker: fine on this commit only
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA" --silent ||
+            [[ $(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha) == "$GITHUB_SHA" ]]
       - name: Start the Copr build
         env:
           COPR_WEBHOOK: ${{ secrets.COPR_WEBHOOK }} # https://copr.fedorainfracloud.org/webhooks/custom/<id>/<secret>/re-la/

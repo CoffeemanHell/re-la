@@ -5,18 +5,7 @@
 #   pacman -S zstd mingw-w64-ucrt-x86_64-{toolchain,lld,rust,cmake,nasm,qt6-base,qt6-declarative,qt6-svg,qt6-imageformats,qt6-tools,kirigami,qqc2-desktop-style,breeze,breeze-icons}
 #   libmpv (https://github.com/shinchiro/mpv-winbuild-cmake/releases, mpv-dev-x86_64-*.7z) unpacked to $LIBMPV
 set -euo pipefail
-LIBMPV=${LIBMPV:-/c/libmpv}
-QTBIN=$(qmake6 -query QT_INSTALL_BINS)
-export QMAKE="$(cygpath -w /ucrt64/bin/qmake6.exe)"
-# libmpv2-sys links "mpv" (libmpv.dll.a); lld because GNU ld reads archives once and cxx-qt's initializers come late
-export RUSTFLAGS="-L native=$(cygpath -w "$LIBMPV") -C link-arg=-fuse-ld=lld"
-
-# qt-build-utils runs Qt's build tools (moc, rcc, qmltyperegistrar...) with an empty environment, so Windows finds their
-# DLLs only next to them; MSYS2 keeps the tools in share/qt6/ and the DLLs in /ucrt64/bin. Copy what they load there.
-for dir in "$QTBIN" "$(qmake6 -query QT_HOST_LIBEXECS)"; do
-    find "$dir" -maxdepth 1 -name '*.exe' | while read -r t; do ldd "$t"; done \
-        | awk '$3 ~ /^\/ucrt64\// {print $3}' | sort -u | while read -r d; do cp -n "$d" "$dir/"; done
-done
+. "$(dirname "$0")/env.sh"
 
 cargo build --release --locked -p rela_desktop
 
