@@ -78,6 +78,20 @@ Item {
             const m = createTemporaryObject(mainWindow, null)
             compare(String(m.palette.window), "#111317")
         }
+        function test_waveform_keeps_the_sliders_handle() {
+            Player.current = { id: "1", title: "Song", duration: 200 }
+            Player.duration = 200; Player.position = 50
+            const m = createTemporaryObject(mainWindow, null)
+            const seek = F.all(m.footer, it => it instanceof Slider && it.to === 200)[0]
+            const look = () => [seek.handle.visible, seek.opacity, seek.handle.x, seek.handle.y, seek.handle.width, seek.handle.height, String(seek.handle.color)].join()
+            tryVerify(() => seek.value === 50 && seek.background.visible)
+            const plain = look()
+            Player.waveform = [0.2, 0.9, 0.5, 0.7]; Player.waveformRms = [0.1, 0.5, 0.3, 0.4]
+            tryVerify(() => !seek.background.visible)
+            compare(look(), plain)
+            const wave = F.all(m.footer, it => it.levels !== undefined)[0]
+            verify(Math.abs(wave.x + wave.cut - seek.handle.x - seek.handle.width / 2) <= 1) // the played part ends under it
+        }
         function test_min_width() { compare(createTemporaryObject(mainWindow, null).minimumWidth, 1000) }
         // ------------------------------------------------------------ appearance settings
         function look() {

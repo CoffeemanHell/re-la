@@ -1,7 +1,7 @@
 // Waveform bars for the seek row: one bar per 2 px, the song's peaks as a light outer bar and its
 // loudness (RMS) as a solid inner one. The played part is in the highlight color, the rest dimmed. With the song's
 // mood (its colours along the song, as a moodbar's) each bar takes its own colour instead, the rest dimmed more.
-// A dot in the text color marks where the song is.
+// The seek slider over it marks where the song is, with its own handle.
 // Both parts are drawn once per song and size; playing only moves the cut between them (no repaint per tick).
 import QtQuick
 
@@ -45,11 +45,5 @@ Item {
     Item { // right of the cut: the rest, shifted so its bars line up
         x: wv.cut; width: wv.width - x; height: wv.height; clip: true
         Canvas { id: dim; x: -parent.x; width: wv.width; height: wv.height; onPaint: wv.draw(this, false); onWidthChanged: requestPaint(); onHeightChanged: requestPaint() }
-    }
-    Rectangle { // the playhead
-        objectName: "playhead"
-        x: Math.max(0, Math.min(wv.width - width, wv.cut - width / 2)); anchors.verticalCenter: parent.verticalCenter
-        width: 8; height: 8; radius: 4
-        color: palette.windowText
     }
 }
