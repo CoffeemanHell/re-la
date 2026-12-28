@@ -227,16 +227,16 @@ fn lang_part(ix: &Index, s: &Song, seed: u32, k: &Knobs) -> f64 {
 
 /// Closest genre of `s` to the genres just played, 0..1; None when either side has none.
 fn genre_near(ix: &Index, genres: &Genres, s: &Song, context: &[u32]) -> Option<f32> {
-    if s.genres.is_empty() || context.is_empty() {
-        return None;
-    }
-    let mut best = 0.0f32;
-    for &g in &s.genres {
-        for &c in context {
-            best = best.max(if g == c { 1.0 } else { genres.sim(ix.word(g), ix.word(c)) });
-        }
-    }
-    Some(best)
+    nearness(ix, genres, context)(s)
+}
+
+/// `genre_near` for many songs: each genre is compared with the context once.
+fn nearness<'a>(ix: &'a Index, genres: &'a Genres, context: &'a [u32]) -> impl FnMut(&Song) -> Option<f32> + 'a {
+    let mut known: HashMap<u32, f32> = HashMap::new();
+    let mut near = move |g: u32| {
+        *known.entry(g).or_insert_with(|| context.iter().map(|&c| if g == c { 1.0 } else { genres.sim(ix.word(g), ix.word(c)) }).fold(0.0, f32::max))
+    };
+    move |s| if context.is_empty() { None } else { s.genres.iter().map(|&g| near(g)).reduce(f32::max) }
 }
 
 /// The genre part: near the song it follows for half, and near where the music is now for the other half; a song
@@ -512,7 +512,7 @@ fn weigh(
 }
 
 /// Ids from the index worth adding to the pool, for when Navidrome's similar songs run short or are in another
-/// language: the EXTRA songs that fit this sitting and its language best (a little chance among close ones). They go
+/// language: the EXTRA songs that fit this sitting, its language and genres best (a little chance among close ones). They go
 /// into the pool bare ({"id"}); only the picked ones are fetched. None when the index is empty. Songs already queued
 /// and artists already at the cap (counting `upcoming`) are left out.
 pub fn extra_ids(brain: &Brain, history: &[Value], upcoming: &[Value], k: &Knobs, day: u32, rng: &mut fastrand::Rng) -> Vec<String> {
@@ -535,6 +535,10 @@ pub fn extra_ids(brain: &Brain, history: &[Value], upcoming: &[Value], k: &Knobs
     let anchored = anchor(upcoming).or_else(|| anchor(history)).and_then(|m| ix.get(text(&m["id"])));
     let now: Vec<&Song> = tail.iter().rev().take(4).chain(anchored.as_ref()).copied().collect();
     let moods = feel.context(&now);
+    // and near their genres: a sitting of a few songs in one language fits every song in it, game music too
+    let context: Vec<u32> = tail.iter().rev().take(3).flat_map(|s| s.genres.iter().copied()).collect::<HashSet<_>>().into_iter().collect();
+    let mut near_context = nearness(ix, &brain.genres, &context);
+    let mut near_anchor = nearness(ix, &brain.genres, anchored.map_or(&[], |a| &a.genres));
     let have: HashSet<&str> = history.iter().chain(upcoming).map(|m| text(&m["id"])).collect();
     let mut all: Vec<(f64, &str)> = ix
         .songs
@@ -542,7 +546,8 @@ pub fn extra_ids(brain: &Brain, history: &[Value], upcoming: &[Value], k: &Knobs
         .filter(|s| !have.contains(s.id.as_str()) && !brain.gone.contains(&s.id))
         .filter(|s| s.artists.iter().all(|a| *per_artist.get(a).unwrap_or(&0) < k.artist_max)) // "nobody" is never counted
         .map(|s| {
-            let v = f64::from(session.fit(s, ix)) + lang_part(ix, s, lang, k) + repeat_penalty(days_ago(s, day), k) + feel.part(s, now.first().copied(), &now, &moods);
+            let v = f64::from(session.fit(s, ix)) + lang_part(ix, s, lang, k) + repeat_penalty(days_ago(s, day), k) + feel.part(s, now.first().copied(), &now, &moods)
+                + genre_part(ix, &brain.genres, near_context(s), near_anchor(s), None, s);
             (v + 0.2 * rng.f64(), s.id.as_str())
         })
         .collect();
@@ -810,6 +815,29 @@ mod tests {
         b.gone.insert("j5".into());
         assert!(!extra_ids(&b, &history, &[], &kn(0, 10), DAY, &mut fastrand::Rng::with_seed(2)).contains(&"j5".to_string()), "gone");
         assert!(extra_ids(&brain(), &history, &[], &kn(0, 10), DAY, &mut fastrand::Rng::with_seed(2)).is_empty());
+    }
+
+    // After a few songs in one language and decade every such song fits the sitting fully: the genre still tells them apart
+    #[test]
+    fn extra_ids_stay_near_the_genre() {
+        let mut b = brain();
+        let song = |id: String, artist: String, genre: &str| json!({"id": id, "title": "Şarkı", "artist": artist, "genre": genre, "year": 2001});
+        for i in 0..60 {
+            b.index.upsert(&song(format!("g{i}"), format!("G{i}"), "Video Game Music"), DAY);
+            b.index.upsert(&song(format!("r{i}"), format!("R{i}"), "Hard Rock"), DAY);
+        }
+        let history: Vec<Value> = (0..5).map(|i| song(format!("h{i}"), format!("H{i}"), "Heavy Metal")).collect();
+        for m in &history {
+            b.index.upsert(m, DAY);
+        }
+        b.genres = b.genres_later()();
+        for m in &history {
+            let s = b.index.get(text(&m["id"])).unwrap().clone();
+            b.session.hear(&s, listen::Heard::Full, 1e6, 1.0, &b.genres, &b.index, &kn(50, 5));
+        }
+        let x = extra_ids(&b, &history, &[], &kn(50, 5), DAY, &mut fastrand::Rng::with_seed(3));
+        let near = x.iter().filter(|id| id.starts_with('r')).count();
+        assert!(x.len() == 40 && near >= 38, "{near}/{} near", x.len());
     }
 
     // 50 000 songs: picking stays under 20 ms, the index file under 16 MB, the genre build under 500 ms.

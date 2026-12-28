@@ -24,6 +24,17 @@ pub fn norm(s: &str) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// The name a genre is compared under: the listener's alias, and a music store's shelf as the genre it stands for (they
+/// come as tags with bought files, in the store's language).
+fn canon(alias: &HashMap<String, String>, name: &str) -> String {
+    let n = norm(name);
+    let n = alias.get(&n).cloned().unwrap_or(n);
+    match n.as_str() {
+        "alternatif et indé" | "alternative and indie" => "alternative rock".into(),
+        _ => n,
+    }
+}
+
 /// The listener's corrections, from `dj-genres.json`: `alias` (same genre), `link` (close), `apart` (not close).
 #[derive(Default, Clone)]
 pub struct UserGenres {
@@ -59,11 +70,6 @@ impl UserGenres {
 
     pub fn is_empty(&self) -> bool {
         self.alias.is_empty() && self.link.is_empty() && self.apart.is_empty()
-    }
-
-    fn canon(&self, name: &str) -> String {
-        let n = norm(name);
-        self.alias.get(&n).cloned().unwrap_or(n)
     }
 }
 
@@ -166,7 +172,7 @@ fn tokens(n: &str) -> impl Iterator<Item = &str> {
 impl Genres {
     pub fn build(index: &Index, user: &UserGenres) -> Genres {
         let t = tree();
-        let canon = |n: &str| user.canon(n);
+        let canon = |n: &str| canon(&user.alias, n);
         let mut g = Genres {
             user_alias: user.alias.clone(),
             link: user.link.iter().map(|(a, b)| key(&canon(a), &canon(b))).collect(),
@@ -299,8 +305,7 @@ impl Genres {
     }
 
     fn canon(&self, n: &str) -> String {
-        let n = norm(n);
-        self.user_alias.get(&n).cloned().unwrap_or(n)
+        canon(&self.user_alias, n)
     }
 
     /// Both canonical (normalized, aliases followed).
@@ -473,6 +478,21 @@ mod tests {
         assert_eq!(g.sim("Hard Rock", "Heavy Metal"), 0.0);
         assert!(g.neighbors("Heavy Metal").iter().all(|(n, _)| n != "Hard Rock"));
         assert_eq!(g.sim("Türkçe Rock", "Anatolian rock"), 1.0);
+    }
+
+    // a music store's shelf, in French too: no genre of the tree
+    #[test]
+    fn store_shelves_are_genres() {
+        let ix = index(&[("A1", "", &["Alternatif et Indé"]), ("A2", "", &["Alternative Rock"]), ("A3", "", &["Alternative & Indie"])]);
+        let g = Genres::build(&ix, &UserGenres::default());
+        for shelf in ["Alternatif et Indé", "Alternative & Indie"] {
+            assert_eq!(g.sim(shelf, "Alternative Rock"), 1.0, "{shelf}");
+            assert!(g.sim(shelf, "Indie Rock") > 0.0, "{shelf}");
+            assert!(g.neighbors(shelf).iter().any(|(n, _)| n == "Alternative Rock"), "{shelf}: {:?}", g.neighbors(shelf));
+        }
+        // the listener's own file has the last word
+        let g = Genres::build(&ix, &user(json!({"alias": {"Alternatif et Indé": "Qqa"}})));
+        assert_eq!((g.sim("Alternatif et Indé", "Qqa"), g.sim("Alternatif et Indé", "Alternative Rock")), (1.0, 0.0));
     }
 
     #[test]
