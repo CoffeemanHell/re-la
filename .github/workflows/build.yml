@@ -209,13 +209,16 @@ jobs:
           $env:RELA_AO = "null"; $env:APPDATA = "C:\smoke\appdata"; $env:LOCALAPPDATA = "C:\smoke\local"
           $env:QT_FORCE_STDERR_LOGGING = "1"
           $env:QT_DEBUG_PLUGINS = "1" # a plugin that cannot load says so: the Breeze style and Kirigami's platform plugin are checked below
+          # the app itself, from the unpacked folder (the launcher alone also stays up, behind its error box)
+          function Get-App { Get-Process re-la -ErrorAction SilentlyContinue | Where-Object { $_.Path -like 'C:\smoke\local\re-la\app\*' } }
           # as a new install (Basic), then with Default, which draws with KDE's modules
           foreach ($arguments in '--demo', '--demo --theme=default') {
             $p = Start-Process C:/smoke/re-la.exe -ArgumentList $arguments -PassThru -RedirectStandardError C:/smoke/run.txt
+            # it unpacks itself first, which can take a slow runner over 15 s: up to 60 s for the app to start, then 15 s to load
+            for ($i = 0; $i -lt 60 -and !$p.HasExited -and !(Get-App); $i++) { Start-Sleep 1 }
             Start-Sleep 15
             if ($p.HasExited) { Get-Content C:/smoke/run.txt; throw "re-la.exe $arguments ended by itself (exit $($p.ExitCode))" }
-            # the app itself, from the unpacked folder (the launcher alone also stays up, behind its error box)
-            $running = @(Get-Process re-la | Where-Object { $_.Path -like 'C:\smoke\local\re-la\app\*' })
+            $running = @(Get-App)
             Get-Process re-la | Stop-Process -PassThru | Wait-Process # the launcher and the app it started
             Get-Content C:/smoke/run.txt | Tee-Object -Append C:/smoke/err.txt
             if ($running.Count -ne 1) { throw "the app did not start from the unpacked folder ($arguments)" }
