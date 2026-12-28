@@ -908,20 +908,21 @@ fn package_sounds_the_index_lost_are_asked_for_again() {
         let mut n = T::with(name, t.dir.clone(), t.settings.clone());
         n.c.start();
         n.c.dj_brain();
-        let mut have: Vec<String> = n.c.package_have.keys().cloned().collect();
-        have.sort();
-        (n.c.package_etag.clone(), have)
+        let hash = |id: &str| n.c.package_have.get(id).cloned();
+        (n.c.package_etag.clone(), hash("L0"), hash("L1"), n.c.snapshot().package_songs)
     };
-    assert_eq!(start("ix-package-lost2"), ("e1".into(), vec!["L0".into(), "L1".into()]), "nothing lost: nothing asked for");
+    let h = |s: &str| Some(s.to_string());
+    assert_eq!(start("ix-package-lost2"), ("e1".into(), h("h0"), h("h1"), 2), "nothing lost: nothing asked for");
     // one song's sound gone from the index
     let ix = &mut t.c.brain.as_mut().unwrap().1.index;
     ix.songs.iter_mut().find(|s| s.id == "L1").unwrap().sound = None;
     ix.save().unwrap();
     let path = ix.path().to_path_buf();
-    assert_eq!(start("ix-package-lost3"), (String::new(), vec!["L0".into()]));
+    // still listed, without a hash: the sync fetches it, or sees that it is gone and drops its gain and waveform
+    assert_eq!(start("ix-package-lost3"), (String::new(), h("h0"), h(""), 1));
     // the whole index gone
     std::fs::remove_file(path).unwrap();
-    assert_eq!(start("ix-package-lost4"), (String::new(), vec![]));
+    assert_eq!(start("ix-package-lost4"), (String::new(), h(""), h(""), 0));
 }
 
 #[test]
@@ -2845,6 +2846,8 @@ fn a_dj_pick_that_catches_the_listener_is_the_new_anchor() {
     t.at(110.0); // more than half of it
     t.c.next();
     assert_eq!(crate::dj::anchor(&t.c.queue[..3]).unwrap()["id"], "d0");
+    // how the listener took a song is theirs: people listening along do not get it
+    assert!(super::state::song_json(&t.c.queue[2]).get("caught").is_none());
 }
 
 #[test]
