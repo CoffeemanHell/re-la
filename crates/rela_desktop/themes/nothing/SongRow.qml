@@ -43,7 +43,7 @@ Item {
                 color: App.theme.muted; font.pixelSize: 9; Layout.fillWidth: true; elide: Text.ElideRight
             }
         }
-        Mono { text: (row.song.suffix || "").toUpperCase(); color: App.theme.muted; font.pixelSize: 9; visible: !hov.hovered }
+        Mono { text: (row.song.suffix || "").toUpperCase(); color: App.theme.muted; font.pixelSize: 9; visible: !row.inQueue && !hov.hovered } // the queue is narrow: the title gets the room
         Mono { text: row.w ? row.w.fmt(row.song.duration) : ""; color: App.theme.muted; font.pixelSize: 10; visible: !hov.hovered }
         Row {
             visible: hov.hovered

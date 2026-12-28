@@ -247,6 +247,15 @@ Item {
             tryVerify(() => F.text(panel, "Two"))
             verify(named(panel, "queueSave").visible && named(panel, "queueClear").visible)
         }
+        function test_queue_rows_leave_the_quality_out() {
+            Player.options = { queuePinned: true }
+            Player.queue = [{ id: "a", title: "One", duration: 214, suffix: "flac", bitDepth: 24, samplingRate: 96000 }]
+            Player.index = 0
+            const m = shell()
+            const panel = named(m.contentItem, "queuePanel")
+            tryVerify(() => F.text(panel, "3:34"))
+            verify(!F.text(panel, "FLAC 24/96"))
+        }
         function test_queue_hidden_when_not_usable() {
             Player.options = { queuePinned: true }
             Player.online = false

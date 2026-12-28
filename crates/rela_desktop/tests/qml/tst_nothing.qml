@@ -682,6 +682,14 @@ Item {
             const r = make(songRow, { inQueue: true, song: { id: "s1", title: "Song", artist: "A", djWhy: "Sürpriz" } })
             verify(F.text(r, "A  ·  SÜRPRİZ"))
         }
+        function test_queue_rows_leave_the_format_out() {
+            Player.queue = [{ id: "a", title: "One", duration: 214, suffix: "flac" }]
+            Player.index = 0
+            const m = createTemporaryObject(mainWindow, null)
+            m.go("nowplaying")
+            tryVerify(() => F.text(m.contentItem, "03:34"))
+            verify(!F.text(m.contentItem, "FLAC"))
+        }
         function test_settings_output_and_cache() {
             Player.audioDevices = [{ name: "pipewire/dac", description: "DAC" }]
             const m = createTemporaryObject(mainWindow, null)
