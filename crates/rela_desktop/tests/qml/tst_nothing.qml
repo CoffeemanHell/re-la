@@ -678,9 +678,8 @@ Item {
             F.text(s.contentItem, trUp("Varsayılanlara dön")).clicked()
             compare(Player.called("resetDjSettings").length, 1)
         }
-        function test_dj_why_in_queue() {
-            const r = make(songRow, { inQueue: true, song: { id: "s1", title: "Song", artist: "A", djWhy: "Sürpriz" } })
-            verify(F.text(r, "A  ·  SÜRPRİZ"))
+        function test_queue_row_says_no_dj_reason() { // a queue saved by an older version still carries it
+            verify(F.text(make(songRow, { inQueue: true, song: { id: "s1", title: "Song", artist: "A", djWhy: "Sürpriz" } }), "A"))
         }
         function test_queue_rows_leave_the_format_out() {
             Player.queue = [{ id: "a", title: "One", duration: 214, suffix: "flac" }]

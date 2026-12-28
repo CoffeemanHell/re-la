@@ -265,7 +265,7 @@ private fun SwipeCover(id: String, swipeable: Boolean, onClick: (() -> Unit)?) {
     )
 }
 
-/** Title, artist, and why the DJ picked the song; of a station, what is on air. */
+/** Title and artist; of a station, what is on air. */
 @Composable
 private fun Titles(song: Song?, station: JsonObject, now: JsonObject?, sw: SubwaveState?, modifier: Modifier) {
     val nav = LocalNav.current
@@ -286,8 +286,6 @@ private fun Titles(song: Song?, station: JsonObject, now: JsonObject?, sw: Subwa
             },
             style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        val why = song?.str("djWhy").orEmpty() // why the DJ picked it
-        if (now == null && why.isNotEmpty()) Text(why, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (now != null) OnAir(now, sw!!.online)
     }
 }
@@ -611,7 +609,7 @@ private fun QueueList(s: PlayerState, queue: List<Song>) {
                     Text(song.title, color = if (now) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         fontWeight = if (now) FontWeight.SemiBold else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
-                supportingContent = { Text(listOf(song.artist, song.str("djWhy").ifEmpty { clock(song.duration) }).filter { it.isNotEmpty() }.joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                supportingContent = { Text(listOf(song.artist, clock(song.duration)).filter { it.isNotEmpty() }.joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingContent = { Cover(song.coverArt, 40.dp, Modifier.size(40.dp)) },
                 trailingContent = {
                     Row(verticalAlignment = Alignment.CenterVertically) {

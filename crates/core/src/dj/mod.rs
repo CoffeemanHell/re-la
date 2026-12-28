@@ -7,7 +7,6 @@ pub mod index;
 pub mod knobs;
 pub mod listen;
 pub mod session;
-pub mod why;
 #[cfg(test)]
 mod scenarios;
 #[cfg(test)]
@@ -88,28 +87,7 @@ impl Parts {
     }
 }
 
-/// What a pick weighed: the best candidates and every pick, by score. Only tests read it: the app keeps none of it.
-#[derive(Serialize, Clone, Debug, Default)]
-pub struct Weighed {
-    pub searching: bool,
-    pub seed: Seed,
-    /// the sitting's strongest tags
-    pub session: Vec<SessionTag>,
-    pub rows: Vec<Row>,
-}
-
-#[derive(Serialize, Clone, Debug, Default)]
-pub struct Seed {
-    pub title: String,
-    pub artist: String,
-}
-
-#[derive(Serialize, Clone, Debug)]
-pub struct SessionTag {
-    pub tag: String,
-    pub weight: f32,
-}
-
+/// What a pick weighed for one song. Only tests read it: the app keeps none of it.
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Row {
@@ -128,7 +106,6 @@ pub struct Row {
     pub bpm: f32,
     pub energy: f32,
     pub last_played_days: Option<u32>,
-    pub why: Option<String>,
     /// place among the picks (1 = first to play); None when not picked
     pub picked: Option<usize>,
 }
@@ -285,7 +262,12 @@ fn genre_part(ix: &Index, genres: &Genres, near_context: Option<f32>, near_ancho
 /// The listener's own last song in the queue (not a DJ pick nor an automatic one, unless it caught them while they were
 /// looking for something else): what the DJ keeps coming back to, so its picks do not walk away from it pick by pick.
 pub fn anchor(queue: &[Value]) -> Option<&Value> {
-    queue.iter().rev().find(|m| m["caught"] == true || (m["dj"] != true && m["auto"] != true))
+    queue.iter().rev().find(|m| m["caught"] == true || own(m))
+}
+
+/// Queued by the listener, not a DJ pick nor an automatic one.
+fn own(m: &Value) -> bool {
+    m["dj"] != true && m["auto"] != true
 }
 
 /// The song Navidrome's similar songs are asked about for the `turn`th batch: the anchor every other time, so similar
@@ -310,8 +292,7 @@ fn tail<'a>(ix: &'a Index, history: &[Value], upcoming: &[Value]) -> Vec<&'a Son
 }
 
 /// Picks up to k.batch new songs from `pool` to continue `history` (the queue up to the current song) after
-/// `upcoming` (the rest of it), in the order they should play. `similar` is getSimilarSongs' answer, in its order,
-/// about the song `seed`.
+/// `upcoming` (the rest of it), in the order they should play. `similar` is getSimilarSongs' answer, in its order.
 /// Pool and history go into the index first. A bare pool entry ({"id"}, see `extra_ids`) comes back bare when
 /// picked: the caller fetches it whole.
 #[allow(clippy::too_many_arguments)]
@@ -321,13 +302,12 @@ pub fn pick(
     history: &[Value],
     upcoming: &[Value],
     similar: &[String],
-    seed: &str,
     k: &Knobs,
     searching: bool,
     day: u32,
     rng: &mut fastrand::Rng,
 ) -> Vec<Value> {
-    pick_weighed(brain, pool, history, upcoming, similar, seed, k, searching, day, rng).0
+    pick_weighed(brain, pool, history, upcoming, similar, k, searching, day, rng).0
 }
 
 /// `pick`, and what it weighed.
@@ -338,12 +318,11 @@ fn pick_weighed(
     history: &[Value],
     upcoming: &[Value],
     similar: &[String],
-    seed: &str,
     k: &Knobs,
     searching: bool,
     day: u32,
     rng: &mut fastrand::Rng,
-) -> (Vec<Value>, Weighed) {
+) -> (Vec<Value>, Vec<Row>) {
     for m in history.iter().chain(upcoming) {
         // the copy taken when it was queued: older than what the index may know
         if brain.index.get(text(&m["id"])).is_none() {
@@ -353,7 +332,7 @@ fn pick_weighed(
     for m in pool.iter().filter(|m| !bare(m)) {
         brain.index.upsert(m, day);
     }
-    weigh(brain, pool, history, upcoming, similar, seed, k, searching, day, rng)
+    weigh(brain, pool, history, upcoming, similar, k, searching, day, rng)
 }
 
 /// `pick` once the index knows every song: the picks, and what was weighed.
@@ -364,12 +343,11 @@ fn weigh(
     history: &[Value],
     upcoming: &[Value],
     similar: &[String],
-    seed: &str,
     k: &Knobs,
     searching: bool,
     day: u32,
     rng: &mut fastrand::Rng,
-) -> (Vec<Value>, Weighed) {
+) -> (Vec<Value>, Vec<Row>) {
     let ix = &brain.index;
     let tail = tail(ix, history, upcoming);
     let mut tmp = Session::default();
@@ -378,6 +356,8 @@ fn weigh(
     let lang = seed_lang(ix, heard);
     let anchor_song = anchor(upcoming).or_else(|| anchor(history));
     let anchored = anchor_song.and_then(|m| ix.get(text(&m["id"])));
+    // the energy is held to the listener's own song even after a pick caught them: from catch to catch it would climb
+    let chosen_sound = history.iter().chain(upcoming).rev().find(|m| own(m)).and_then(|m| ix.get(text(&m["id"]))).and_then(|s| s.sound);
     // genres of the last 3 songs heard and of the last one queued (the batch follows on from it): where the music is
     // now. Heard songs anchor it, so a long queue cannot walk it away genre by genre.
     let mut context: Vec<u32> = heard.iter().rev().take(3).chain(tail.last()).flat_map(|s| s.genres.iter().copied()).collect();
@@ -402,7 +382,6 @@ fn weigh(
         near_context: Option<f32>,
         /// closest genre to the anchor's
         near_anchor: Option<f32>,
-        fit_tag: Option<session::Tag>,
         /// tempo and energy kept near the anchor's (see `HOLD`, `HOLD_ENERGY`)
         hold: f64,
     }
@@ -414,7 +393,7 @@ fn weigh(
             continue;
         }
         let Some(s) = ix.get(id) else { continue };
-        let (fit, fit_tag) = session.fit_best(s, ix);
+        let fit = session.fit(s, ix);
         let near_context = genre_near(ix, &brain.genres, s, &context);
         let near_anchor = anchored.and_then(|a| genre_near(ix, &brain.genres, s, &a.genres));
         // Navidrome's similar songs can be far off (an agent's loose guess): one far from the anchor's genre or from
@@ -431,11 +410,11 @@ fn weigh(
             recent: repeat_penalty(days_ago(s, day), k),
         };
         let hold = anchored.map_or(0.0, |a| {
-            // looking for something else: that may well be louder or calmer
-            let energy = a.sound.zip(s.sound).filter(|_| !searching).map_or(0.0, |(x, y)| energy_gap(y.energy - x.energy, HOLD_ENERGY_MAX));
+            // also while they look for something else: skipping calm songs is not asking for loud ones
+            let energy = chosen_sound.zip(s.sound).map_or(0.0, |(x, y)| energy_gap(y.energy - x.energy, HOLD_ENERGY_MAX));
             HOLD * tempo_gap(a, s, 0.15, 0.25) + HOLD_ENERGY * energy
         });
-        cands.push(C { song: m, s, artists: performers(ix, s), fixed: parts, near_context, near_anchor, fit_tag, hold });
+        cands.push(C { song: m, s, artists: performers(ix, s), fixed: parts, near_context, near_anchor, hold });
     }
 
     let mut per_artist: HashMap<u32, i32> = HashMap::new();
@@ -495,10 +474,6 @@ fn weigh(
         before = Some(cands[i].s);
     }
 
-    let en = crate::i18n::english();
-    // what getSimilarSongs was asked about (see `seed`), else the last song queued
-    let seed = history.iter().chain(upcoming).find(|m| text(&m["id"]) == seed).or(upcoming.last()).or(history.last());
-    let seed_title = seed.map_or("", |m| text(&m["title"]));
     let mut place: Vec<Option<usize>> = vec![None; cands.len()];
     for (n, &i) in chosen.iter().enumerate() {
         place[i] = Some(n + 1);
@@ -508,22 +483,12 @@ fn weigh(
     let mut order: Vec<usize> = (0..cands.len()).collect();
     order.sort_by(|&a, &b| final_parts[b].total().total_cmp(&final_parts[a].total()));
     let mut rows = Vec::with_capacity(ROWS.min(cands.len()) + chosen.len());
-    let mut whys: HashMap<usize, String> = HashMap::new();
     for (n, &i) in order.iter().enumerate() {
         let c = &cands[i];
         if n >= ROWS && place[i].is_none() {
             continue;
         }
         let p = final_parts[i];
-        let why = place[i].map(|_| {
-            let fit_tag = c.fit_tag.map(|t| why::tag_label(t, ix, en));
-            let genre = c.s.genres.first().map(|&g| ix.word(g).to_string());
-            let lang_name = (lang != 0).then(|| why::tag_label(session::Tag::Lang(lang), ix, en));
-            why::sentence(en, &p, fit_tag, genre, lang_name, seed_title)
-        });
-        if let Some(w) = &why {
-            whys.insert(i, w.clone());
-        }
         rows.push(Row {
             id: c.s.id.clone(),
             title: text(&c.song["title"]).to_string(),
@@ -540,25 +505,10 @@ fn weigh(
             bpm: c.s.sound.map_or(f32::from(c.s.bpm), |x| x.bpm),
             energy: c.s.sound.map_or(-1.0, |x| x.energy),
             last_played_days: days_ago(c.s, day),
-            why,
             picked: place[i],
         });
     }
-    let out = chosen
-        .iter()
-        .map(|i| {
-            let mut song = cands[*i].song.clone();
-            song["djWhy"] = whys.get(i).cloned().unwrap_or_default().into();
-            song
-        })
-        .collect();
-    let state = Weighed {
-        searching,
-        seed: Seed { title: seed_title.to_string(), artist: seed.map_or("", |m| text(&m["artist"])).to_string() },
-        session: session.top(10).into_iter().map(|(t, weight)| SessionTag { tag: why::tag_label(t, ix, en), weight }).collect(),
-        rows,
-    };
-    (out, state)
+    (chosen.iter().map(|&i| cands[i].song.clone()).collect(), rows)
 }
 
 /// Ids from the index worth adding to the pool, for when Navidrome's similar songs run short or are in another
@@ -663,7 +613,7 @@ mod tests {
         let history = vec![song("seed", "Şımarık", "Tarkan", "Pop")];
         let mut rng = fastrand::Rng::with_seed(42);
         let mut b = brain();
-        let picked = pick(&mut b, &pool, &history, &[], &[], "", &kn(100, 10), false, DAY, &mut rng);
+        let picked = pick(&mut b, &pool, &history, &[], &[], &kn(100, 10), false, DAY, &mut rng);
         assert_eq!(picked.len(), 10);
         let mut per_artist: HashMap<String, i32> = HashMap::new();
         for m in &picked {
@@ -674,7 +624,7 @@ mod tests {
         }
         assert_eq!(ids(&picked).iter().collect::<HashSet<_>>().len(), 10);
         // already queued songs are never picked again
-        assert!(pick(&mut b, &history, &history, &[], &[], "", &kn(100, 10), false, DAY, &mut rng).is_empty());
+        assert!(pick(&mut b, &history, &history, &[], &[], &kn(100, 10), false, DAY, &mut rng).is_empty());
     }
 
     // Navidrome's order is the backbone: with nothing else to tell songs apart, its first songs come first
@@ -689,16 +639,13 @@ mod tests {
         let mut pool: Vec<Value> = (0..6).map(|i| song(&format!("c{i}"), "S", &format!("C{i}"), "Cabaret")).collect();
         pool.extend((0..6).map(|i| song(&format!("t{i}"), "S", &format!("T{i}"), "Trip Hop")));
         let similar = ids(&pool); // the cabaret songs first
-        let mut seed_title = String::new();
         let trip: usize = (0..40)
             .map(|seed| {
-                let (p, w) = pick_weighed(&mut b, &pool, &history, &[], &similar, "a", &kn(0, 3), false, DAY, &mut fastrand::Rng::with_seed(seed));
-                seed_title = w.seed.title;
+                let p = pick(&mut b, &pool, &history, &[], &similar, &kn(0, 3), false, DAY, &mut fastrand::Rng::with_seed(seed));
                 ids(&p).iter().filter(|id| id.starts_with('t')).count()
             })
             .sum();
         assert!(trip >= 100, "{trip}/120 trip hop");
-        assert_eq!(seed_title, "S");
         let (ix, gs) = (&b.index, &b.genres);
         let c = ix.get("c0").unwrap();
         assert!(genre_part(ix, gs, Some(1.0), Some(0.0), None, c) < genre_part(ix, gs, Some(1.0), None, None, c) - 0.3);
@@ -731,17 +678,17 @@ mod tests {
         }
         let back: usize = (0..40)
             .map(|seed| {
-                let p = pick(&mut b, &pool, &history, &[], &[], "a", &kn(0, 1), false, DAY, &mut fastrand::Rng::with_seed(seed));
+                let p = pick(&mut b, &pool, &history, &[], &[], &kn(0, 1), false, DAY, &mut fastrand::Rng::with_seed(seed));
                 ids(&p).iter().filter(|id| id.starts_with('s')).count()
             })
             .sum();
         assert!(back >= 30, "{back}/40 back towards the anchor");
     }
 
-    // Navidrome's first songs are loud, the listener's own is calm: calm ones win, unless the listener is looking for
-    // something else
+    // Navidrome's first songs are loud, the listener's own is calm: calm ones win, also while the listener skips on
+    // looking for something else (skipping calm songs is not asking for loud ones)
     #[test]
-    fn energy_holds_to_anchor_unless_searching() {
+    fn energy_holds_to_anchor_also_searching() {
         let mut b = brain();
         let history = vec![song("a", "S", "A", "Qqg"), json!({"id": "d", "title": "S", "artist": "D", "genre": "Qqg", "dj": true})];
         let mut pool: Vec<Value> = (0..6).map(|i| song(&format!("l{i}"), "S", &format!("L{i}"), "Qqg")).collect();
@@ -754,16 +701,22 @@ mod tests {
             b.index.set_sound(&id, Sound { bpm: 100.0, energy: e, intro: 0.5, outro: 0.5, ..Sound::default() });
         }
         let similar = ids(&pool);
-        let mut calm = |searching: bool| -> usize {
+        let mut caught = history.clone();
+        caught[1]["caught"] = true.into();
+        let mut calm = |history: &[Value], searching: bool| -> usize {
             (0..40)
                 .map(|seed| {
-                    let p = pick(&mut b, &pool, &history, &[], &similar, "a", &kn(0, 1), searching, DAY, &mut fastrand::Rng::with_seed(seed));
+                    let p = pick(&mut b, &pool, history, &[], &similar, &kn(0, 1), searching, DAY, &mut fastrand::Rng::with_seed(seed));
                     ids(&p).iter().filter(|id| id.starts_with('c')).count()
                 })
                 .sum()
         };
-        assert!(calm(false) >= 38, "{}/40 calm", calm(false));
-        assert!(calm(true) <= 25, "{}/40 calm while searching", calm(true));
+        let n = calm(&history, false);
+        assert!(n >= 38, "{n}/40 calm");
+        let n = calm(&history, true);
+        assert!(n >= 34, "{n}/40 calm while searching");
+        let n = calm(&caught, false);
+        assert!(n >= 38, "{n}/40 calm after a louder pick caught them: the energy stays with their own song");
     }
 
     #[test]
@@ -774,7 +727,7 @@ mod tests {
         let mut b = brain();
         let mut top = 0;
         for seed in 0..50 {
-            let p = pick(&mut b, &pool, &history, &[], &similar, "", &kn(0, 5), false, DAY, &mut fastrand::Rng::with_seed(seed));
+            let p = pick(&mut b, &pool, &history, &[], &similar, &kn(0, 5), false, DAY, &mut fastrand::Rng::with_seed(seed));
             top += ids(&p).iter().filter(|id| id[1..].parse::<usize>().unwrap() < 8).count();
         }
         assert!(top >= 190, "{top}/250 from the first 8");
@@ -788,7 +741,7 @@ mod tests {
         let pool = vec![a, song("b", "S", "B", "Qqg")];
         let mut b = brain();
         let mut rng = fastrand::Rng::with_seed(5);
-        let n = (0..400).filter(|_| pick(&mut b, &pool, &history, &[], &[], "", &kn(0, 1), false, DAY, &mut rng)[0]["id"] == "a").count();
+        let n = (0..400).filter(|_| pick(&mut b, &pool, &history, &[], &[], &kn(0, 1), false, DAY, &mut rng)[0]["id"] == "a").count();
         assert!(n < 20, "{n}");
     }
 
@@ -801,7 +754,7 @@ mod tests {
         let mut b = brain();
         let mut rng = fastrand::Rng::with_seed(8);
         for _ in 0..50 {
-            let p = pick(&mut b, &pool, &history, &upcoming, &[], "", &kn(0, 3), false, DAY, &mut rng);
+            let p = pick(&mut b, &pool, &history, &upcoming, &[], &kn(0, 3), false, DAY, &mut rng);
             assert!(p.iter().all(|m| m["artist"] != "Z"), "{p:?}");
         }
     }
@@ -811,13 +764,13 @@ mod tests {
     fn cap_by_performer() {
         let mut b = brain();
         let va: Vec<Value> = (0..6).map(|i| song(&format!("v{i}"), "S", "Various Artists", "Qqg")).collect();
-        let p = pick(&mut b, &va, &[], &[], &[], "", &kn(0, 6), false, DAY, &mut fastrand::Rng::with_seed(2));
+        let p = pick(&mut b, &va, &[], &[], &[], &kn(0, 6), false, DAY, &mut fastrand::Rng::with_seed(2));
         assert_eq!(p.len(), 6);
         let feat = |id: &str, label: &str| json!({"id": id, "artist": label, "artists": [{"name": "A"}, {"name": "B"}], "genre": "Qqg"});
         let history = vec![feat("h1", "A"), feat("h2", "A feat. B")];
         let pool = vec![feat("c1", "B feat. A"), song("o1", "S", "O", "Qqg")];
         for seed in 0..20 {
-            let p = pick(&mut b, &pool, &history, &[], &[], "", &kn(0, 2), false, DAY, &mut fastrand::Rng::with_seed(seed));
+            let p = pick(&mut b, &pool, &history, &[], &[], &kn(0, 2), false, DAY, &mut fastrand::Rng::with_seed(seed));
             assert_eq!(ids(&p), ["o1"]);
         }
     }
@@ -827,7 +780,7 @@ mod tests {
     fn history_keeps_index() {
         let mut b = brain();
         b.index.upsert(&json!({"id": "h", "userRating": 4, "created": "2020-01-01T00:00:00Z"}), DAY);
-        pick(&mut b, &[], &[json!({"id": "h", "userRating": 1})], &[], &[], "", &kn(0, 1), false, DAY, &mut fastrand::Rng::new());
+        pick(&mut b, &[], &[json!({"id": "h", "userRating": 1})], &[], &[], &kn(0, 1), false, DAY, &mut fastrand::Rng::new());
         let s = b.index.get("h").unwrap();
         assert_eq!((s.rating, s.created_day < DAY - 100), (4, true));
     }
@@ -836,7 +789,7 @@ mod tests {
     fn no_genre_songs() {
         let pool: Vec<Value> = (0..30).map(|i| json!({"id": format!("p{i}"), "title": "S", "artist": format!("A{i}")})).collect();
         let mut b = brain();
-        let p = pick(&mut b, &pool, &[json!({"id": "h"})], &[], &[], "", &kn(80, 10), false, DAY, &mut fastrand::Rng::with_seed(1));
+        let p = pick(&mut b, &pool, &[json!({"id": "h"})], &[], &[], &kn(80, 10), false, DAY, &mut fastrand::Rng::with_seed(1));
         assert_eq!(p.len(), 10);
     }
 
@@ -889,7 +842,7 @@ mod tests {
             .map(|_| {
                 let t = Instant::now();
                 let x = extra_ids(&b, &history, &[], &kn(80, 10), DAY, &mut rng);
-                let p = pick(&mut b, &pool, &history, &[], &similar, "", &kn(80, 10), false, DAY, &mut rng);
+                let p = pick(&mut b, &pool, &history, &[], &similar, &kn(80, 10), false, DAY, &mut rng);
                 assert!(p.len() == 10 && !x.is_empty());
                 t.elapsed().as_secs_f64() * 1000.0
             })
@@ -943,21 +896,20 @@ mod tests {
     }
 
     #[test]
-    fn picked_songs_carry_why_and_rows_add_up() {
+    fn rows_add_up() {
         let pool: Vec<Value> = (0..20).map(|i| song(&format!("p{i}"), "S", &format!("A{i}"), "Qqg")).collect();
         let history = vec![song("h", "Seed Song", "H", "Qqg")];
         let mut b = brain();
         let similar: Vec<String> = vec!["p0".into(), "p1".into()];
-        let (p, w) = pick_weighed(&mut b, &pool, &history, &[], &similar, "", &kn(0, 5), false, DAY, &mut fastrand::Rng::with_seed(6));
+        let (p, w) = pick_weighed(&mut b, &pool, &history, &[], &similar, &kn(0, 5), false, DAY, &mut fastrand::Rng::with_seed(6));
         assert_eq!(p.len(), 5);
-        assert!(p.iter().all(|m| !m["djWhy"].as_str().unwrap_or("").is_empty()), "{p:?}");
-        let state = serde_json::to_value(&w).unwrap();
-        let rows = state["rows"].as_array().unwrap();
+        assert!(p.iter().all(|m| m["djWhy"].is_null()), "{p:?}");
+        let rows = serde_json::to_value(&w).unwrap();
+        let rows = rows.as_array().unwrap();
         assert_eq!(rows.len(), 20);
         let mut places: Vec<i64> = rows.iter().filter_map(|r| r["picked"].as_i64()).collect();
         places.sort();
         assert_eq!(places, [1, 2, 3, 4, 5]);
-        assert_eq!(state["seed"]["title"], "Seed Song");
         for r in rows {
             let sum: f64 = ["similar", "fit", "genre", "lang", "flow", "taste", "recent"].iter().map(|k| r[k].as_f64().unwrap()).sum();
             assert!((sum - r["total"].as_f64().unwrap()).abs() < 1e-9, "{r}");

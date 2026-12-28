@@ -95,11 +95,6 @@ NowPlayingData {
                 active: !!root.cur.albumId
                 onActivated: root.w.go("album", {id: root.cur.albumId})
             }
-            Plain { // why the DJ picked it
-                Layout.alignment: Qt.AlignLeft; Layout.leftMargin: left.edge; Layout.maximumWidth: left.side; elide: Text.ElideRight
-                visible: !Player.station.id && !!root.cur.djWhy
-                text: root.cur.djWhy || ""; color: palette.placeholderText; font.italic: true
-            }
             RowLayout {
                 Layout.alignment: Qt.AlignLeft; Layout.leftMargin: left.edge
                 visible: !Player.station.id && !!root.cur.id

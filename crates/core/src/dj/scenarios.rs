@@ -200,7 +200,7 @@ fn sit(lib: &Lib, seed: &str, k: &Knobs, steps: usize, rng_seed: u64, skip: impl
             }
             let (h, u) = queue.split_at(idx + 1);
             // bare picks are fetched whole, as playback does with getSong
-            let got: Vec<Value> = pick(&mut b, &pool, h, u, &similar, &cur, &kk, false, DAY, &mut rng)
+            let got: Vec<Value> = pick(&mut b, &pool, h, u, &similar, &kk, false, DAY, &mut rng)
                 .into_iter()
                 .map(|g| if super::bare(&g) { lib.get(g["id"].as_str().unwrap()).json.clone() } else { g })
                 .collect();
@@ -537,7 +537,7 @@ fn real_library() {
                 let kk = Knobs { batch: need as i32, ..k.clone() };
                 pool.extend(extra_ids(&b, &queue[..=idx], &queue[idx + 1..], &kk, DAY, &mut rng).into_iter().map(|id| json!({ "id": id })));
                 let (h, u) = queue.split_at(idx + 1);
-                let got: Vec<Value> = pick(&mut b, &pool, h, u, &ids, &lib_seed, &kk, false, DAY, &mut rng)
+                let got: Vec<Value> = pick(&mut b, &pool, h, u, &ids, &kk, false, DAY, &mut rng)
                     .into_iter()
                     .map(|g| if super::bare(&g) { songs[by_id[g["id"].as_str().unwrap()]].0.clone() } else { g })
                     .map(|mut g| {
@@ -705,8 +705,7 @@ fn server_library() {
                 pool.extend(random_genre(by_id[queue.last().unwrap()["id"].as_str().unwrap()], &mut rng));
                 pool.extend(extra_ids(&b, &queue[..=idx], &queue[idx + 1..], k, DAY, &mut rng).into_iter().map(|id| json!({ "id": id })));
                 let (h, u) = queue.split_at(idx + 1);
-                let (picked, weighed) = super::pick_weighed(&mut b, &pool, h, u, &ids, &lib_seed, k, false, DAY, &mut rng);
-                let rows = &weighed.rows;
+                let (picked, rows) = super::pick_weighed(&mut b, &pool, h, u, &ids, k, false, DAY, &mut rng);
                 let parts: HashMap<&str, String> = rows
                     .iter()
                     .map(|r| (r.id.as_str(), format!("total {:.2} = similar {:.2} fit {:.2} genre {:.2} lang {:.2} flow {:.2}", r.total, r.similar, r.fit, r.genre, r.lang, r.flow)))
@@ -717,7 +716,7 @@ fn server_library() {
                         let id = g["id"].as_str().unwrap();
                         let mut s = if super::bare(&g) { songs[by_id[id]].0.clone() } else { g.clone() };
                         s["dj"] = true.into();
-                        s["djWhy"] = format!("{} [{}; pool {} similar {}]", g["djWhy"].as_str().unwrap_or(""), parts[id], rows.len(), ids.len()).into();
+                        s["score"] = format!("{}; pool {} similar {}", parts[id], rows.len(), ids.len()).into();
                         s
                     })
                     .collect();
@@ -732,7 +731,7 @@ fn server_library() {
             idx += 1;
         }
         queue.truncate(steps);
-        queue.iter().map(|s| (by_id[s["id"].as_str().unwrap()], s["djWhy"].as_str().unwrap_or("").to_string())).collect()
+        queue.iter().map(|s| (by_id[s["id"].as_str().unwrap()], s["score"].as_str().unwrap_or("").to_string())).collect()
     };
     let tempo = |a: &Sound, b: &Sound| {
         let r = f64::from(b.bpm / a.bpm.max(1.0));

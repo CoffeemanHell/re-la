@@ -1695,11 +1695,11 @@ fn dj_picks_from_pool(t: &mut T) {
 }
 
 #[test]
-fn dj_picks_carry_why_and_keep_no_state_page() {
+fn dj_picks_say_no_reason_and_keep_no_state_page() {
     let mut t = T::new("dj-state");
     dj_picks_from_pool(&mut t);
     let q = t.c.snapshot().queue;
-    assert!(q[1..].iter().all(|s| !s["djWhy"].as_str().unwrap_or("").is_empty()), "{q:?}");
+    assert!(q.len() > 1 && q[1..].iter().all(|s| s["djWhy"].is_null()), "{q:?}");
     assert!(!t.c.ask(7, "djState", json!({})), "the DJ state page is gone");
 }
 

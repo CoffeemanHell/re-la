@@ -67,11 +67,6 @@ NowPlayingData {
                                     : qsTr("DJ %1 · %n DİNLEYİCİ", "", root.sw.listeners || 0).arg(root.w.up(root.sw.dj))
             }
             Mono { visible: root.live && !Subwave.online; text: qsTr("BAĞLANTI YOK"); color: App.theme.accent }
-            Mono { // why the DJ picked it
-                Layout.maximumWidth: parent.width; elide: Text.ElideRight
-                visible: !Player.station.id && !!root.cur.djWhy
-                text: DjKnobs.upper(root.cur.djWhy); color: App.theme.muted; font.pixelSize: 10
-            }
             RowLayout {
                 visible: !Player.station.id && !!root.cur.id
                 spacing: 12
