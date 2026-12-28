@@ -302,6 +302,11 @@ impl PlayerCore {
         }
     }
 
+    /// Songs are added here when the queue ends (see top_up).
+    pub(super) fn keeps_going(&self) -> bool {
+        self.opt("autoContinue") && self.repeat != 1 && !self.following()
+    }
+
     /// The queue never runs dry, also while skipping or paused: with fewer than 2 songs ahead the DJ adds a batch (the
     /// listener's "songs each time"), without DJ the queue is topped up to 2.
     fn top_up(&mut self) {
@@ -310,9 +315,7 @@ impl PlayerCore {
         if ahead < 2
             && self.online
             && !self.extending
-            && self.opt("autoContinue")
-            && self.repeat != 1
-            && !self.following()
+            && self.keeps_going()
             && self.clock_ms >= self.extend_retry
         {
             self.extend((want - ahead) as i32);

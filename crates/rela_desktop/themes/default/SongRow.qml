@@ -56,7 +56,7 @@ Item {
                 font.pointSize: Qt.application.font.pointSize * 0.9
             }
         }
-        Plain { text: row.w ? row.w.tag(row.song) : ""; color: palette.placeholderText; font.pointSize: Qt.application.font.pointSize * 0.8; visible: !hov.hovered }
+        Plain { text: row.w ? row.w.tag(row.song) : ""; color: palette.placeholderText; font.pointSize: Qt.application.font.pointSize * 0.8; visible: !row.inQueue && !hov.hovered } // the queue is narrow: the title gets the room
         Plain { text: row.w ? row.w.fmt(row.song.duration) : ""; color: palette.placeholderText; visible: !hov.hovered; Layout.preferredWidth: 40; horizontalAlignment: Text.AlignRight }
         Row {
             visible: hov.hovered
