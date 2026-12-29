@@ -16,7 +16,6 @@ use feel::Feel;
 use genres::{Genres, UserGenres};
 use index::{Index, Song};
 pub use knobs::Knobs;
-use serde::Serialize;
 use serde_json::Value;
 use session::Session;
 use std::collections::{HashMap, HashSet};
@@ -87,8 +86,16 @@ impl Parts {
     }
 }
 
-/// What a pick weighed for one song. Only tests read it: the app keeps none of it.
-#[derive(Serialize, Clone, Debug)]
+/// The picks, in the order they should play, and for the tests what was weighed for them.
+struct Weighed {
+    picks: Vec<Value>,
+    #[cfg(test)]
+    rows: Vec<Row>,
+}
+
+/// What a pick weighed for one song.
+#[cfg(test)]
+#[derive(serde::Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Row {
     pub id: String,
@@ -307,7 +314,7 @@ pub fn pick(
     day: u32,
     rng: &mut fastrand::Rng,
 ) -> Vec<Value> {
-    pick_weighed(brain, pool, history, upcoming, similar, k, searching, day, rng).0
+    pick_weighed(brain, pool, history, upcoming, similar, k, searching, day, rng).picks
 }
 
 /// `pick`, and what it weighed.
@@ -322,7 +329,7 @@ fn pick_weighed(
     searching: bool,
     day: u32,
     rng: &mut fastrand::Rng,
-) -> (Vec<Value>, Vec<Row>) {
+) -> Weighed {
     for m in history.iter().chain(upcoming) {
         // the copy taken when it was queued: older than what the index may know
         if brain.index.get(text(&m["id"])).is_none() {
@@ -347,7 +354,7 @@ fn weigh(
     searching: bool,
     day: u32,
     rng: &mut fastrand::Rng,
-) -> (Vec<Value>, Vec<Row>) {
+) -> Weighed {
     let ix = &brain.index;
     let tail = tail(ix, history, upcoming);
     let mut tmp = Session::default();
@@ -424,6 +431,12 @@ fn weigh(
         }
     }
     let temperature = if searching { SEARCH_TEMPERATURE } else { TEMPERATURE };
+    let after = |c: &C, prev: Option<&Song>| Parts {
+        flow: smooth * (prev.map_or(0.0, |p| flow(p, c.s)) + c.hold),
+        genre: genre_part(ix, &brain.genres, c.near_context, c.near_anchor, prev, c.s),
+        feel: feel.part(c.s, prev, &now, &moods),
+        ..c.fixed
+    };
     let mut used = vec![false; cands.len()];
     let mut parts: Vec<Parts> = cands.iter().map(|c| c.fixed).collect();
     let mut chosen: Vec<usize> = vec![];
@@ -431,9 +444,7 @@ fn weigh(
     // one song at a time, each after the one before: the flow is from song to song
     while chosen.len() < k.batch.max(0) as usize {
         for (i, c) in cands.iter().enumerate() {
-            parts[i].flow = smooth * (prev.map_or(0.0, |p| flow(p, c.s)) + c.hold);
-            parts[i].genre = genre_part(ix, &brain.genres, c.near_context, c.near_anchor, prev, c.s);
-            parts[i].feel = feel.part(c.s, prev, &now, &moods);
+            parts[i] = after(c, prev);
         }
         let ok = |i: usize| !used[i] && cands[i].artists.iter().all(|a| *per_artist.get(a).unwrap_or(&0) < k.artist_max);
         let idx: Vec<usize> = (0..cands.len()).filter(|&i| ok(i)).collect();
@@ -459,56 +470,41 @@ fn weigh(
         chosen.push(pick);
         prev = Some(cands[pick].s);
     }
-    // the rows show each pick's flow after the song before it, the others' after the last song before the picks
-    let mut final_parts: Vec<Parts> = cands.iter().map(|c| c.fixed).collect();
-    for (i, c) in cands.iter().enumerate() {
-        final_parts[i].flow = smooth * (tail.last().map_or(0.0, |p| flow(p, c.s)) + c.hold);
-        final_parts[i].genre = genre_part(ix, &brain.genres, c.near_context, c.near_anchor, tail.last().copied(), c.s);
-        final_parts[i].feel = feel.part(c.s, tail.last().copied(), &now, &moods);
+    Weighed {
+        picks: chosen.iter().map(|&i| cands[i].song.clone()).collect(),
+        // each pick's parts after the song before it, the others' after the last song before the picks
+        #[cfg(test)]
+        rows: cands
+            .iter()
+            .enumerate()
+            .map(|(i, c)| {
+                let place = chosen.iter().position(|&x| x == i);
+                let before = match place {
+                    Some(n) if n > 0 => Some(cands[chosen[n - 1]].s),
+                    _ => tail.last().copied(),
+                };
+                let p = after(c, before);
+                Row {
+                    id: c.s.id.clone(),
+                    title: text(&c.song["title"]).to_string(),
+                    artist: text(&c.song["artist"]).to_string(),
+                    total: p.total(),
+                    similar: p.similar,
+                    fit: p.fit,
+                    genre: p.genre,
+                    lang: p.lang,
+                    flow: p.flow,
+                    feel: p.feel,
+                    taste: p.taste,
+                    recent: p.recent,
+                    bpm: c.s.sound.map_or(f32::from(c.s.bpm), |x| x.bpm),
+                    energy: c.s.sound.map_or(-1.0, |x| x.energy),
+                    last_played_days: days_ago(c.s, day),
+                    picked: place.map(|n| n + 1),
+                }
+            })
+            .collect(),
     }
-    let mut before = tail.last().copied();
-    for &i in &chosen {
-        final_parts[i].flow = smooth * (before.map_or(0.0, |p| flow(p, cands[i].s)) + cands[i].hold);
-        final_parts[i].genre = genre_part(ix, &brain.genres, cands[i].near_context, cands[i].near_anchor, before, cands[i].s);
-        final_parts[i].feel = feel.part(cands[i].s, before, &now, &moods);
-        before = Some(cands[i].s);
-    }
-
-    let mut place: Vec<Option<usize>> = vec![None; cands.len()];
-    for (n, &i) in chosen.iter().enumerate() {
-        place[i] = Some(n + 1);
-    }
-    // the state page shows the best ROWS and every pick: enough to see why, cheap enough for every pick
-    const ROWS: usize = 200;
-    let mut order: Vec<usize> = (0..cands.len()).collect();
-    order.sort_by(|&a, &b| final_parts[b].total().total_cmp(&final_parts[a].total()));
-    let mut rows = Vec::with_capacity(ROWS.min(cands.len()) + chosen.len());
-    for (n, &i) in order.iter().enumerate() {
-        let c = &cands[i];
-        if n >= ROWS && place[i].is_none() {
-            continue;
-        }
-        let p = final_parts[i];
-        rows.push(Row {
-            id: c.s.id.clone(),
-            title: text(&c.song["title"]).to_string(),
-            artist: text(&c.song["artist"]).to_string(),
-            total: p.total(),
-            similar: p.similar,
-            fit: p.fit,
-            genre: p.genre,
-            lang: p.lang,
-            flow: p.flow,
-            feel: p.feel,
-            taste: p.taste,
-            recent: p.recent,
-            bpm: c.s.sound.map_or(f32::from(c.s.bpm), |x| x.bpm),
-            energy: c.s.sound.map_or(-1.0, |x| x.energy),
-            last_played_days: days_ago(c.s, day),
-            picked: place[i],
-        });
-    }
-    (chosen.iter().map(|&i| cands[i].song.clone()).collect(), rows)
 }
 
 /// Ids from the index worth adding to the pool, for when Navidrome's similar songs run short or are in another
@@ -929,7 +925,7 @@ mod tests {
         let history = vec![song("h", "Seed Song", "H", "Qqg")];
         let mut b = brain();
         let similar: Vec<String> = vec!["p0".into(), "p1".into()];
-        let (p, w) = pick_weighed(&mut b, &pool, &history, &[], &similar, &kn(0, 5), false, DAY, &mut fastrand::Rng::with_seed(6));
+        let Weighed { picks: p, rows: w } = pick_weighed(&mut b, &pool, &history, &[], &similar, &kn(0, 5), false, DAY, &mut fastrand::Rng::with_seed(6));
         assert_eq!(p.len(), 5);
         assert!(p.iter().all(|m| m["djWhy"].is_null()), "{p:?}");
         let rows = serde_json::to_value(&w).unwrap();
