@@ -216,20 +216,26 @@ async fn package(State(c): State<Ctx>, RawQuery(q): RawQuery, h: HeaderMap, body
         Ok(s) => s,
         Err(code) => return code.into_response(),
     };
-    let mut out = Vec::new();
-    for id in ids.iter().filter(|id| safe_id(id) && id.len() <= 255 && seen.contains(*id)) {
-        // one at a time: the scanner and other users get in between
-        let (wave, sound, gain) = {
-            let mut st = store.lock().unwrap();
-            let (_, sound, gain) = texts(&mut st, id, colours);
-            (st.read(id), sound, gain)
-        };
-        let wave = wave.as_deref().and_then(body_of).map(|b| if colours { b } else { levels_body(b) }).unwrap_or_default();
-        if !wave.is_empty() || !sound.is_empty() || !gain.is_empty() {
-            pack(&mut out, id, wave, &sound, &gain);
+    let store = store.clone();
+    // a file per song: not on the threads listening together runs on
+    let work = tokio::task::spawn_blocking(move || {
+        let mut out = Vec::new();
+        for id in ids.iter().filter(|id| safe_id(id) && id.len() <= 255 && seen.contains(*id)) {
+            // one at a time: the scanner and other users get in between
+            let (wave, sound, gain) = {
+                let mut st = store.lock().unwrap();
+                let (_, sound, gain) = texts(&mut st, id, colours);
+                (st.read(id), sound, gain)
+            };
+            let wave = wave.as_deref().and_then(body_of).map(|b| if colours { b } else { levels_body(b) }).unwrap_or_default();
+            if !wave.is_empty() || !sound.is_empty() || !gain.is_empty() {
+                pack(&mut out, id, wave, &sound, &gain);
+            }
         }
-    }
-    seal(&mut out);
+        seal(&mut out);
+        out
+    });
+    let Ok(out) = work.await else { return StatusCode::INTERNAL_SERVER_ERROR.into_response() };
     ([(header::CONTENT_TYPE, "application/octet-stream"), (header::CACHE_CONTROL, "private, no-store")], out).into_response()
 }
 
@@ -283,11 +289,14 @@ async fn gains(State(c): State<Ctx>, h: HeaderMap, body: axum::body::Bytes) -> R
         Ok(s) => s,
         Err(code) => return code.into_response(),
     };
-    let found: Vec<(String, (f32, Option<f32>))> = {
-        let mut st = store.lock().unwrap();
-        ids.into_iter().filter(|id| seen.contains(id)).filter_map(|id| st.gains(&id).map(|g| (id, g))).collect()
-    };
-    let out: serde_json::Map<String, Value> = found.into_iter().map(|(id, g)| (id, gain_json(g))).collect();
+    let store = store.clone();
+    // the first one after a start reads the albums' files: not on the threads listening together runs on
+    let work = tokio::task::spawn_blocking(move || {
+        // one at a time: the scanner and other users get in between
+        let gain = |id: String| store.lock().unwrap().gains(&id).map(|g| (id, gain_json(g)));
+        ids.into_iter().filter(|id| seen.contains(id)).filter_map(gain).collect::<serde_json::Map<String, Value>>()
+    });
+    let Ok(out) = work.await else { return StatusCode::INTERNAL_SERVER_ERROR.into_response() };
     json_answer(Value::Object(out).to_string())
 }
 

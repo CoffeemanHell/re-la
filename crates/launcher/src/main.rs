@@ -24,8 +24,6 @@ fn base() -> Option<PathBuf> {
     Some(root.join("re-la").join("app"))
 }
 
-/// This build's folder under base, unpacked if it is not there yet (under lock()). It appears whole or not at all:
-/// unpacked beside it under a name of its own, then renamed, so a start that dies midway leaves only that aside.
 /// Removes this build's folder (renamed aside first: an error if it is in use).
 fn set_aside(base: &Path) -> io::Result<()> {
     let aside = base.join(format!(".trash-{}-damaged", process::id()));
@@ -34,6 +32,8 @@ fn set_aside(base: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// This build's folder under base, unpacked if it is not there yet (under lock()). It appears whole or not at all:
+/// unpacked beside it under a name of its own, then renamed, so a start that dies midway leaves only that aside.
 fn unpack(base: &Path) -> io::Result<PathBuf> {
     let dir = base.join(ID);
     if dir.join(APP).is_file() {
@@ -74,9 +74,6 @@ fn lock(base: &Path) -> io::Result<fs::File> {
     Ok(f)
 }
 
-/// Removes the other builds under base, and what a start that crashed mid-unpack left. Each is first renamed aside and
-/// only then deleted: a build that is running keeps every file and goes at a later start, instead of losing the ones
-/// that happen not to be open. Under lock().
 /// A build (its id), one being unpacked (".<id>-<pid>") or one set aside (".trash-..."): what clean() may remove. Anything
 /// else under base is not the launcher's, and stays.
 fn ours(name: &str) -> bool {
@@ -93,6 +90,9 @@ fn ours(name: &str) -> bool {
             .is_some_and(|(i, pid)| id(i) && pid.parse::<u32>().is_ok())
 }
 
+/// Removes the other builds under base, and what a start that crashed mid-unpack left. Each is first renamed aside and
+/// only then deleted: a build that is running keeps every file and goes at a later start, instead of losing the ones
+/// that happen not to be open. Under lock().
 fn clean(base: &Path) {
     let Ok(entries) = fs::read_dir(base) else {
         return;

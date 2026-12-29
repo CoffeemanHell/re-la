@@ -3,7 +3,7 @@ use super::Key;
 use md5::{Digest, Md5};
 use serde_json::{Value, json};
 use std::collections::HashSet;
-use std::hash::BuildHasher;
+use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
@@ -32,6 +32,9 @@ pub struct Song {
     pub key: Key,
     /// "artist – title", for `re-with status`.
     pub title: String,
+    /// A hash of Navidrome's whole row: a repaired file mostly gets another one, its size alike or not (its length, its
+    /// bitrate). The Subsonic API doesn't tell a file's own time.
+    pub row: u64,
     /// Navidrome's album id ("" when none): an album's songs share one loudness gain.
     pub album: String,
 }
@@ -94,7 +97,8 @@ impl Navidrome {
                     (a, t) => t.or(a).unwrap_or_default().to_string(),
                 };
                 let album = s["albumId"].as_str().unwrap_or_default().to_string();
-                Some(Song { id: s["id"].as_str()?.to_string(), key, title, album })
+                let row = BuildHasherDefault::<DefaultHasher>::default().hash_one(s);
+                Some(Song { id: s["id"].as_str()?.to_string(), key, title, row, album })
             }).filter(|s: &Song| seen.insert(s.id.clone())));
             if n < PAGE {
                 return Some(all);

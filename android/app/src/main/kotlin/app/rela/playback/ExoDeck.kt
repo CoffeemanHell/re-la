@@ -23,10 +23,6 @@ import uniffi.rela.DeckFactory
 import uniffi.rela.DeckNote
 import uniffi.rela.DeckOut
 
-/**
- * One of the core's two decks: an ExoPlayer that only plays what it is told. The core calls from its own thread, so
- * every call hops to the main looper, where the player lives. Audio focus is the service's (two decks, one app).
- */
 /** The audio renderers; [float]: 32-bit float PCM to the AudioTrack where the device takes it. */
 @OptIn(UnstableApi::class)
 private fun renderers(context: Context, float: Boolean) = object : DefaultRenderersFactory(context) {
@@ -34,6 +30,10 @@ private fun renderers(context: Context, float: Boolean) = object : DefaultRender
         DefaultAudioSink.Builder(context).setEnableFloatOutput(float).setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams).build()
 }
 
+/**
+ * One of the core's two decks: an ExoPlayer that only plays what it is told. The core calls from its own thread, so
+ * every call hops to the main looper, where the player lives. Audio focus is the service's (two decks, one app).
+ */
 @OptIn(UnstableApi::class)
 class ExoDeck(context: Context, private val index: UInt, private val report: (UInt, DeckNote) -> Unit) : DeckOut {
     private val main = Handler(Looper.getMainLooper())

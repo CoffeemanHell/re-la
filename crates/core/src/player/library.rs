@@ -3,7 +3,7 @@
 //! Songs, albums, artists and playlists keep the server's own keys. The names, their arguments and answers are listed in
 //! docs/themes.md: keep the two in step.
 use super::state::PlayerCore;
-use crate::queue::{apply_rating, apply_star, id_of, shown_stations, shuffled, text};
+use crate::queue::{apply_rating, apply_star, id_of, public_url, shown_stations, shuffled, text};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
@@ -372,6 +372,20 @@ impl PlayerCore {
             _ => vec![],
         };
         then(self, songs)
+    }
+
+    /// The cover of an album (or of a song's album) as a link others may open, as large as the server gives it
+    /// (Navidrome: 1200 px, signed for that picture alone): cover_url's carries the login. done(None) without one.
+    pub fn public_cover(&mut self, id: String, done: impl FnOnce(Option<String>) + Send + 'static) {
+        if !self.is_online() {
+            return done(None);
+        }
+        let token = self.login.token.clone();
+        self.api("getAlbumInfo2", query(&[("id", &id)]), true, move |_, r| {
+            let link = r.map(|r| text(&r["albumInfo"]["largeImageUrl"]));
+            let holds = |l: &str| !token.is_empty() && percent_encoding::percent_decode_str(l).decode_utf8_lossy().contains(&token);
+            done(link.filter(|l| public_url(l) && !holds(l)));
+        });
     }
 
     /// All of an artist: albums by year, then name; songs by disc and track. An album that fails is left out.

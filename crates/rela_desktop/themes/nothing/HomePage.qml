@@ -44,7 +44,7 @@ HomeData {
                     }
                     ListView {
                         id: list
-                        Layout.fillWidth: true; Layout.preferredHeight: 226
+                        Layout.fillWidth: true; Layout.preferredHeight: Math.max(226, (Player.options.gridSize || 172) + 54) // AlbumCard's height
                         orientation: ListView.Horizontal
                         interactive: false
                         spacing: 20

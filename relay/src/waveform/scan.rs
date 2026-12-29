@@ -1,15 +1,16 @@
 //! Follows Navidrome's library scans: after each one (and at start) every song without a current waveform, sound or
 //! loudness is made, `workers` songs at a time (each downloaded once for all three); songs gone from the library lose
 //! theirs.
+use super::decode::Fault;
 use super::navidrome::{Account, Fetch, Navidrome};
 use super::sound::Sound;
 use super::{Store, decode, safe_id};
 use crate::status::{Phase, Progress, Working};
 use futures_util::StreamExt;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The longest one song's decode may take.
 const DECODE_LIMIT: Duration = Duration::from_secs(600);
@@ -26,6 +27,13 @@ pub struct WaveformConfig {
     pub workers: usize,
 }
 
+/// Songs whose file ffmpeg can't decode, by id: Navidrome's row of it then (`Song::row`), when, and why. Not fetched
+/// again until the row changes, `BROKEN_FOR` is over (a pass of its own then) or re-with starts anew.
+type Broken = Arc<Mutex<HashMap<String, (u64, tokio::time::Instant, String)>>>;
+
+/// A file repaired without a trace in Navidrome's row is found after this long.
+const BROKEN_FOR: Duration = Duration::from_secs(7 * 24 * 3600);
+
 /// Opens the folder and starts the scanner; the store is shared with the endpoint, `progress` with
 /// `re-with status`. Must run inside tokio.
 pub fn start(
@@ -35,11 +43,12 @@ pub fn start(
     progress: Arc<Mutex<Progress>>,
 ) -> std::io::Result<Arc<Mutex<Store>>> {
     let store = Arc::new(Mutex::new(Store::open(cfg.dir)?));
-    let nd = Navidrome::new(http, navidrome, cfg.account);
+    let nd = Arc::new(Navidrome::new(http, navidrome, cfg.account));
     let (s, ffmpeg, poll, workers) = (store.clone(), cfg.ffmpeg, cfg.poll, cfg.workers);
     progress.lock().unwrap().phase = Phase::Waiting;
     tokio::spawn(async move {
         let mut seen: Option<Option<String>> = None; // lastScan of the last whole pass; None: none yet
+        let broken = Broken::default();
         let mut rest = Phase::Waiting; // what the screen says between passes
         loop {
             let status = nd.scan_status().await;
@@ -57,9 +66,17 @@ pub fn start(
                     None => p.phase = Phase::Unreachable,
                 }
             }
+            {
+                let mut b = broken.lock().unwrap();
+                let n = b.len();
+                b.retain(|_, (_, at, _)| at.elapsed() < BROKEN_FOR);
+                if b.len() < n {
+                    seen = None; // tried again now, not only after Navidrome's next scan
+                }
+            }
             if let Some((false, last)) = status
                 && seen.as_ref() != Some(&last)
-                && pass(&nd, &s, &ffmpeg, workers, &last, &progress).await
+                && pass(&nd, &s, &ffmpeg, workers, &last, &progress, &broken).await
             {
                 seen = Some(last);
                 rest = progress.lock().unwrap().phase;
@@ -73,12 +90,13 @@ pub fn start(
 /// One pass over the library after the scan that ended at `last`. false: not done (no list, a scan started
 /// meanwhile, Navidrome went away), try again at the next poll.
 async fn pass(
-    nd: &Navidrome,
-    store: &Mutex<Store>,
+    nd: &Arc<Navidrome>,
+    store: &Arc<Mutex<Store>>,
     ffmpeg: &str,
     workers: usize,
     last: &Option<String>,
-    progress: &Mutex<Progress>,
+    progress: &Arc<Mutex<Progress>>,
+    broken: &Broken,
 ) -> bool {
     let set = |phase| progress.lock().unwrap().phase = phase;
     {
@@ -124,6 +142,10 @@ async fn pass(
             .cloned()
             .collect()
     };
+    let (skipped, todo): (Vec<_>, Vec<_>) = {
+        let b = broken.lock().unwrap();
+        todo.into_iter().partition(|s| b.get(&s.id).is_some_and(|(row, ..)| *row == s.row))
+    };
     if !todo.is_empty() {
         eprintln!("waveforms: {} songs to make", todo.len());
     }
@@ -135,17 +157,27 @@ async fn pass(
     };
     {
         let mut p = progress.lock().unwrap();
-        (p.phase, p.total, p.done, p.failed, p.sound_failed) = (Phase::Working, todo.len(), 0, 0, 0);
+        (p.phase, p.total, p.done, p.failed, p.sound_failed) = (Phase::Working, skipped.len() + todo.len(), 0, skipped.len(), 0);
+        p.last_error = skipped.last().and_then(|s| Some(format!("{}: {}", s.title, broken.lock().unwrap().get(&s.id)?.2)));
         (p.need_wave, p.need_sound, p.need_loud) = needs;
-        p.pass_start = Some(std::time::Instant::now());
+        p.pass_start = Some(Instant::now());
     }
     let work = store.lock().unwrap().work_dir();
-    let ctx = Ctx { nd, store, ffmpeg, progress, work: &work, stopping: Default::default() };
+    let ctx = Arc::new(Ctx { nd: nd.clone(), store: store.clone(), ffmpeg: ffmpeg.into(), progress: progress.clone(), work, broken: broken.clone(), stopping: Default::default() });
     // `workers` songs at once (each its own ffmpeg, niced). The first one that finds Navidrome gone stops the pass:
-    // no new song starts, the ones under way finish.
-    let mut runs = futures_util::stream::iter(todo).map(|song| ctx.one(song)).buffer_unordered(workers.max(1));
+    // no new song starts, the ones under way finish. Each is a task of its own: the samples are measured in here, which
+    // on one task would be one core for all of them.
+    let run = |song| {
+        let ctx = ctx.clone();
+        tokio::spawn(async move { ctx.one(song).await })
+    };
+    let mut runs = futures_util::stream::iter(todo).map(run).buffer_unordered(workers.max(1));
     let mut stop = None;
     while let Some(r) = runs.next().await {
+        let r = r.unwrap_or_else(|e| {
+            ctx.failed(e.to_string()); // a panic: that song's alone
+            Ok(())
+        });
         if let Err(s) = r {
             ctx.stopping.store(true, std::sync::atomic::Ordering::Relaxed);
             // Navidrome gone wins over downloads off: that pass is not done and must be tried again
@@ -181,16 +213,17 @@ enum Stop {
     Disabled,
 }
 
-struct Ctx<'a> {
-    nd: &'a Navidrome,
-    store: &'a Mutex<Store>,
-    ffmpeg: &'a str,
-    progress: &'a Mutex<Progress>,
-    work: &'a std::path::Path,
+struct Ctx {
+    nd: Arc<Navidrome>,
+    store: Arc<Mutex<Store>>,
+    ffmpeg: String,
+    progress: Arc<Mutex<Progress>>,
+    work: PathBuf,
+    broken: Broken,
     stopping: std::sync::atomic::AtomicBool,
 }
 
-impl Ctx<'_> {
+impl Ctx {
     fn step(&self, id: &str, step: &'static str) {
         if let Some(w) = self.progress.lock().unwrap().working.iter_mut().find(|w| w.id == id) {
             w.step = step;
@@ -208,15 +241,15 @@ impl Ctx<'_> {
         if self.stopping.load(std::sync::atomic::Ordering::Relaxed) {
             return Ok(()); // the pass is over: left for the next one
         }
-        let (store, ffmpeg) = (self.store, self.ffmpeg);
-        let w = Working { id: song.id.clone(), title: song.title.clone(), step: "download", started: std::time::Instant::now() };
+        let w = Working { id: song.id.clone(), title: song.title.clone(), step: "download", started: Instant::now() };
         self.progress.lock().unwrap().working.push(w);
-        let r = self.make(&song, store, ffmpeg).await;
+        let r = self.make(&song).await;
         self.progress.lock().unwrap().working.retain(|w| w.id != song.id);
         r
     }
 
-    async fn make(&self, song: &super::navidrome::Song, store: &Mutex<Store>, ffmpeg: &str) -> Result<(), Stop> {
+    async fn make(&self, song: &super::navidrome::Song) -> Result<(), Stop> {
+        let (store, ffmpeg) = (&self.store, self.ffmpeg.as_str());
         let file = self.work.join(&song.id);
         let (need_wave, need_sound, need_loud) = {
             let st = store.lock().unwrap();
@@ -228,8 +261,8 @@ impl Ctx<'_> {
             // its own result: a song whose sound can't be worked out still gets its waveform, and the other way round
             let made = match decode::sound(ffmpeg, &file, DECODE_LIMIT).await {
                 // nothing to hear (silence, a few seconds): kept as such, not tried again every pass
-                Err(e) if e == "no audio" => Ok(Sound { bpm: 0.0, key: 0, energy: -1.0, intro: -1.0, outro: -1.0, lufs: -70.0, steady: 0.0, print: [0.0; super::sound::PRINT] }),
-                r => r,
+                Err(Fault::File(e)) if e == "no audio" => Ok(Sound { bpm: 0.0, key: 0, energy: -1.0, intro: -1.0, outro: -1.0, lufs: -70.0, steady: 0.0, print: [0.0; super::sound::PRINT] }),
+                r => r.map_err(|e| e.to_string()),
             };
             if let Err(e) = made.and_then(|s| store.lock().unwrap().save_sound(&song.id, &song.key, &s).map_err(|e| e.to_string())) {
                 eprintln!("sound {}: {e}", song.id);
@@ -247,7 +280,7 @@ impl Ctx<'_> {
             }
             Ok(()) => {
                 self.step(&song.id, if need_wave { "waveform" } else { "loudness" });
-                match decode::native(ffmpeg, &file, need_wave, need_loud, DECODE_LIMIT).await {
+                let made = match decode::native(ffmpeg, &file, need_wave, need_loud, DECODE_LIMIT).await {
                     Ok((levels, loud)) => {
                         // its own result, as the sound's: a loudness that can't be saved still lets the waveform be
                         lost = match loud.map(|l| store.lock().unwrap().save_loud(&song.id, &song.key, &l)) {
@@ -265,10 +298,17 @@ impl Ctx<'_> {
                             }
                             return Ok(());
                         }
-                        levels.ok_or_else(|| "no audio".to_string())
+                        levels.ok_or_else(|| Fault::File("no audio".into()))
                     }
                     Err(e) => Err(e),
+                };
+                // a download that came short says nothing about the file
+                if let Err(Fault::File(why)) = &made
+                    && tokio::fs::metadata(&file).await.is_ok_and(|m| m.len() == song.key.size)
+                {
+                    self.broken.lock().unwrap().insert(song.id.clone(), (song.row, tokio::time::Instant::now(), why.clone()));
                 }
+                made.map_err(|e| e.to_string())
             }
             Err(Fetch::Unreachable(e)) => {
                 let _ = std::fs::remove_file(&file);

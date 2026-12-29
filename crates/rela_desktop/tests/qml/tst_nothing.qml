@@ -33,6 +33,7 @@ Item {
     Component { id: searchPage; SearchPage {} }
     Component { id: artistCard; ArtistCard { artist: ({ id: "ar1", name: "A", albumCount: 2 }) } }
     Component { id: genresPage; GenresPage {} }
+    Component { id: homePage; HomePage {} }
     Component { id: albumsPage; AlbumsPage {} }
     Component { id: albumPage; AlbumPage {} }
     Component { id: trackHeader; TrackHeader {} }
@@ -817,6 +818,16 @@ Item {
             mouseClick(F.text(t.contentItem, "AYARLAR"))
             tryVerify(() => F.text(t.contentItem, "GİZLİ") !== null)
             verify(!F.all(m.settingsDialog.contentItem, it => it.objectName === "cat_Birlikte dinle" && it.visible).length)
+        }
+        function test_home_strip_fits_big_cards() {
+            Player.options = { gridSize: 240 }
+            Player.replies = { albums: { items: [{ id: "al1", name: "A", artist: "B" }], more: false } }
+            page = make(homePage, {})
+            const lists = () => F.all(page, it => it instanceof ListView && it.orientation === ListView.Horizontal)
+            tryVerify(() => lists().length > 0 && lists()[0].count > 0)
+            const l = lists()[0], card = l.itemAtIndex(0)
+            tryVerify(() => l.height > 0) // laid out
+            verify(card.y + card.height <= l.height, "strip " + l.height + " card " + card.y + "+" + card.height)
         }
         function test_grid_size_option() {
             Player.options = { gridSize: 220 }

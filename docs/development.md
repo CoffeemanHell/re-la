@@ -17,7 +17,7 @@ re-la (Qt/QML + Rust core) ──wss──▶ Caddy /re-with ──▶ re-with (
 | `crates/proto` | Relay protocol v1 message types, shared by the relay and the core |
 | `crates/core` | The Rust core (no Qt): `sync` is the relay connection (online list, following, clock, commands), as a socket-free `SyncMachine` and the `SyncClient` that drives it; `subwave` is the SUB/WAVE listener API (parsing, and the client that detects, polls, fetches lyrics and hearts, follows requests); `player` is playback: `PlayerCore` decides everything (queue, two decks, crossfade, gapless, drift while listening together, reports and scrobbles, the DJ, stations, the saved queue) and is tested against a fake deck, `Player` runs it on its own thread with the relay and SUB/WAVE clients; `player/library.rs` is what the pages show and do (albums, search, playlists, favorites, …), asked for by name by both apps (`docs/themes.md` lists the names); plus the Subsonic client, settings (the desktop keeps them in an INI file as QSettings writes it, `ini.rs`; Android in a JSON file), the disk caches (covers, waveforms, songs; `player/offline.rs` fills the song cache and plays from it without the server) and the queue/DJ helpers |
 | `crates/mpv` | The desktop deck: one libmpv (libmpv2) per deck |
-| `crates/rela_desktop` | The desktop app (`re-la`). `main.rs`: single instance, QApplication, SIGTERM, the QML engine. The `Rela` QML module: `Player` (`qml/Player.qml`: the Rust `PlayerCore` plus `get`/`set`, whose `done` callbacks stay in JS, `copy` through a `TextEdit`, and the calls that take JS values as JSON), `Sync`, `Subwave` and `App` (theme tokens, theme list, build date; `app.rs` finds the themes) as singletons, and `qml/Shell.qml` (the theme's window, the tray, close to tray). All over the one player of the process (`hub.rs`); `image://cover/` (`covers.rs`), MPRIS on the session bus (`mpris.rs`, zbus), the KDE button-scroll filter (`wheel.rs`) |
+| `crates/rela_desktop` | The desktop app (`re-la`). `main.rs`: single instance, QApplication, SIGTERM, the QML engine. The `Rela` QML module: `Player` (`qml/Player.qml`: the Rust `PlayerCore` plus `get`/`set`, whose `done` callbacks stay in JS, `copy` through a `TextEdit`, and the calls that take JS values as JSON), `Sync`, `Subwave` and `App` (theme tokens, theme list, build date; `app.rs` finds the themes) as singletons, and `qml/Shell.qml` (the theme's window, the tray, close to tray). All over the one player of the process (`hub.rs`); `image://cover/` (`covers.rs`), MPRIS on the session bus (`mpris.rs`, zbus), Discord Rich Presence over the Discord app's local socket (`discord.rs`), the KDE button-scroll filter (`wheel.rs`) |
 | `crates/android` | The core for the Android app through UniFFI (`librela.so`, Kotlin package `uniffi.rela`): the same `Player` as the desktop, with the same calls; songs, replies and options cross as JSON text. The token, the salt and station passwords stay in Rust: Kotlin gets stream URLs only as a deck's `load`/`append` argument, and covers as bytes (`Core.cover`) |
 | `android/` | The Android app (Kotlin, Jetpack Compose, Material 3 Expressive; its icons are Material Symbols Rounded as `res/drawable/ic_<name>.xml`, `_fill` for the filled ones). `playback/`: the ExoPlayer decks the core drives (`ExoDeck`), the media session's facade player and the foreground service (`RelaService`); `core/`: the `re-la` singleton (the core and its state as flows), songs, lyrics; `ui/`: the screens, covers through Coil from `Core.cover` |
 | `relay/` | The relay, see [relay/README.md](../relay/README.md) |
@@ -43,6 +43,13 @@ QT_QPA_PLATFORM=offscreen QML_XHR_ALLOW_FILE_READ=1 XDG_CONFIG_HOME=$(mktemp -d)
 Debug switches: `RELA_AUDIO_LOG=1` prints what the audio output says about itself on each play; `RELA_AO=null`
 plays to no sound device (mpv's audio outputs to try instead of `pipewire,pulse,alsa,`), for a run without one;
 `RELA_WHEEL_LOG=1` prints every wheel event the button-scroll filter sees.
+
+### Discord
+
+`APP_ID` in `crates/rela_desktop/src/discord.rs` is re-la's application in
+[Discord's developer portal](https://discord.com/developers/applications). Its name there is what Discord says one listens
+to; `extras/discord/logo.png` and `pause.png` are uploaded there as the art assets `logo` and `pause`. While `APP_ID` is
+empty, re-la never looks for Discord.
 
 ### Translations
 

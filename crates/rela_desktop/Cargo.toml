@@ -18,7 +18,7 @@ cxx-qt = "0.10"
 cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
 cxx-qt-lib-extras = "0.10" # QApplication
 serde_json.workspace = true
-tokio = { workspace = true, features = ["rt", "signal"] }
+tokio = { workspace = true, features = ["rt", "signal", "io-util"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # MPRIS, on tokio (already here)
@@ -28,6 +28,9 @@ zbus = { version = "6", default-features = false, features = ["tokio", "service"
 windows-registry = "0.100" # the C++ app's settings, read once
 # media keys and the media flyout (SMTC)
 windows = { version = "0.62", features = ["Foundation", "Media", "Media_Playback", "Storage", "Storage_Streams", "Win32_Globalization", "Win32_System_WinRT"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 
 [build-dependencies]
 cxx-qt-build = "0.10"

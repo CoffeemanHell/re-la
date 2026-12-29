@@ -31,6 +31,7 @@ struct Lib {
     cut: Option<String>,   // download of this id breaks off in the middle (a file the disk can't read), Navidrome stays up
     listings: usize,       // of the transcoding profiles
     scan_on_list: bool,    // a scan starts while search3 is being read
+    length: u32,           // the songs' duration, as Navidrome read it
 }
 
 type Shared = Arc<Mutex<Lib>>;
@@ -81,7 +82,7 @@ async fn search3(State(l): State<Shared>, Query(q): Q) -> Response {
         .take(n)
         .take(if shifted { l.songs.len() - 1 } else { usize::MAX })
         .filter(|s| q["u"] != "ana" || !l.hidden.contains(&s.0))
-        .map(|(id, size, suffix)| json!({"id": id, "title": id, "size": (*size != NO_SIZE).then_some(size), "suffix": suffix, "albumId": "al"}))
+        .map(|(id, size, suffix)| json!({"id": id, "title": id, "size": (*size != NO_SIZE).then_some(size), "suffix": suffix, "albumId": "al", "duration": l.length}))
         .collect();
     ok(json!({"searchResult3": {"song": page}}))
 }
@@ -249,6 +250,80 @@ async fn new_scan_processes_new_and_removes_gone() {
         l.last_scan = "2026-11-22T11:00:00Z".into();
     }
     until(&dir, &["b", "c"]).await;
+}
+
+#[tokio::test]
+async fn a_broken_file_is_fetched_again_only_once_it_changes() {
+    let src = temp("broken-src");
+    let good = audio(&src, "flac", 0.25);
+    let lib = new_lib(&src, &[("a", "flac", 0.5)]);
+    {
+        let mut l = lib.lock().unwrap();
+        l.songs.push(("bad".into(), good.len() as u64, "flac".into()));
+        l.audio.insert("bad".into(), vec![0; good.len()]);
+        l.songs.push(("short".into(), good.len() as u64, "flac".into()));
+        l.audio.insert("short".into(), good[..4].to_vec()); // it came short: not the file's fault
+        l.songs.push(("gone".into(), 9, "flac".into())); // its download fails: asked for again
+    }
+    let base = navidrome(lib.clone()).await;
+    let dir = temp("broken").join("waveforms");
+    let cfg = WaveformConfig { dir: dir.clone(), account: account(), ffmpeg: "ffmpeg".into(), poll: Duration::from_millis(100), workers: 1 };
+    let progress = Arc::new(Mutex::new(re_with::status::Progress::default()));
+    let _store = start(cfg, reqwest::Client::new(), base, progress.clone()).unwrap();
+    let passed = async |scan: &str| {
+        for _ in 0..200 {
+            {
+                let p = progress.lock().unwrap();
+                if p.phase == re_with::status::Phase::Current && p.last_scan.as_deref() == Some(scan) {
+                    return (p.total, p.done, p.failed);
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("no pass after {scan}");
+    };
+    let (total, done, failed) = passed("2026-11-22T10:00:00Z").await;
+    assert_eq!((total, done, failed, lib.lock().unwrap().downloads), (4, 1, 3, 4));
+    {
+        let mut l = lib.lock().unwrap();
+        l.audio.insert("short".into(), good.clone());
+        l.last_scan = "2026-11-22T11:00:00Z".into();
+    }
+    let (total, done, failed) = passed("2026-11-22T11:00:00Z").await;
+    assert_eq!((total, done, failed), (3, 1, 2), "a skipped file still counts as failed");
+    assert_eq!(lib.lock().unwrap().downloads, 6, "only the ones whose download went wrong");
+    {
+        let mut l = lib.lock().unwrap();
+        l.songs.retain(|s| s.0 != "gone");
+        l.audio.insert("bad".into(), good); // repaired, its size as before
+        l.length = 1; // Navidrome can read it now too
+        l.last_scan = "2026-11-22T12:00:00Z".into();
+    }
+    let (_, done, failed) = passed("2026-11-22T12:00:00Z").await;
+    assert_eq!((done, failed), (1, 0));
+    until(&dir, &["a", "bad", "short"]).await;
+}
+
+#[tokio::test]
+async fn a_file_repaired_without_a_trace_is_found_after_a_week() {
+    let src = temp("week-src");
+    let lib = new_lib(&src, &[("a", "flac", 0.5)]);
+    let good = audio(&src, "flac", 0.25);
+    {
+        let mut l = lib.lock().unwrap();
+        l.songs.insert(0, ("bad".into(), good.len() as u64, "flac".into()));
+        l.audio.insert("bad".into(), vec![0; good.len()]);
+    }
+    let (dir, _store) = run("week", lib.clone()).await;
+    until(&dir, &["a"]).await;
+    tokio::time::sleep(Duration::from_millis(500)).await; // the pass is over
+    lib.lock().unwrap().audio.insert("bad".into(), good); // the same row, no new scan
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    until(&dir, &["a"]).await;
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(7 * 24 * 3600)).await;
+    tokio::time::resume();
+    until(&dir, &["a", "bad"]).await;
 }
 
 #[tokio::test]

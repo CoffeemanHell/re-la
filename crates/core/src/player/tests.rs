@@ -1119,6 +1119,7 @@ fn end_file_eof_advances_or_stops() {
     assert!(t.has("1 load s1 paused=true"), "{:?}", t.log());
     ev(&mut t, 1, DeckEvent::EndFile { reason: EndReason::Eof, error: String::new() });
     assert!(!t.c.snapshot().playing);
+    assert!(t.c.snapshot().over, "the last song stays, with nothing loaded");
     // repeat one: the same song again
     t.c.set_repeat(2);
     t.c.jump(0);
@@ -1555,6 +1556,34 @@ fn report_playback_gate_holds() {
     let calls = t.run(false, answers);
     assert!(has_call(&calls, "reportPlayback?mediaId=s0&mediaType=song&positionMs=5000&state=playing"), "{calls:?}");
     assert!(!has_call(&calls, "scrobble?id=s0&submission=false"), "the report is the now playing: {calls:?}");
+}
+
+/// What public_cover says for this getAlbumInfo2 answer, and whether the server was asked.
+fn public_cover(online: bool, url: &str) -> (Option<String>, bool) {
+    let mut t = T::new("public-cover");
+    t.c.online = online;
+    if online {
+        t.c.client = Some(Arc::new(crate::subsonic::Subsonic::new(t.c.login.clone())));
+    }
+    let got: Arc<Mutex<Option<Option<String>>>> = Arc::default();
+    let g = got.clone();
+    t.c.public_cover("al1".into(), move |u| *g.lock().unwrap() = Some(u));
+    let calls = t.run(true, |_, _| ok(json!({"albumInfo": {"smallImageUrl": "https://m.example.com/small", "largeImageUrl": url}})));
+    let got = got.lock().unwrap().clone().expect("an answer in every case");
+    (got, has_call(&calls, "getAlbumInfo2?id=al1"))
+}
+
+#[test]
+fn a_public_cover_has_no_login_and_is_on_the_internet() {
+    let link = "https://music.example.com/share/img/eyJ?size=1200";
+    assert_eq!(public_cover(true, link), (Some(link.into()), true));
+    assert_eq!(public_cover(true, "http://192.168.1.5:4533/share/img/eyJ?size=1200").0, None, "Discord can't open it");
+    assert_eq!(public_cover(true, "https://music.example.com/rest/getCoverArt?u=ana&t=t0ken&s=s4lt").0, None, "never the login");
+    for hidden in ["https://music.example.com/img/t0ken", "https://music.example.com/img?key=t%30ken"] {
+        assert_eq!(public_cover(true, hidden).0, None, "{hidden}");
+    }
+    assert_eq!(public_cover(true, "").0, None);
+    assert_eq!(public_cover(false, link), (None, false));
 }
 
 #[test]

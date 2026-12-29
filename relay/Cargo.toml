@@ -18,6 +18,7 @@ tokio = { workspace = true, features = ["process", "io-util", "fs"] }
 tower-http = { version = "0.7.1", default-features = false, features = ["compression-zstd"] }
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 tokio-tungstenite.workspace = true # the version axum 0.8 uses: one tungstenite in the build, not two
 
 [lints]

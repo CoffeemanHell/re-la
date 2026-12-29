@@ -1,5 +1,5 @@
 //! The Navidrome (Subsonic API) client: token login and calls.
-use crate::queue::{NO_SERVER, NOT_SUBSONIC, encode_query, failure_text, login_error, normalize_server};
+use crate::queue::{NO_SERVER, NOT_SUBSONIC, encode_query, failure_text, normalize_server};
 use md5::{Digest, Md5};
 use serde_json::{Map, Value, json};
 use std::time::Duration;
@@ -39,10 +39,6 @@ impl Failure {
     /// "<method>: <why>" for the status line; never the token or salt (pass them in `secrets`).
     pub fn status_text(&self, method: &str, secrets: &[&str]) -> String {
         format!("{method}: {}", failure_text(&self.message, self.http, &self.net_error, secrets))
-    }
-    /// What the login form says.
-    pub fn login_text(&self) -> String {
-        login_error(self.code, &self.message)
     }
 }
 

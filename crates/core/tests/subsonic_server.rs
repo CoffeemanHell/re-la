@@ -3,7 +3,7 @@ use axum::Router;
 use axum::extract::{Path, RawQuery, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
-use rela_core::queue::{NO_SERVER, NOT_SUBSONIC};
+use rela_core::queue::{NO_SERVER, NOT_SUBSONIC, login_error};
 use rela_core::subsonic::{Login, Subsonic};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -114,7 +114,7 @@ async fn subsonic_error_code_and_message() {
     let s = Subsonic::new(Login::from_password(&url, "a", "b").unwrap());
     let f = s.call("wrong", &[]).await.unwrap_err();
     assert_eq!((f.code, f.message.as_str()), (40, "Wrong username or password"));
-    assert_eq!(f.login_text(), "Kullanıcı adı ya da şifre yanlış.");
+    assert_eq!(login_error(f.code, &f.message), "Kullanıcı adı ya da şifre yanlış.");
     assert_eq!(f.status_text("wrong", &[]), "wrong: Wrong username or password");
 }
 
@@ -131,7 +131,7 @@ async fn no_server_and_not_subsonic() {
     let s = Subsonic::new(Login::from_password(&format!("http://{dead}"), "a", "b").unwrap());
     let d = s.call("ping", &[]).await.unwrap_err();
     assert_eq!((d.code, d.http), (NO_SERVER, 0));
-    assert_eq!(d.login_text(), "Sunucuya ulaşılamıyor.");
+    assert_eq!(login_error(d.code, &d.message), "Sunucuya ulaşılamıyor.");
 }
 
 #[tokio::test]
