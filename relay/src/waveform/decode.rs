@@ -136,14 +136,9 @@ async fn run(ffmpeg: &str, file: &Path, format: &[&str], mut take: impl FnMut(Fo
     Ok(())
 }
 
-/// Err: a short reason for the log ("timeout", "no audio" or ffmpeg's first error line). Past `limit` the
-/// ffmpeg process is killed.
-pub async fn levels(ffmpeg: &str, file: &Path, limit: Duration) -> Result<Levels, Fault> {
-    native(ffmpeg, file, true, false, limit).await?.0.ok_or_else(|| Fault::File("no audio".into()))
-}
-
 /// One decode at the file's own rate and channels for its levels with their colours and cutoff (`wave`) and its
 /// loudness (`loud`), each only if asked. Levels None: no audio; loudness None only if not asked (silence still has a peak, and no gain).
+/// Err: a short reason for the log ("timeout" or ffmpeg's first error line). Past `limit` the ffmpeg process is killed.
 pub async fn native(ffmpeg: &str, file: &Path, wave: bool, loud: bool, limit: Duration) -> Result<(Option<Levels>, Option<Loudness>), Fault> {
     let mut acc = wave.then(Accumulator::new);
     let (mut meter, mut spectrum): (Option<Meter>, Option<Spectrum>) = (None, None);
@@ -166,7 +161,7 @@ pub async fn native(ffmpeg: &str, file: &Path, wave: bool, loud: bool, limit: Du
     Ok((levels, loudness))
 }
 
-/// The song's sound; Err as for `levels`. The analysis itself runs off the async threads.
+/// The song's sound; Err as for `native`, or "no audio". The analysis itself runs off the async threads.
 pub async fn sound(ffmpeg: &str, file: &Path, limit: Duration) -> Result<Sound, Fault> {
     let rate = sound::RATE.to_string();
     let mut a = Analyzer::new();
@@ -203,10 +198,14 @@ mod tests {
 
     const LIMIT: Duration = Duration::from_secs(60);
 
+    async fn levels(file: &Path, limit: Duration) -> Result<Levels, Fault> {
+        Ok(native("ffmpeg", file, true, false, limit).await?.0.expect("audio"))
+    }
+
     #[tokio::test]
     async fn decodes_flac() {
         let d = dir("flac");
-        let l = levels("ffmpeg", &sine(&d, "x.flac"), LIMIT).await.unwrap();
+        let l = levels(&sine(&d, "x.flac"), LIMIT).await.unwrap();
         assert!(l.peaks[100..4000].iter().all(|&p| (125..=131).contains(&p)), "{:?}", &l.peaks[100..108]);
         let _ = std::fs::remove_dir_all(d);
     }
@@ -214,7 +213,7 @@ mod tests {
     #[tokio::test]
     async fn decodes_m4a_with_index_at_end() {
         let d = dir("m4a");
-        let l = levels("ffmpeg", &sine(&d, "x.m4a"), LIMIT).await.unwrap();
+        let l = levels(&sine(&d, "x.m4a"), LIMIT).await.unwrap();
         assert!(l.peaks[2000] > 100, "{}", l.peaks[2000]);
         let _ = std::fs::remove_dir_all(d);
     }
@@ -224,7 +223,7 @@ mod tests {
         let d = dir("garbage");
         let f = d.join("x.mp3");
         std::fs::write(&f, (0..1024u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8).collect::<Vec<_>>()).unwrap();
-        assert!(levels("ffmpeg", &f, LIMIT).await.is_err());
+        assert!(levels(&f, LIMIT).await.is_err());
         let _ = std::fs::remove_dir_all(d);
     }
 
@@ -232,7 +231,7 @@ mod tests {
     async fn timeout_kills() {
         let d = dir("timeout");
         let f = sine(&d, "x.flac");
-        assert_eq!(levels("ffmpeg", &f, Duration::from_nanos(1)).await, Err(Fault::Run("timeout".into())));
+        assert_eq!(levels(&f, Duration::from_nanos(1)).await, Err(Fault::Run("timeout".into())));
         let _ = std::fs::remove_dir_all(d);
     }
 

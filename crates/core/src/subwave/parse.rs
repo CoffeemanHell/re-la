@@ -112,11 +112,6 @@ pub fn sw_lyrics(r: &Value) -> Value {
     })
 }
 
-/// Index of the last line with start - offset <= elapsed; -1 before the first line.
-pub fn sw_line_at(lines: &[Value], elapsed_ms: i64, offset_ms: i64) -> i64 {
-    lines.iter().take_while(|l| l["start"].as_i64().unwrap_or(0) - offset_ms <= elapsed_ms).count() as i64 - 1
-}
-
 /// How far listeners sit behind the live edge (`stream.bufferSeconds`) in ms: 0 when missing or not a number,
 /// never negative, at most two minutes.
 pub fn sw_buffer_ms(np: &Value) -> i64 {
@@ -157,10 +152,6 @@ pub fn sw_request(r: &Value) -> Value {
 mod tests {
     use super::*;
     use serde_json::json;
-
-    fn lines(starts: &[i64]) -> Vec<Value> {
-        starts.iter().map(|s| json!({"start": s, "value": "x"})).collect()
-    }
 
     fn iso(s: &str) -> i64 {
         time::OffsetDateTime::parse(s, &time::format_description::well_known::Rfc3339).unwrap().unix_timestamp_nanos() as i64 / 1_000_000
@@ -233,13 +224,6 @@ mod tests {
         assert_eq!(mixed["synced"], false);
         let none = sw_lyrics(&json!({"songId": null, "lines": []}));
         assert!(none["songId"] == "" && none["lines"].as_array().unwrap().is_empty() && none["synced"] == false);
-    }
-
-    #[test]
-    fn current_line() {
-        let two = lines(&[1000, 5000]);
-        assert!(sw_line_at(&two, 500, 0) == -1 && sw_line_at(&two, 1000, 0) == 0 && sw_line_at(&two, 4999, 0) == 0);
-        assert!(sw_line_at(&two, 99999, 0) == 1 && sw_line_at(&two, 800, 200) == 0 && sw_line_at(&[], 100, 0) == -1);
     }
 
     // elapsed time on the server's clock
