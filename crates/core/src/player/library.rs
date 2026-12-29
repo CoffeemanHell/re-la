@@ -383,7 +383,8 @@ impl PlayerCore {
         let token = self.login.token.clone();
         self.api("getAlbumInfo2", query(&[("id", &id)]), true, move |_, r| {
             let link = r.map(|r| text(&r["albumInfo"]["largeImageUrl"]));
-            done(link.filter(|l| public_url(l) && (token.is_empty() || !l.contains(&token))));
+            let holds = |l: &str| !token.is_empty() && percent_encoding::percent_decode_str(l).decode_utf8_lossy().contains(&token);
+            done(link.filter(|l| public_url(l) && !holds(l)));
         });
     }
 

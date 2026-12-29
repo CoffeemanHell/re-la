@@ -26,6 +26,7 @@ const SETTLE: Duration = Duration::from_millis(300); // a song change comes in s
 const COVER_WAIT: Duration = Duration::from_secs(3); // then the song shows with the logo until its cover is known
 const GAP: Duration = Duration::from_secs(4); // Discord takes 5 updates in 20 s
 const RETRY: Duration = Duration::from_secs(15); // no Discord running
+const COVER_AGAIN: Duration = Duration::from_secs(60); // no cover came: asked again with the next change after this
 const ANSWER: Duration = Duration::from_secs(5);
 
 /// What plays, as Discord is told.
@@ -262,11 +263,14 @@ async fn show<P: AsyncRead + AsyncWrite + Unpin>(
     let mut conn: Option<Conn<P>> = None;
     let mut cover = (Cover::None, None::<String>);
     let mut asked: Option<Pin<Box<dyn Future<Output = Option<String>> + '_>>> = None;
+    let mut asked_at = Instant::now();
     let mut n = 0u64;
     loop {
         beside(&mut conn, sleep(SETTLE)).await;
         let Some(want) = rx.borrow().as_ref().map(|n| n.cover.clone()) else { return };
-        if want != cover.0 {
+        let again = cover.1.is_none() && asked.is_none() && asked_at.elapsed() >= COVER_AGAIN;
+        if want != cover.0 || again {
+            asked_at = Instant::now();
             asked = (want != Cover::None).then(|| Box::pin(image(want.clone())) as _);
             cover = (want, None);
             if let Some(a) = &mut asked
@@ -589,9 +593,11 @@ mod tests {
         rt.block_on(async {
             let pipes = Pipes::default();
             let (tx, rx) = watch::channel(None);
+            let failed = std::cell::Cell::new(false);
             let image = async |c: Cover| {
                 sleep(Duration::from_secs(cover_s)).await;
                 match c {
+                    Cover::Album(id) if id == "flaky" && !failed.replace(true) => None,
                     Cover::Album(id) => Some(format!("https://m/{id}")),
                     _ => None,
                 }
@@ -634,6 +640,22 @@ mod tests {
             assert_eq!(d.activity().await["assets"]["large_image"], "logo");
             assert_eq!(d.activity().await["assets"]["large_image"], "https://m/al1");
             assert!(d.quiet(60).await);
+        });
+    }
+
+    #[test]
+    fn a_failed_cover_is_asked_for_again_but_not_at_once() {
+        beside_run(0, async |tx, pipes| {
+            let mut d = discord(pipes);
+            let song = |title: &str| Some(Now { title: title.into(), cover: Cover::Album("flaky".into()), ..song(true) });
+            tx.send(song("one")).unwrap();
+            d.greet().await;
+            assert_eq!(d.activity().await["assets"]["large_image"], "logo");
+            tx.send(song("two")).unwrap();
+            assert_eq!(d.activity().await["assets"]["large_image"], "logo", "too soon");
+            sleep(COVER_AGAIN).await;
+            tx.send(song("three")).unwrap();
+            assert_eq!(d.activity().await["assets"]["large_image"], "https://m/flaky");
         });
     }
 

@@ -358,14 +358,15 @@ pub fn similar_append(queue: &[Value], similar: &[Value]) -> Vec<Value> {
 
 /// On this machine or the LAN: nobody outside can open it.
 fn local(u: &url::Url) -> bool {
+    let v4 = |ip: std::net::Ipv4Addr| ip.is_loopback() || ip.is_private() || ip.is_link_local();
     match u.host() {
         None => true,
-        Some(url::Host::Ipv4(ip)) => ip.is_loopback() || ip.is_private() || ip.is_link_local(),
+        Some(url::Host::Ipv4(ip)) => v4(ip),
         Some(url::Host::Ipv6(ip)) => {
             ip.is_loopback()
                 || (ip.segments()[0] & 0xfe00) == 0xfc00 // unique local
                 || (ip.segments()[0] & 0xffc0) == 0xfe80 // link local
-                || ip.to_ipv4_mapped().is_some_and(|v4| v4.is_loopback() || v4.is_private())
+                || ip.to_ipv4_mapped().is_some_and(v4)
         }
         Some(url::Host::Domain(d)) => {
             let d = d.trim_end_matches('.').to_ascii_lowercase();
@@ -374,10 +375,15 @@ fn local(u: &url::Url) -> bool {
     }
 }
 
-/// A link others may get and can open: on the internet, without a user name or password in it.
+/// A link others may get and can open: on the internet, without a login in it (before the host, or as the Subsonic
+/// API's or a station's parameters).
 pub fn public_url(link: &str) -> bool {
-    url::Url::parse(link)
-        .is_ok_and(|u| matches!(u.scheme(), "http" | "https") && !local(&u) && u.username().is_empty() && u.password().is_none())
+    url::Url::parse(link).is_ok_and(|u| {
+        let login = !u.username().is_empty()
+            || u.password().is_some()
+            || u.query_pairs().any(|(k, _)| ["u", "p", "t", "s", "apiKey", "auth"].contains(&&*k));
+        matches!(u.scheme(), "http" | "https") && !local(&u) && !login
+    })
 }
 
 /// The status line for a plain-http server outside the local network: the login token travels readable and can be
@@ -646,7 +652,9 @@ mod tests {
         for open in ["https://music.example.com/share/img/x?size=1200", "http://203.0.113.7:4533/x"] {
             assert!(public_url(open), "{open}");
         }
-        for closed in ["http://10.0.0.2:4533/x", "https://nas.local/x", "http://localhost/x", "https://u:p@example.com/x", "ftp://example.com/x", ""] {
+        for closed in ["http://10.0.0.2:4533/x", "https://nas.local/x", "http://localhost/x", "https://u:p@example.com/x", "ftp://example.com/x", "",
+            "http://169.254.1.2/x", "http://[::ffff:169.254.1.2]/x", "http://[::ffff:10.0.0.2]/x",
+            "https://example.com/x?u=ana&p=secret", "https://example.com/x?size=9&%74=abc", "https://example.com/x?auth=pw"] {
             assert!(!public_url(closed), "{closed}");
         }
         assert_eq!(login_error(NO_SERVER, ""), "Sunucuya ulaşılamıyor.");

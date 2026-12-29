@@ -1579,6 +1579,9 @@ fn a_public_cover_has_no_login_and_is_on_the_internet() {
     assert_eq!(public_cover(true, link), (Some(link.into()), true));
     assert_eq!(public_cover(true, "http://192.168.1.5:4533/share/img/eyJ?size=1200").0, None, "Discord can't open it");
     assert_eq!(public_cover(true, "https://music.example.com/rest/getCoverArt?u=ana&t=t0ken&s=s4lt").0, None, "never the login");
+    for hidden in ["https://music.example.com/img/t0ken", "https://music.example.com/img?key=t%30ken"] {
+        assert_eq!(public_cover(true, hidden).0, None, "{hidden}");
+    }
     assert_eq!(public_cover(true, "").0, None);
     assert_eq!(public_cover(false, link), (None, false));
 }

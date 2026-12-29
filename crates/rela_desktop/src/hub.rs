@@ -138,9 +138,9 @@ pub fn player() -> &'static Player {
             });
             rela_mpv::mpv_deck(i, sink, &ao)
         };
+        crate::discord::start(); // before the player: its first events are not sent again
         let p = Player::new(settings().clone(), cache_dir(), data_dir(), false, deck, Arc::new(Front));
         crate::mpris::start(cache_dir());
-        crate::discord::start();
         p
     })
 }
