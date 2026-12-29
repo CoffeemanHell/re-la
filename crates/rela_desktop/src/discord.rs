@@ -281,10 +281,6 @@ async fn show<P: AsyncRead + AsyncWrite + Unpin>(
             }
         }
         beside(&mut conn, sleep_until(*last + GAP)).await;
-        let Some(now) = rx.borrow_and_update().clone() else { return };
-        if now.cover != cover.0 {
-            continue; // another song by now
-        }
         if conn.is_none() {
             if let Some(pipe) = connect().await {
                 conn = Conn::open(pipe).await.inspect_err(|e| eprintln!("discord: {e}")).ok();
@@ -293,6 +289,11 @@ async fn show<P: AsyncRead + AsyncWrite + Unpin>(
                 sleep(RETRY).await;
                 continue;
             }
+        }
+        // read once connected: the song may change meanwhile
+        let Some(now) = rx.borrow_and_update().clone() else { return };
+        if now.cover != cover.0 {
+            continue; // another song by now
         }
         if let Some(c) = &mut conn {
             n += 1;
@@ -628,6 +629,18 @@ mod tests {
             let off = Instant::now();
             tx.send(None).unwrap();
             assert!(d.closed().await && off.elapsed() < Duration::from_millis(50), "{:?}", off.elapsed());
+        });
+    }
+
+    #[test]
+    fn a_song_change_during_the_handshake_is_the_one_shown() {
+        beside_run(0, async |tx, pipes| {
+            let mut d = discord(pipes);
+            tx.send(Some(song(true))).unwrap();
+            assert_eq!(d.raw().await.0, HANDSHAKE);
+            tx.send(Some(Now { title: "two".into(), ..song(true) })).unwrap();
+            d.c.send(FRAME, br#"{"cmd":"DISPATCH","evt":"READY"}"#).await.unwrap();
+            assert_eq!(d.activity().await["details"], "two");
         });
     }
 
