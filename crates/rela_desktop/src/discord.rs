@@ -20,7 +20,7 @@ use tokio::time::{Instant, sleep, sleep_until, timeout};
 
 /// re-la's application in Discord's developer portal (public, not a secret). Its name is what one "listens to"; its art
 /// assets are "logo" and "pause" (extras/discord). Empty: Discord is never looked for.
-const APP_ID: &str = "";
+const APP_ID: &str = "1587523114609410211";
 
 const SETTLE: Duration = Duration::from_millis(300); // a song change comes in several steps
 const COVER_WAIT: Duration = Duration::from_secs(3); // then the song shows with the logo until its cover is known
