@@ -197,7 +197,7 @@ pub fn view(v: &Value) -> View {
         "empty" => ("duruyor: Navidrome hiç şarkı göstermiyor; re-with hesabının kütüphane iznine bak (diskteki analizler duruyor)", Tone::Bad),
         "downloads-off" => ("duruyor: Navidrome'da indirme kapalı (EnableDownloads)", Tone::Bad),
         "current" if failed + sound_failed > 0 => {
-            ("tur bitti, bazı şarkılar yapılamadı (aşağıda); Navidrome yeniden tarayınca yeniden denenir", Tone::Warn)
+            ("tur bitti, bazı şarkılar yapılamadı (aşağıda); Navidrome yeniden tarayınca yeniden denenir, bozuk dosyalar ancak değişince", Tone::Warn)
         }
         "current" => ("güncel: her şarkı hazır; Navidrome yeniden tarayınca değişenler işlenir", Tone::Good),
         _ => ("kapalı (dalga formu ayarı yok)", Tone::Plain),

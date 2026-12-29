@@ -252,6 +252,50 @@ async fn new_scan_processes_new_and_removes_gone() {
 }
 
 #[tokio::test]
+async fn a_broken_file_is_fetched_again_only_once_it_changes() {
+    let src = temp("broken-src");
+    let lib = new_lib(&src, &[("a", "flac", 0.5)]);
+    {
+        let mut l = lib.lock().unwrap();
+        l.songs.push(("bad".into(), 9, "flac".into()));
+        l.audio.insert("bad".into(), b"not audio".to_vec());
+        l.songs.push(("gone".into(), 9, "flac".into())); // its download fails: asked for again
+    }
+    let base = navidrome(lib.clone()).await;
+    let dir = temp("broken").join("waveforms");
+    let cfg = WaveformConfig { dir: dir.clone(), account: account(), ffmpeg: "ffmpeg".into(), poll: Duration::from_millis(100), workers: 1 };
+    let progress = Arc::new(Mutex::new(re_with::status::Progress::default()));
+    let _store = start(cfg, reqwest::Client::new(), base, progress.clone()).unwrap();
+    let passed = async |scan: &str| {
+        for _ in 0..200 {
+            {
+                let p = progress.lock().unwrap();
+                if p.phase == re_with::status::Phase::Current && p.last_scan.as_deref() == Some(scan) {
+                    return (p.total, p.done, p.failed);
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("no pass after {scan}");
+    };
+    let (total, done, failed) = passed("2026-11-22T10:00:00Z").await;
+    assert_eq!((total, done, failed, lib.lock().unwrap().downloads), (3, 1, 2, 3));
+    lib.lock().unwrap().last_scan = "2026-11-22T11:00:00Z".into();
+    let (total, done, failed) = passed("2026-11-22T11:00:00Z").await;
+    assert_eq!((total, done, failed), (2, 0, 2), "a skipped file still counts as failed");
+    assert_eq!(lib.lock().unwrap().downloads, 4, "only the one whose download failed");
+    {
+        let mut l = lib.lock().unwrap();
+        l.songs.retain(|s| s.0 == "a");
+        song(&mut l, &src, "bad", "flac", 0.25); // the file was replaced
+        l.last_scan = "2026-11-22T12:00:00Z".into();
+    }
+    let (_, done, failed) = passed("2026-11-22T12:00:00Z").await;
+    assert_eq!((done, failed), (1, 0));
+    until(&dir, &["a", "bad"]).await;
+}
+
+#[tokio::test]
 async fn no_rescan_while_scanning_or_same_last_scan() {
     let src = temp("quiet-src");
     let lib = new_lib(&src, &[("a", "flac", 0.5)]);

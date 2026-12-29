@@ -12,6 +12,22 @@ use std::time::Duration;
 use tokio::io::AsyncReadExt;
 use tokio::process::{Child, Command};
 
+/// Why a song could not be worked out.
+#[derive(Debug, PartialEq)]
+pub enum Fault {
+    /// its file: the same one fails again
+    File(String),
+    /// this run (a timeout, no ffmpeg): worth another try
+    Run(String),
+}
+
+impl std::fmt::Display for Fault {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (Fault::File(why) | Fault::Run(why)) = self;
+        f.write_str(why)
+    }
+}
+
 fn spawn(ffmpeg: &str, file: &Path, format: &[&str]) -> std::io::Result<Child> {
     let run = |nice: bool| {
         let mut c = if nice {
@@ -62,8 +78,8 @@ fn wav_header(b: &[u8]) -> Option<(Format, usize)> {
 }
 
 /// Streams the decoded samples to `take` with their format; Err: ffmpeg's first error line.
-async fn run(ffmpeg: &str, file: &Path, format: &[&str], mut take: impl FnMut(Format, &[f32])) -> Result<(), String> {
-    let mut child = spawn(ffmpeg, file, format).map_err(|e| format!("ffmpeg: {e}"))?;
+async fn run(ffmpeg: &str, file: &Path, format: &[&str], mut take: impl FnMut(Format, &[f32])) -> Result<(), Fault> {
+    let mut child = spawn(ffmpeg, file, format).map_err(|e| Fault::Run(format!("ffmpeg: {e}")))?;
     let mut err = child.stderr.take().expect("piped");
     // read alongside stdout: a chatty ffmpeg must not block on a full stderr pipe
     let errors = tokio::spawn(async move {
@@ -84,7 +100,7 @@ async fn run(ffmpeg: &str, file: &Path, format: &[&str], mut take: impl FnMut(Fo
     let mut samples = Vec::with_capacity(buf.len() / 4);
     let mut fmt = None;
     loop {
-        let n = out.read(&mut buf[have..]).await.map_err(|e| format!("read: {e}"))?;
+        let n = out.read(&mut buf[have..]).await.map_err(|e| Fault::Run(format!("read: {e}")))?;
         if n == 0 {
             break;
         }
@@ -97,7 +113,7 @@ async fn run(ffmpeg: &str, file: &Path, format: &[&str], mut take: impl FnMut(Fo
                     have -= at;
                     *fmt.insert(f)
                 }
-                None if have == buf.len() => return Err("ffmpeg: no WAV header".into()),
+                None if have == buf.len() => return Err(Fault::Run("ffmpeg: no WAV header".into())),
                 None => continue,
             },
         };
@@ -108,24 +124,27 @@ async fn run(ffmpeg: &str, file: &Path, format: &[&str], mut take: impl FnMut(Fo
         buf.copy_within(whole..have, 0); // a sample split across reads waits for its other bytes
         have -= whole;
     }
-    let status = child.wait().await.map_err(|e| format!("ffmpeg: {e}"))?;
+    let status = child.wait().await.map_err(|e| Fault::Run(format!("ffmpeg: {e}")))?;
     let errors = errors.await.unwrap_or_default();
     if !status.success() {
         let line = String::from_utf8_lossy(&errors).lines().next().unwrap_or_default().trim().to_string();
-        return Err(if line.is_empty() { format!("ffmpeg {status}") } else { line });
+        let why = if line.is_empty() { format!("ffmpeg {status}") } else { line };
+        // killed, or `nice` found no ffmpeg to run (125 to 127): not the file's fault
+        let ran = status.code().is_some_and(|c| !(125..=127).contains(&c));
+        return Err(if ran { Fault::File(why) } else { Fault::Run(why) });
     }
     Ok(())
 }
 
 /// Err: a short reason for the log ("timeout", "no audio" or ffmpeg's first error line). Past `limit` the
 /// ffmpeg process is killed.
-pub async fn levels(ffmpeg: &str, file: &Path, limit: Duration) -> Result<Levels, String> {
-    native(ffmpeg, file, true, false, limit).await?.0.ok_or_else(|| "no audio".to_string())
+pub async fn levels(ffmpeg: &str, file: &Path, limit: Duration) -> Result<Levels, Fault> {
+    native(ffmpeg, file, true, false, limit).await?.0.ok_or_else(|| Fault::File("no audio".into()))
 }
 
 /// One decode at the file's own rate and channels for its levels with their colours and cutoff (`wave`) and its
 /// loudness (`loud`), each only if asked. Levels None: no audio; loudness None only if not asked (silence still has a peak, and no gain).
-pub async fn native(ffmpeg: &str, file: &Path, wave: bool, loud: bool, limit: Duration) -> Result<(Option<Levels>, Option<Loudness>), String> {
+pub async fn native(ffmpeg: &str, file: &Path, wave: bool, loud: bool, limit: Duration) -> Result<(Option<Levels>, Option<Loudness>), Fault> {
     let mut acc = wave.then(Accumulator::new);
     let (mut meter, mut spectrum): (Option<Meter>, Option<Spectrum>) = (None, None);
     let take = |f: Format, s: &[f32]| {
@@ -138,7 +157,7 @@ pub async fn native(ffmpeg: &str, file: &Path, wave: bool, loud: bool, limit: Du
         }
     };
     let done = tokio::time::timeout(limit, run(ffmpeg, file, &[], take)).await;
-    done.unwrap_or_else(|_| Err("timeout".into()))?;
+    done.unwrap_or_else(|_| Err(Fault::Run("timeout".into())))?;
     let loudness = loud.then(|| meter.map(Meter::finish).unwrap_or_default());
     let mut levels = acc.and_then(Accumulator::finish);
     if let (Some(l), Some(s)) = (levels.as_mut(), spectrum) {
@@ -148,12 +167,12 @@ pub async fn native(ffmpeg: &str, file: &Path, wave: bool, loud: bool, limit: Du
 }
 
 /// The song's sound; Err as for `levels`. The analysis itself runs off the async threads.
-pub async fn sound(ffmpeg: &str, file: &Path, limit: Duration) -> Result<Sound, String> {
+pub async fn sound(ffmpeg: &str, file: &Path, limit: Duration) -> Result<Sound, Fault> {
     let rate = sound::RATE.to_string();
     let mut a = Analyzer::new();
     let done = tokio::time::timeout(limit, run(ffmpeg, file, &["-ac", "2", "-ar", &rate], |_, s| a.push(s))).await;
-    done.unwrap_or_else(|_| Err("timeout".into()))?;
-    tokio::task::spawn_blocking(move || a.finish()).await.map_err(|e| e.to_string())?.ok_or_else(|| "no audio".to_string())
+    done.unwrap_or_else(|_| Err(Fault::Run("timeout".into())))?;
+    tokio::task::spawn_blocking(move || a.finish()).await.map_err(|e| Fault::Run(e.to_string()))?.ok_or_else(|| Fault::File("no audio".into()))
 }
 
 #[cfg(test)]
@@ -213,7 +232,7 @@ mod tests {
     async fn timeout_kills() {
         let d = dir("timeout");
         let f = sine(&d, "x.flac");
-        assert_eq!(levels("ffmpeg", &f, Duration::from_nanos(1)).await, Err("timeout".to_string()));
+        assert_eq!(levels("ffmpeg", &f, Duration::from_nanos(1)).await, Err(Fault::Run("timeout".into())));
         let _ = std::fs::remove_dir_all(d);
     }
 
