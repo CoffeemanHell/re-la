@@ -140,6 +140,7 @@ pub fn player() -> &'static Player {
         };
         let p = Player::new(settings().clone(), cache_dir(), data_dir(), false, deck, Arc::new(Front));
         crate::mpris::start(cache_dir());
+        crate::discord::start();
         p
     })
 }
@@ -170,6 +171,7 @@ struct Front;
 
 impl PlayerListener for Front {
     fn on_player(&self, changes: Changes, snapshot: PlayerSnapshot) {
+        crate::discord::player(&snapshot);
         crate::mpris::send(Event::Player { position: changes.position, snapshot: Box::new(snapshot.clone()) });
         if changes.status || changes.options {
             let state = crate::gate::State::from(&snapshot);
@@ -182,10 +184,12 @@ impl PlayerListener for Front {
         to(&PLAYER_QT, move |o| o.replied(id as i32, QString::from(json.as_str()), call));
     }
     fn on_sync(&self, event: SyncEvent, snapshot: SyncSnapshot) {
+        crate::discord::sync(&snapshot);
         crate::mpris::send(Event::CanControl(snapshot.can_control));
         to(&SYNC_QT, move |o| crate::sync::deliver(o, event, snapshot));
     }
     fn on_subwave(&self, event: SubwaveEvent, snapshot: SubwaveSnapshot) {
+        crate::discord::subwave(&snapshot);
         crate::mpris::send(Event::Subwave(Box::new(snapshot.clone())));
         to(&SUBWAVE_QT, move |o| crate::subwave::deliver(o, event, snapshot));
     }

@@ -43,6 +43,14 @@ While a SUB/WAVE station plays, re-la also tells Navidrome what is on air for **
 
 Hearts and requests go out from your own connection, so they are counted for you, not for the person you listen with.
 
+## Discord
+
+With **Discord'da göster** on (Settings → Scrobble; off by default, desktop only) the Discord app on the same computer shows what you play: cover, song, artist, album and a time bar. While paused it says so, with the place in the song. While listening together it says how many you are, never who. A radio station shows by its name, a SUB/WAVE station with the real song. It goes away when the queue ends, when you switch it off and when you quit re-la.
+
+- **Nothing shows:** Discord must be the desktop app, not the browser, with its activity sharing on (User Settings → Activity Privacy). A Discord opened after re-la is found within 15 seconds; changes show within a few.
+- **The re-la logo in place of the cover:** Discord loads the cover from your Navidrome, so the server must be reachable from the internet (`ND_BASEURL` set to its public address when it is behind a proxy). The link holds the server's address and a signature for that one picture, not your login.
+- **The song shows twice:** Navidrome's own Discord plugin is on too; keep one.
+
 ## Without the server
 
 With a size limit set (settings, **Önbellek**; on Android **Veri ve depolama**) re-la keeps songs on disk: the next ones in the queue (**Önden inen** says how many) and each song that counted as played. When the limit is reached, the one not heard for the longest time goes. If the server can't be reached at start, re-la opens with the last queue and plays the songs it has; it keeps trying to connect. Plays made meanwhile are not counted on the server. A song you jump to yourself is loaded twice, once for playing and once for the disk.

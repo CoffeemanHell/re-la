@@ -119,6 +119,7 @@ pub struct PlayerSnapshot {
     pub index: i64,
     pub current: Value,
     pub playing: bool,
+    pub over: bool, // the queue ended (or its last song did not open): current stays, nothing is loaded
     pub crossfade: i64,
     pub exclusive: bool,
     pub dj: bool,
@@ -249,6 +250,7 @@ pub(crate) fn default_options() -> Map<String, Value> {
         "autoContinue": true, // queue end: add songs (dj picks how)
         "scrobble": true,     // report plays
         "nowPlaying": true,   // report what is playing now
+        "discord": false,     // the desktop: what plays, in the Discord app on the same computer
         // the Android app's look (only these keys are read back at start; the desktop ignores them)
         "amoled": false,
         "gridColumns": 2,
@@ -553,6 +555,7 @@ impl PlayerCore {
             index: self.idx,
             current: if self.valid(self.idx) { self.queue[self.idx as usize].clone() } else { json!({}) },
             playing: self.playing,
+            over: self.over(),
             crossfade: self.xfade,
             exclusive: self.exclusive,
             dj: self.dj,
@@ -660,6 +663,11 @@ impl PlayerCore {
 
     pub(super) fn timer(&mut self, ms: u64, then: impl FnOnce(&mut PlayerCore) + Send + 'static) {
         self.jobs.push(Job::Timer { ms, then: Box::new(then) });
+    }
+
+    /// The queue's end, or a last song that did not open: it stays current.
+    pub(super) fn over(&self) -> bool {
+        self.decks[self.cur].id.is_empty() && !self.playing
     }
 
     pub(super) fn position(&self) -> f64 {

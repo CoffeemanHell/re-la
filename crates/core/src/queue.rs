@@ -356,11 +356,9 @@ pub fn similar_append(queue: &[Value], similar: &[Value]) -> Vec<Value> {
     similar.iter().filter(|s| !id_of(s).is_empty() && have.insert(id_of(s).to_string())).cloned().collect()
 }
 
-/// The status line for a plain-http server outside the local network: the login token travels readable and can be
-/// reused by anyone on the way. "" for https and for addresses on this machine or the LAN.
-pub fn plain_http_warning(server: &str) -> String {
-    let Ok(u) = url::Url::parse(server) else { return String::new() };
-    let local = match u.host() {
+/// On this machine or the LAN: nobody outside can open it.
+fn local(u: &url::Url) -> bool {
+    match u.host() {
         None => true,
         Some(url::Host::Ipv4(ip)) => ip.is_loopback() || ip.is_private() || ip.is_link_local(),
         Some(url::Host::Ipv6(ip)) => {
@@ -373,8 +371,20 @@ pub fn plain_http_warning(server: &str) -> String {
             let d = d.trim_end_matches('.').to_ascii_lowercase();
             !d.contains('.') || [".local", ".lan", ".home.arpa", ".internal", ".localhost"].iter().any(|t| d.ends_with(t))
         }
-    };
-    if u.scheme() != "http" || local {
+    }
+}
+
+/// A link others may get and can open: on the internet, without a user name or password in it.
+pub fn public_url(link: &str) -> bool {
+    url::Url::parse(link)
+        .is_ok_and(|u| matches!(u.scheme(), "http" | "https") && !local(&u) && u.username().is_empty() && u.password().is_none())
+}
+
+/// The status line for a plain-http server outside the local network: the login token travels readable and can be
+/// reused by anyone on the way. "" for https and for addresses on this machine or the LAN.
+pub fn plain_http_warning(server: &str) -> String {
+    let Ok(u) = url::Url::parse(server) else { return String::new() };
+    if u.scheme() != "http" || local(&u) {
         return String::new();
     }
     tr(
@@ -632,6 +642,12 @@ mod tests {
         }
         for remote in ["http://music.example.com", "http://203.0.113.7:4533", "http://[2001:db8::1]"] {
             assert!(plain_http_warning(remote).contains("http"), "{remote}");
+        }
+        for open in ["https://music.example.com/share/img/x?size=1200", "http://203.0.113.7:4533/x"] {
+            assert!(public_url(open), "{open}");
+        }
+        for closed in ["http://10.0.0.2:4533/x", "https://nas.local/x", "http://localhost/x", "https://u:p@example.com/x", "ftp://example.com/x", ""] {
+            assert!(!public_url(closed), "{closed}");
         }
         assert_eq!(login_error(NO_SERVER, ""), "Sunucuya ulaşılamıyor.");
         assert_eq!(login_error(NOT_SUBSONIC, ""), "Bu adres bir Navidrome/Subsonic sunucusu değil.");

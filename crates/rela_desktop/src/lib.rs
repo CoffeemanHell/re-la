@@ -1,6 +1,7 @@
 //! The desktop front end: QObjects that QML sees, on top of rela-core.
 pub mod app;
 pub mod covers;
+pub mod discord;
 pub mod gate;
 pub mod hub;
 pub mod mpris;

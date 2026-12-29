@@ -106,7 +106,9 @@ QtObject {
             _option("switch", "scrobble", true, { label: qsTr("Dinlenenleri gönder"),
                 hint: qsTr("Şarkının yarısı (en fazla 4 dakikası) çalınca bir dinleme sayılır.") }),
             _option("switch", "nowPlaying", true, { label: qsTr("Şimdi çalıyor bilgisini gönder"),
-                hint: qsTr("Şarkı başlayınca sunucuya ne çaldığını bildirir.") })
+                hint: qsTr("Şarkı başlayınca sunucuya ne çaldığını bildirir.") }),
+            _option("switch", "discord", false, { label: qsTr("Discord'da göster"),
+                hint: qsTr("Çalan şarkı, bu bilgisayarda açık olan Discord'da görünür. Kapak bağlantısı sunucunun adresini içerir. Sunucuda Discord eklentisi de açıksa şarkı iki kez görünebilir.") })
         ],
         "Hesap": [
             _row("info", { text: () => qsTr("%1 @ %2").arg(Player.user).arg(Player.setting("url")), address: true }),
