@@ -921,8 +921,8 @@
         <translation>THE LIBRARY IS EMPTY</translation>
     </message>
     <message>
-        <location filename="../themes/basic/HomePage.qml" line="69"/>
-        <location filename="../themes/default/HomePage.qml" line="67"/>
+        <location filename="../themes/basic/HomePage.qml" line="70"/>
+        <location filename="../themes/default/HomePage.qml" line="68"/>
         <source>Kütüphane boş</source>
         <translation>The library is empty</translation>
     </message>
@@ -932,8 +932,8 @@
         <translation>RANDOM</translation>
     </message>
     <message>
-        <location filename="../themes/basic/HomePage.qml" line="15"/>
-        <location filename="../themes/default/HomePage.qml" line="13"/>
+        <location filename="../themes/basic/HomePage.qml" line="16"/>
+        <location filename="../themes/default/HomePage.qml" line="14"/>
         <source>Rastgele</source>
         <translation>Random</translation>
     </message>
@@ -943,8 +943,8 @@
         <translation>RECENTLY PLAYED</translation>
     </message>
     <message>
-        <location filename="../themes/basic/HomePage.qml" line="14"/>
-        <location filename="../themes/default/HomePage.qml" line="12"/>
+        <location filename="../themes/basic/HomePage.qml" line="15"/>
+        <location filename="../themes/default/HomePage.qml" line="13"/>
         <source>Son dinlenenler</source>
         <translation>Recently played</translation>
     </message>
@@ -954,8 +954,8 @@
         <translation>ALL</translation>
     </message>
     <message>
-        <location filename="../themes/basic/HomePage.qml" line="42"/>
-        <location filename="../themes/default/HomePage.qml" line="40"/>
+        <location filename="../themes/basic/HomePage.qml" line="43"/>
+        <location filename="../themes/default/HomePage.qml" line="41"/>
         <source>Tümü</source>
         <translation>All</translation>
     </message>
@@ -965,8 +965,8 @@
         <translation>RECENTLY ADDED</translation>
     </message>
     <message>
-        <location filename="../themes/basic/HomePage.qml" line="14"/>
-        <location filename="../themes/default/HomePage.qml" line="12"/>
+        <location filename="../themes/basic/HomePage.qml" line="15"/>
+        <location filename="../themes/default/HomePage.qml" line="13"/>
         <source>Yeni eklenenler</source>
         <translation>Recently added</translation>
     </message>
@@ -976,8 +976,8 @@
         <translation>MOST PLAYED</translation>
     </message>
     <message>
-        <location filename="../themes/basic/HomePage.qml" line="15"/>
-        <location filename="../themes/default/HomePage.qml" line="13"/>
+        <location filename="../themes/basic/HomePage.qml" line="16"/>
+        <location filename="../themes/default/HomePage.qml" line="14"/>
         <source>Çok dinlenenler</source>
         <translation>Most played</translation>
     </message>

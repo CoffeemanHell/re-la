@@ -34,6 +34,7 @@ Item {
     Component { id: searchPage; SearchPage {} }
     Component { id: artistCard; ArtistCard { artist: ({ id: "ar1", name: "A", albumCount: 2 }) } }
     Component { id: genresPage; GenresPage {} }
+    Component { id: homePage; HomePage {} }
     Component { id: albumsPage; AlbumsPage {} }
     Component { id: albumPage; AlbumPage {} }
     Component { id: tracksPage; TracksPage { args: ({}) } }
@@ -1101,6 +1102,16 @@ Item {
         function test_together_row_song_unchanged() {
             const row = togetherRow({ user: "ali", following: null, station: null, title: "Song", artist: "Artist", playing: true })
             tryVerify(() => hint(row) && hint(row).text === "▶  Song  ·  Artist")
+        }
+        function test_home_strip_fits_big_cards() {
+            Player.options = { gridSize: 240 }
+            Player.replies = { albums: { items: [{ id: "al1", name: "A", artist: "B" }], more: false } }
+            page = make(homePage, {})
+            const lists = () => F.all(page, it => it instanceof ListView && it.orientation === ListView.Horizontal)
+            tryVerify(() => lists().length > 0 && lists()[0].count > 0)
+            const l = lists()[0], card = l.itemAtIndex(0)
+            tryVerify(() => l.height > 0) // laid out
+            verify(l.height >= card.height, "strip " + l.height + " card " + card.height)
         }
         function test_grid_size_option() {
             Player.options = { gridSize: 220 }
