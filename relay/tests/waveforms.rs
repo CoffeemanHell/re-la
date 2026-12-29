@@ -31,6 +31,7 @@ struct Lib {
     cut: Option<String>,   // download of this id breaks off in the middle (a file the disk can't read), Navidrome stays up
     listings: usize,       // of the transcoding profiles
     scan_on_list: bool,    // a scan starts while search3 is being read
+    length: u32,           // the songs' duration, as Navidrome read it
 }
 
 type Shared = Arc<Mutex<Lib>>;
@@ -81,7 +82,7 @@ async fn search3(State(l): State<Shared>, Query(q): Q) -> Response {
         .take(n)
         .take(if shifted { l.songs.len() - 1 } else { usize::MAX })
         .filter(|s| q["u"] != "ana" || !l.hidden.contains(&s.0))
-        .map(|(id, size, suffix)| json!({"id": id, "title": id, "size": (*size != NO_SIZE).then_some(size), "suffix": suffix, "albumId": "al"}))
+        .map(|(id, size, suffix)| json!({"id": id, "title": id, "size": (*size != NO_SIZE).then_some(size), "suffix": suffix, "albumId": "al", "duration": l.length}))
         .collect();
     ok(json!({"searchResult3": {"song": page}}))
 }
@@ -254,11 +255,14 @@ async fn new_scan_processes_new_and_removes_gone() {
 #[tokio::test]
 async fn a_broken_file_is_fetched_again_only_once_it_changes() {
     let src = temp("broken-src");
+    let good = audio(&src, "flac", 0.25);
     let lib = new_lib(&src, &[("a", "flac", 0.5)]);
     {
         let mut l = lib.lock().unwrap();
-        l.songs.push(("bad".into(), 9, "flac".into()));
-        l.audio.insert("bad".into(), b"not audio".to_vec());
+        l.songs.push(("bad".into(), good.len() as u64, "flac".into()));
+        l.audio.insert("bad".into(), vec![0; good.len()]);
+        l.songs.push(("short".into(), good.len() as u64, "flac".into()));
+        l.audio.insert("short".into(), good[..4].to_vec()); // it came short: not the file's fault
         l.songs.push(("gone".into(), 9, "flac".into())); // its download fails: asked for again
     }
     let base = navidrome(lib.clone()).await;
@@ -279,20 +283,25 @@ async fn a_broken_file_is_fetched_again_only_once_it_changes() {
         panic!("no pass after {scan}");
     };
     let (total, done, failed) = passed("2026-11-22T10:00:00Z").await;
-    assert_eq!((total, done, failed, lib.lock().unwrap().downloads), (3, 1, 2, 3));
-    lib.lock().unwrap().last_scan = "2026-11-22T11:00:00Z".into();
-    let (total, done, failed) = passed("2026-11-22T11:00:00Z").await;
-    assert_eq!((total, done, failed), (2, 0, 2), "a skipped file still counts as failed");
-    assert_eq!(lib.lock().unwrap().downloads, 4, "only the one whose download failed");
+    assert_eq!((total, done, failed, lib.lock().unwrap().downloads), (4, 1, 3, 4));
     {
         let mut l = lib.lock().unwrap();
-        l.songs.retain(|s| s.0 == "a");
-        song(&mut l, &src, "bad", "flac", 0.25); // the file was replaced
+        l.audio.insert("short".into(), good.clone());
+        l.last_scan = "2026-11-22T11:00:00Z".into();
+    }
+    let (total, done, failed) = passed("2026-11-22T11:00:00Z").await;
+    assert_eq!((total, done, failed), (3, 1, 2), "a skipped file still counts as failed");
+    assert_eq!(lib.lock().unwrap().downloads, 6, "only the ones whose download went wrong");
+    {
+        let mut l = lib.lock().unwrap();
+        l.songs.retain(|s| s.0 != "gone");
+        l.audio.insert("bad".into(), good); // repaired, its size as before
+        l.length = 1; // Navidrome can read it now too
         l.last_scan = "2026-11-22T12:00:00Z".into();
     }
     let (_, done, failed) = passed("2026-11-22T12:00:00Z").await;
     assert_eq!((done, failed), (1, 0));
-    until(&dir, &["a", "bad"]).await;
+    until(&dir, &["a", "bad", "short"]).await;
 }
 
 #[tokio::test]

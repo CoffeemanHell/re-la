@@ -4,13 +4,13 @@
 use super::decode::Fault;
 use super::navidrome::{Account, Fetch, Navidrome};
 use super::sound::Sound;
-use super::{Key, Store, decode, safe_id};
+use super::{Store, decode, safe_id};
 use crate::status::{Phase, Progress, Working};
 use futures_util::StreamExt;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The longest one song's decode may take.
 const DECODE_LIMIT: Duration = Duration::from_secs(600);
@@ -27,8 +27,12 @@ pub struct WaveformConfig {
     pub workers: usize,
 }
 
-/// Songs whose file ffmpeg can't decode, and why: not fetched again until the file changes (or re-with starts anew).
-type Broken = Arc<Mutex<HashMap<String, (Key, String)>>>;
+/// Songs whose file ffmpeg can't decode, by id: Navidrome's row of it then (`Song::row`), when, and why. Not fetched
+/// again until the row changes, `BROKEN_FOR` is over or re-with starts anew.
+type Broken = Arc<Mutex<HashMap<String, (u64, Instant, String)>>>;
+
+/// A file repaired without a trace in Navidrome's row is found after this long.
+const BROKEN_FOR: Duration = Duration::from_secs(7 * 24 * 3600);
 
 /// Opens the folder and starts the scanner; the store is shared with the endpoint, `progress` with
 /// `re-with status`. Must run inside tokio.
@@ -132,7 +136,7 @@ async fn pass(
     };
     let (skipped, todo): (Vec<_>, Vec<_>) = {
         let b = broken.lock().unwrap();
-        todo.into_iter().partition(|s| b.get(&s.id).is_some_and(|(key, _)| *key == s.key))
+        todo.into_iter().partition(|s| b.get(&s.id).is_some_and(|(row, at, _)| *row == s.row && at.elapsed() < BROKEN_FOR))
     };
     if !todo.is_empty() {
         eprintln!("waveforms: {} songs to make", todo.len());
@@ -146,9 +150,9 @@ async fn pass(
     {
         let mut p = progress.lock().unwrap();
         (p.phase, p.total, p.done, p.failed, p.sound_failed) = (Phase::Working, skipped.len() + todo.len(), 0, skipped.len(), 0);
-        p.last_error = skipped.last().and_then(|s| Some(format!("{}: {}", s.title, broken.lock().unwrap().get(&s.id)?.1)));
+        p.last_error = skipped.last().and_then(|s| Some(format!("{}: {}", s.title, broken.lock().unwrap().get(&s.id)?.2)));
         (p.need_wave, p.need_sound, p.need_loud) = needs;
-        p.pass_start = Some(std::time::Instant::now());
+        p.pass_start = Some(Instant::now());
     }
     let work = store.lock().unwrap().work_dir();
     let ctx = Arc::new(Ctx { nd: nd.clone(), store: store.clone(), ffmpeg: ffmpeg.into(), progress: progress.clone(), work, broken: broken.clone(), stopping: Default::default() });
@@ -229,7 +233,7 @@ impl Ctx {
         if self.stopping.load(std::sync::atomic::Ordering::Relaxed) {
             return Ok(()); // the pass is over: left for the next one
         }
-        let w = Working { id: song.id.clone(), title: song.title.clone(), step: "download", started: std::time::Instant::now() };
+        let w = Working { id: song.id.clone(), title: song.title.clone(), step: "download", started: Instant::now() };
         self.progress.lock().unwrap().working.push(w);
         let r = self.make(&song).await;
         self.progress.lock().unwrap().working.retain(|w| w.id != song.id);
@@ -291,8 +295,12 @@ impl Ctx {
                     Err(e) => Err(e),
                 };
                 made.map_err(|e| {
-                    if let Fault::File(why) = &e {
-                        self.broken.lock().unwrap().insert(song.id.clone(), (song.key.clone(), why.clone()));
+                    // a download that came short says nothing about the file
+                    let whole = std::fs::metadata(&file).is_ok_and(|m| m.len() == song.key.size);
+                    if let Fault::File(why) = &e
+                        && whole
+                    {
+                        self.broken.lock().unwrap().insert(song.id.clone(), (song.row, Instant::now(), why.clone()));
                     }
                     e.to_string()
                 })
