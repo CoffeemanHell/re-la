@@ -47,7 +47,7 @@ struct Now {
 enum Cover {
     #[default]
     None,
-    Song { id: String, art: String, album: String }, // its id, its coverArt and its album's id
+    Album(String), // its id
     Link(String),
 }
 
@@ -71,13 +71,10 @@ fn now(p: &PlayerSnapshot, sw: &SubwaveSnapshot, party: usize, at: i64) -> Optio
     } else {
         ((p.position * 1000.0) as i64, s.meta.length_us.unwrap_or(0) / 1000)
     };
-    let of = |k: &str| p.current[k].as_str().unwrap_or_default().to_string();
-    let cover = if live && public_url(&sw.cover_url) {
-        Cover::Link(sw.cover_url.clone())
-    } else if !station && !(of("coverArt") + &of("albumId")).is_empty() {
-        Cover::Song { id: of("id"), art: of("coverArt"), album: of("albumId") }
-    } else {
-        Cover::None
+    let cover = match p.current["albumId"].as_str() {
+        _ if live && public_url(&sw.cover_url) => Cover::Link(sw.cover_url.clone()),
+        Some(id) if !station && !id.is_empty() => Cover::Album(id.into()),
+        _ => Cover::None,
     };
     Some(Now {
         title: s.meta.title,
@@ -344,10 +341,10 @@ async fn image(cover: Cover) -> Option<String> {
     let link = match cover {
         Cover::None => None,
         Cover::Link(l) => Some(l),
-        Cover::Song { id, art, album } => {
+        Cover::Album(id) => {
             let (tx, rx) = tokio::sync::oneshot::channel();
             core().call(move |c| {
-                c.public_cover(id, &art, album, move |l| {
+                c.public_cover(id, move |l| {
                     let _ = tx.send(l);
                 })
             });
@@ -432,7 +429,7 @@ mod tests {
 
     fn snapshot(playing: bool) -> PlayerSnapshot {
         PlayerSnapshot {
-            current: json!({"id": "s1", "title": "Song", "artist": "Artist", "album": "Album", "albumId": "al1", "coverArt": "mf-s1_1f", "duration": 245}),
+            current: json!({"id": "s1", "title": "Song", "artist": "Artist", "album": "Album", "albumId": "al1", "duration": 245}),
             playing,
             position: 83.0,
             options: json!({"discord": true}).as_object().unwrap().clone(),
@@ -590,18 +587,6 @@ mod tests {
         Discord { c: Conn { pipe: ours, got: VecDeque::new() } }
     }
 
-    fn cover(id: &str) -> Cover {
-        Cover::Song { id: id.into(), art: format!("mf-{id}_1f"), album: "al1".into() }
-    }
-
-    #[test]
-    fn the_cover_is_the_songs() {
-        assert_eq!(song(true).cover, cover("s1"));
-        let mut p = snapshot(true);
-        p.current = json!({"id": "s1", "title": "Song"});
-        assert_eq!(now(&p, &SubwaveSnapshot::default(), 0, 0).unwrap().cover, Cover::None);
-    }
-
     /// Runs `test` beside the presence, whose covers take `cover_s` seconds. The clock jumps over every wait.
     fn beside_run(cover_s: u64, test: impl AsyncFnOnce(watch::Sender<Option<Now>>, &Pipes)) {
         let rt = tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap();
@@ -612,8 +597,8 @@ mod tests {
             let image = async |c: Cover| {
                 sleep(Duration::from_secs(cover_s)).await;
                 match c {
-                    Cover::Song { id, .. } if id == "flaky" && !failed.replace(true) => None,
-                    Cover::Song { id, .. } => Some(format!("https://m/{id}")),
+                    Cover::Album(id) if id == "flaky" && !failed.replace(true) => None,
+                    Cover::Album(id) => Some(format!("https://m/{id}")),
                     _ => None,
                 }
             };
@@ -628,10 +613,10 @@ mod tests {
             let mut d = discord(pipes);
             tx.send(Some(song(true))).unwrap();
             d.greet().await;
-            assert_eq!(d.activity().await["assets"]["large_image"], "https://m/s1");
+            assert_eq!(d.activity().await["assets"]["large_image"], "https://m/al1");
             let sent = Instant::now();
             for title in ["two", "three", "four"] {
-                tx.send(Some(Now { title: title.into(), cover: cover(title), ..song(true) })).unwrap();
+                tx.send(Some(Now { title: title.into(), cover: Cover::Album(title.into()), ..song(true) })).unwrap();
                 sleep(Duration::from_millis(400)).await;
             }
             let a = d.activity().await;
@@ -653,7 +638,7 @@ mod tests {
             tx.send(Some(song(true))).unwrap();
             d.greet().await;
             assert_eq!(d.activity().await["assets"]["large_image"], "logo");
-            assert_eq!(d.activity().await["assets"]["large_image"], "https://m/s1");
+            assert_eq!(d.activity().await["assets"]["large_image"], "https://m/al1");
             assert!(d.quiet(60).await);
         });
     }
@@ -662,7 +647,7 @@ mod tests {
     fn a_failed_cover_is_asked_for_again_but_not_at_once() {
         beside_run(0, async |tx, pipes| {
             let mut d = discord(pipes);
-            let song = |title: &str| Some(Now { title: title.into(), cover: cover("flaky"), ..song(true) });
+            let song = |title: &str| Some(Now { title: title.into(), cover: Cover::Album("flaky".into()), ..song(true) });
             tx.send(song("one")).unwrap();
             d.greet().await;
             assert_eq!(d.activity().await["assets"]["large_image"], "logo");

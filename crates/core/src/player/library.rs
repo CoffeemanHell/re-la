@@ -2,7 +2,7 @@
 //! what is taken from their answers and in which order live here, once for every front end; it gets data ready to draw.
 //! Songs, albums, artists and playlists keep the server's own keys. The names, their arguments and answers are listed in
 //! docs/themes.md: keep the two in step.
-use super::state::{Job, PlayerCore};
+use super::state::PlayerCore;
 use crate::queue::{apply_rating, apply_star, id_of, public_url, shown_stations, shuffled, text};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -374,34 +374,18 @@ impl PlayerCore {
         then(self, songs)
     }
 
-    /// A song's cover as a link others may open, as large as the server gives it (Navidrome: 1200 px, signed for that
-    /// picture alone): cover_url's carries the login. `art` is the song's coverArt: its own picture or its disc's, else
-    /// (or where the server shares none) the album's. done(None) without one.
-    pub fn public_cover(&mut self, song: String, art: &str, album: String, done: impl FnOnce(Option<String>) + Send + 'static) {
-        const SHARED: i64 = 10 * 60 * 1000; // ms: long enough for a clock that is a few minutes off
-        let Some(client) = self.client.clone().filter(|_| self.is_online()) else { return done(None) };
-        let token = self.login.token.clone();
-        let public = move |l: &String| {
-            let holds = !token.is_empty() && percent_encoding::percent_decode_str(l).decode_utf8_lossy().contains(&token);
-            public_url(l) && !holds
-        };
-        let of_album = move |c: &mut PlayerCore, own: Option<String>| {
-            if let Some(l) = own.filter(&public) {
-                return done(Some(l));
-            }
-            if album.is_empty() {
-                return done(None);
-            }
-            c.api("getAlbumInfo2", query(&[("id", &album)]), true, move |_, r| {
-                done(r.map(|r| text(&r["albumInfo"]["largeImageUrl"])).filter(public));
-            });
-        };
-        if art.starts_with("mf-") || art.starts_with("dc-") {
-            let until = self.clock_ms as i64 + SHARED;
-            self.jobs.push(Job::SongCover { client, id: song, until, then: Box::new(of_album) });
-        } else {
-            of_album(self, None);
+    /// The cover of an album (or of a song's album) as a link others may open, as large as the server gives it
+    /// (Navidrome: 1200 px, signed for that picture alone): cover_url's carries the login. done(None) without one.
+    pub fn public_cover(&mut self, id: String, done: impl FnOnce(Option<String>) + Send + 'static) {
+        if !self.is_online() {
+            return done(None);
         }
+        let token = self.login.token.clone();
+        self.api("getAlbumInfo2", query(&[("id", &id)]), true, move |_, r| {
+            let link = r.map(|r| text(&r["albumInfo"]["largeImageUrl"]));
+            let holds = |l: &str| !token.is_empty() && percent_encoding::percent_decode_str(l).decode_utf8_lossy().contains(&token);
+            done(link.filter(|l| public_url(l) && !holds(l)));
+        });
     }
 
     /// All of an artist: albums by year, then name; songs by disc and track. An album that fails is left out.

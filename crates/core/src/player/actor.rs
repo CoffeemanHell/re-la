@@ -397,12 +397,6 @@ fn flush(core: &mut PlayerCore, tx: &mpsc::UnboundedSender<Msg>, listener: &dyn 
                 });
                 download.cache = Some(Download { task, part });
             }
-            Job::SongCover { client, id, until, then } => {
-                tokio::spawn(async move {
-                    let link = client.song_cover(&id, until).await;
-                    let _ = tx.send(Msg::Run(Box::new(move |c| then(c, link))));
-                });
-            }
             Job::Work { run } => {
                 tokio::task::spawn_blocking(move || {
                     let then = run();
