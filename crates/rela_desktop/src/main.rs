@@ -25,8 +25,6 @@ unsafe extern "C" {
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 const M_ARENA_MAX: c_int = -8; // malloc.h
 
-/// Sets a variable where Qt reads it. On Windows Qt reads the C runtime's copy of the environment, made at start, which
-/// std::env::set_var (SetEnvironmentVariableW) does not change; _putenv_s changes both.
 /// Breeze icons on Windows: MSYS2 ships them as one .rcc (data/icons/breeze/ next to the exe), not as a folder.
 /// Mounted where Qt looks for icon themes (":/icons/<name>"); the file's own root may or may not carry that prefix.
 #[cfg(windows)]
@@ -44,6 +42,8 @@ fn breeze_icons() {
     eprintln!("Breeze icons not found: {rcc}");
 }
 
+/// Sets a variable where Qt reads it. On Windows Qt reads the C runtime's copy of the environment, made at start, which
+/// std::env::set_var (SetEnvironmentVariableW) does not change; _putenv_s changes both.
 #[cfg(windows)]
 fn set_env_for_qt(name: &std::ffi::CStr, value: &std::ffi::CStr) {
     // SAFETY: two nul-terminated strings; the C runtime copies them. Called before Qt starts, from the main thread
