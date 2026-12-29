@@ -28,8 +28,8 @@ pub struct WaveformConfig {
 }
 
 /// Songs whose file ffmpeg can't decode, by id: Navidrome's row of it then (`Song::row`), when, and why. Not fetched
-/// again until the row changes, `BROKEN_FOR` is over or re-with starts anew.
-type Broken = Arc<Mutex<HashMap<String, (u64, Instant, String)>>>;
+/// again until the row changes, `BROKEN_FOR` is over (a pass of its own then) or re-with starts anew.
+type Broken = Arc<Mutex<HashMap<String, (u64, tokio::time::Instant, String)>>>;
 
 /// A file repaired without a trace in Navidrome's row is found after this long.
 const BROKEN_FOR: Duration = Duration::from_secs(7 * 24 * 3600);
@@ -64,6 +64,14 @@ pub fn start(
                         }
                     }
                     None => p.phase = Phase::Unreachable,
+                }
+            }
+            {
+                let mut b = broken.lock().unwrap();
+                let n = b.len();
+                b.retain(|_, (_, at, _)| at.elapsed() < BROKEN_FOR);
+                if b.len() < n {
+                    seen = None; // tried again now, not only after Navidrome's next scan
                 }
             }
             if let Some((false, last)) = status
@@ -136,7 +144,7 @@ async fn pass(
     };
     let (skipped, todo): (Vec<_>, Vec<_>) = {
         let b = broken.lock().unwrap();
-        todo.into_iter().partition(|s| b.get(&s.id).is_some_and(|(row, at, _)| *row == s.row && at.elapsed() < BROKEN_FOR))
+        todo.into_iter().partition(|s| b.get(&s.id).is_some_and(|(row, ..)| *row == s.row))
     };
     if !todo.is_empty() {
         eprintln!("waveforms: {} songs to make", todo.len());
@@ -294,16 +302,13 @@ impl Ctx {
                     }
                     Err(e) => Err(e),
                 };
-                made.map_err(|e| {
-                    // a download that came short says nothing about the file
-                    let whole = std::fs::metadata(&file).is_ok_and(|m| m.len() == song.key.size);
-                    if let Fault::File(why) = &e
-                        && whole
-                    {
-                        self.broken.lock().unwrap().insert(song.id.clone(), (song.row, Instant::now(), why.clone()));
-                    }
-                    e.to_string()
-                })
+                // a download that came short says nothing about the file
+                if let Err(Fault::File(why)) = &made
+                    && tokio::fs::metadata(&file).await.is_ok_and(|m| m.len() == song.key.size)
+                {
+                    self.broken.lock().unwrap().insert(song.id.clone(), (song.row, tokio::time::Instant::now(), why.clone()));
+                }
+                made.map_err(|e| e.to_string())
             }
             Err(Fetch::Unreachable(e)) => {
                 let _ = std::fs::remove_file(&file);

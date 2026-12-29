@@ -305,6 +305,28 @@ async fn a_broken_file_is_fetched_again_only_once_it_changes() {
 }
 
 #[tokio::test]
+async fn a_file_repaired_without_a_trace_is_found_after_a_week() {
+    let src = temp("week-src");
+    let lib = new_lib(&src, &[("a", "flac", 0.5)]);
+    let good = audio(&src, "flac", 0.25);
+    {
+        let mut l = lib.lock().unwrap();
+        l.songs.insert(0, ("bad".into(), good.len() as u64, "flac".into()));
+        l.audio.insert("bad".into(), vec![0; good.len()]);
+    }
+    let (dir, _store) = run("week", lib.clone()).await;
+    until(&dir, &["a"]).await;
+    tokio::time::sleep(Duration::from_millis(500)).await; // the pass is over
+    lib.lock().unwrap().audio.insert("bad".into(), good); // the same row, no new scan
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    until(&dir, &["a"]).await;
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(7 * 24 * 3600)).await;
+    tokio::time::resume();
+    until(&dir, &["a", "bad"]).await;
+}
+
+#[tokio::test]
 async fn no_rescan_while_scanning_or_same_last_scan() {
     let src = temp("quiet-src");
     let lib = new_lib(&src, &[("a", "flac", 0.5)]);
