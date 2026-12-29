@@ -484,7 +484,7 @@ Item {
             tryVerify(() => lists().length > 0 && lists()[0].count > 0)
             const l = lists()[0], card = l.itemAtIndex(0)
             tryVerify(() => l.height > 0) // laid out
-            verify(l.height >= card.height, "strip " + l.height + " card " + card.height)
+            verify(card.y + card.height <= l.height, "strip " + l.height + " card " + card.y + "+" + card.height)
         }
         // ------------------------------------------------------------ a station without SUB/WAVE shows no song lyrics
         function test_np_no_song_lyrics_on_station() {
