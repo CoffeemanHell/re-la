@@ -35,7 +35,7 @@ pub fn start(
     progress: Arc<Mutex<Progress>>,
 ) -> std::io::Result<Arc<Mutex<Store>>> {
     let store = Arc::new(Mutex::new(Store::open(cfg.dir)?));
-    let nd = Navidrome::new(http, navidrome, cfg.account);
+    let nd = Arc::new(Navidrome::new(http, navidrome, cfg.account));
     let (s, ffmpeg, poll, workers) = (store.clone(), cfg.ffmpeg, cfg.poll, cfg.workers);
     progress.lock().unwrap().phase = Phase::Waiting;
     tokio::spawn(async move {
@@ -73,12 +73,12 @@ pub fn start(
 /// One pass over the library after the scan that ended at `last`. false: not done (no list, a scan started
 /// meanwhile, Navidrome went away), try again at the next poll.
 async fn pass(
-    nd: &Navidrome,
-    store: &Mutex<Store>,
+    nd: &Arc<Navidrome>,
+    store: &Arc<Mutex<Store>>,
     ffmpeg: &str,
     workers: usize,
     last: &Option<String>,
-    progress: &Mutex<Progress>,
+    progress: &Arc<Mutex<Progress>>,
 ) -> bool {
     let set = |phase| progress.lock().unwrap().phase = phase;
     {
@@ -140,12 +140,21 @@ async fn pass(
         p.pass_start = Some(std::time::Instant::now());
     }
     let work = store.lock().unwrap().work_dir();
-    let ctx = Ctx { nd, store, ffmpeg, progress, work: &work, stopping: Default::default() };
+    let ctx = Arc::new(Ctx { nd: nd.clone(), store: store.clone(), ffmpeg: ffmpeg.into(), progress: progress.clone(), work, stopping: Default::default() });
     // `workers` songs at once (each its own ffmpeg, niced). The first one that finds Navidrome gone stops the pass:
-    // no new song starts, the ones under way finish.
-    let mut runs = futures_util::stream::iter(todo).map(|song| ctx.one(song)).buffer_unordered(workers.max(1));
+    // no new song starts, the ones under way finish. Each is a task of its own: the samples are measured in here, which
+    // on one task would be one core for all of them.
+    let run = |song| {
+        let ctx = ctx.clone();
+        tokio::spawn(async move { ctx.one(song).await })
+    };
+    let mut runs = futures_util::stream::iter(todo).map(run).buffer_unordered(workers.max(1));
     let mut stop = None;
     while let Some(r) = runs.next().await {
+        let r = r.unwrap_or_else(|e| {
+            ctx.failed(e.to_string()); // a panic: that song's alone
+            Ok(())
+        });
         if let Err(s) = r {
             ctx.stopping.store(true, std::sync::atomic::Ordering::Relaxed);
             // Navidrome gone wins over downloads off: that pass is not done and must be tried again
@@ -181,16 +190,16 @@ enum Stop {
     Disabled,
 }
 
-struct Ctx<'a> {
-    nd: &'a Navidrome,
-    store: &'a Mutex<Store>,
-    ffmpeg: &'a str,
-    progress: &'a Mutex<Progress>,
-    work: &'a std::path::Path,
+struct Ctx {
+    nd: Arc<Navidrome>,
+    store: Arc<Mutex<Store>>,
+    ffmpeg: String,
+    progress: Arc<Mutex<Progress>>,
+    work: PathBuf,
     stopping: std::sync::atomic::AtomicBool,
 }
 
-impl Ctx<'_> {
+impl Ctx {
     fn step(&self, id: &str, step: &'static str) {
         if let Some(w) = self.progress.lock().unwrap().working.iter_mut().find(|w| w.id == id) {
             w.step = step;
@@ -208,15 +217,15 @@ impl Ctx<'_> {
         if self.stopping.load(std::sync::atomic::Ordering::Relaxed) {
             return Ok(()); // the pass is over: left for the next one
         }
-        let (store, ffmpeg) = (self.store, self.ffmpeg);
         let w = Working { id: song.id.clone(), title: song.title.clone(), step: "download", started: std::time::Instant::now() };
         self.progress.lock().unwrap().working.push(w);
-        let r = self.make(&song, store, ffmpeg).await;
+        let r = self.make(&song).await;
         self.progress.lock().unwrap().working.retain(|w| w.id != song.id);
         r
     }
 
-    async fn make(&self, song: &super::navidrome::Song, store: &Mutex<Store>, ffmpeg: &str) -> Result<(), Stop> {
+    async fn make(&self, song: &super::navidrome::Song) -> Result<(), Stop> {
+        let (store, ffmpeg) = (&self.store, self.ffmpeg.as_str());
         let file = self.work.join(&song.id);
         let (need_wave, need_sound, need_loud) = {
             let st = store.lock().unwrap();
