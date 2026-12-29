@@ -49,6 +49,8 @@ pub enum Job {
     Download { client: Arc<Subsonic>, id: String, path: PathBuf },
     /// A song into the song cache; the actor reports through cache_done.
     CacheSong { client: Arc<Subsonic>, query: Vec<(String, String)>, path: PathBuf },
+    /// The public link of a song's own cover (`Subsonic::song_cover`), its share ending at `until`.
+    SongCover { client: Arc<Subsonic>, id: String, until: i64, then: LinkThen },
     /// Logout: the URLs (also CacheSong's) carry this login's token.
     CancelDownload,
     /// Slow work off the player thread; what it returns runs on the player thread when done.
@@ -69,6 +71,9 @@ pub enum Job {
 
 /// What a `Job::Package` hands its answer to, on the player thread.
 pub type PackageThen = Box<dyn FnOnce(&mut PlayerCore, Option<crate::waveform::Package>) + Send>;
+
+/// What a `Job::SongCover` hands its answer to, on the player thread.
+pub type LinkThen = Box<dyn FnOnce(&mut PlayerCore, Option<String>) + Send>;
 
 /// What a `Job::Relay` hands its answer to, on the player thread.
 pub type RelayThen = Box<dyn FnOnce(&mut PlayerCore, Option<Vec<u8>>) + Send>;

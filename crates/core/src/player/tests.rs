@@ -253,6 +253,11 @@ impl T {
                         calls.push(format!("package {} {}", manifest.path(), package.path()));
                         then(&mut self.c, None);
                     }
+                    Job::SongCover { id, then, .. } => {
+                        calls.push(format!("song cover {id}"));
+                        let link = answer("song cover", &[]).map(|v| crate::queue::text(&v["link"]));
+                        then(&mut self.c, link);
+                    }
                     Job::Work { run } => run()(&mut self.c),
                     Job::Relay { url, body, then, .. } => {
                         let path = url.path().to_string();
@@ -1560,6 +1565,12 @@ fn report_playback_gate_holds() {
 
 /// What public_cover says for this getAlbumInfo2 answer, and whether the server was asked.
 fn public_cover(online: bool, url: &str) -> (Option<String>, bool) {
+    let (got, calls) = song_cover(online, "al-al1_0", None, url);
+    (got, has_call(&calls, "getAlbumInfo2?id=al1"))
+}
+
+/// What public_cover says for a song with this coverArt, its own link and its album's, and the calls it took.
+fn song_cover(online: bool, art: &str, own: Option<&str>, album: &str) -> (Option<String>, Vec<String>) {
     let mut t = T::new("public-cover");
     t.c.online = online;
     if online {
@@ -1567,10 +1578,29 @@ fn public_cover(online: bool, url: &str) -> (Option<String>, bool) {
     }
     let got: Arc<Mutex<Option<Option<String>>>> = Arc::default();
     let g = got.clone();
-    t.c.public_cover("al1".into(), move |u| *g.lock().unwrap() = Some(u));
-    let calls = t.run(true, |_, _| ok(json!({"albumInfo": {"smallImageUrl": "https://m.example.com/small", "largeImageUrl": url}})));
+    t.c.public_cover("s1".into(), art, "al1".into(), move |u| *g.lock().unwrap() = Some(u));
+    let calls = t.run(true, |m, _| match m {
+        "song cover" => own.map(|l| json!({"link": l})),
+        _ => ok(json!({"albumInfo": {"smallImageUrl": "https://m.example.com/small", "largeImageUrl": album}})),
+    });
     let got = got.lock().unwrap().clone().expect("an answer in every case");
-    (got, has_call(&calls, "getAlbumInfo2?id=al1"))
+    (got, calls)
+}
+
+#[test]
+fn a_song_shows_its_own_cover_not_the_albums() {
+    let (own, album) = ("https://m.example.com/share/img/song?size=1200", "https://m.example.com/share/img/album?size=1200");
+    for art in ["mf-s1_1f", "dc-al1:2_1f"] {
+        let (link, calls) = song_cover(true, art, Some(own), album);
+        assert_eq!(link.as_deref(), Some(own), "{art}");
+        assert!(has_call(&calls, "song cover s1") && !has_call(&calls, "getAlbumInfo2"), "{calls:?}");
+        assert_eq!(song_cover(true, art, None, album).0.as_deref(), Some(album), "no shares there: the album's");
+    }
+    let (link, calls) = song_cover(true, "al-al1_1f", Some(own), album);
+    assert_eq!(link.as_deref(), Some(album), "it has none of its own");
+    assert!(!has_call(&calls, "song cover"), "nothing is shared for it: {calls:?}");
+    assert_eq!(song_cover(true, "mf-s1", Some("https://m.example.com/share/img/t0ken"), "").0, None, "never the login");
+    assert_eq!(song_cover(false, "mf-s1", Some(own), album), (None, vec![]));
 }
 
 #[test]

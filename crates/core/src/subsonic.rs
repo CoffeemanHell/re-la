@@ -128,6 +128,29 @@ impl Subsonic {
         out
     }
 
+    /// A song's own cover as Navidrome's signed link for that picture alone, 1200 px. Navidrome gives one only on the page
+    /// of a share, so the song is shared for that moment (`until`, ms: Navidrome ends the share itself if the delete does
+    /// not get through); the link does not need the share. None on a server without shares.
+    pub async fn song_cover(&self, id: &str, until: i64) -> Option<String> {
+        let r = self.call("createShare", &[("id".into(), id.into()), ("expires".into(), until.to_string())]).await.ok()?;
+        let share = match &r["shares"]["share"] {
+            Value::Array(a) => a.first()?["id"].as_str()?,
+            one => one["id"].as_str()?,
+        };
+        let page = async {
+            let mut u = url::Url::parse(&self.login.server).ok()?;
+            u.path_segments_mut().ok()?.pop_if_empty().extend(["share", share]);
+            self.http.get(u).send().await.ok()?.error_for_status().ok()?.text().await.ok()
+        }
+        .await;
+        let _ = self.call("deleteShare", &[("id".into(), share.into())]).await;
+        let page = page?;
+        let (_, link) = page.split_once("property=\"og:image\" content=\"")?;
+        let mut link = url::Url::parse(link.split_once('"')?.0).ok()?;
+        link.path().contains("/share/img/").then(|| link.set_query(Some("size=1200")))?;
+        Some(link.into())
+    }
+
     async fn answer(&self, req: reqwest::RequestBuilder) -> Result<Value, Failure> {
         let resp = match req.send().await {
             Ok(r) => r,
@@ -154,5 +177,54 @@ impl Subsonic {
         };
         let message = r["error"]["message"].as_str().unwrap_or("").to_string();
         Err(Failure { code, message, http, net_error: if http >= 400 { reason } else { String::new() } })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    /// song_cover against a server whose share page is `page` (None: 404), and the paths it was asked for.
+    async fn song_cover(page: Option<&'static str>) -> (Option<String>, Vec<String>) {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let server = format!("http://{}/music", l.local_addr().unwrap());
+        let asked: Arc<Mutex<Vec<String>>> = Arc::default();
+        let log = asked.clone();
+        tokio::spawn(async move {
+            while let Ok((mut s, _)) = l.accept().await {
+                let (mut req, mut b) = (vec![], [0; 2048]);
+                while !req.ends_with(b"\r\n\r\n") {
+                    let n = s.read(&mut b).await.unwrap();
+                    req.extend_from_slice(&b[..n]);
+                }
+                let path = String::from_utf8_lossy(&req).split(' ').nth(1).unwrap().split("&u=").next().unwrap().to_string();
+                let body = match path.split('?').next().unwrap() {
+                    "/music/rest/createShare" => Some(r#"{"subsonic-response":{"status":"ok","shares":{"share":[{"id":"sh1"}]}}}"#),
+                    "/music/rest/deleteShare" => Some(r#"{"subsonic-response":{"status":"ok"}}"#),
+                    _ => page,
+                };
+                log.lock().unwrap().push(path);
+                let (code, body) = body.map_or(("404 Not Found", ""), |b| ("200 OK", b));
+                let _ = s.write_all(format!("HTTP/1.1 {code}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await;
+            }
+        });
+        let c = Subsonic::new(Login { server, user: "ana".into(), salt: "s4lt".into(), token: "t0ken".into() });
+        let link = c.song_cover("s1", 5000).await;
+        let asked = asked.lock().unwrap().clone();
+        (link, asked)
+    }
+
+    #[tokio::test]
+    async fn a_songs_cover_comes_from_a_share_that_is_gone_after() {
+        let calls = ["/music/rest/createShare?id=s1&expires=5000", "/music/share/sh1", "/music/rest/deleteShare?id=sh1"];
+        let page = r#"<meta property="og:url" content="x"><meta property="og:image" content="https://m.example.com/share/img/eyJ.a-b_c?size=300&amp;square=true">"#;
+        let (link, asked) = song_cover(Some(page)).await;
+        assert_eq!(link.as_deref(), Some("https://m.example.com/share/img/eyJ.a-b_c?size=1200"));
+        assert_eq!(asked, calls);
+        for none in [Some(r#"<meta property="og:image" content="">"#), Some("<html>"), None] {
+            assert_eq!(song_cover(none).await, (None, calls.map(String::from).to_vec()), "{none:?}: the share goes too");
+        }
     }
 }
