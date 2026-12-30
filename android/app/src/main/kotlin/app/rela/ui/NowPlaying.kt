@@ -107,6 +107,7 @@ import app.rela.plural
 import app.rela.str
 import app.rela.ui.library.Action
 import app.rela.ui.library.ActionSheet
+import app.rela.ui.library.Anew
 import app.rela.ui.library.Fav
 import app.rela.ui.library.ItemMenu
 import app.rela.ui.library.askObj
@@ -114,6 +115,7 @@ import app.rela.ui.library.canControl
 import app.rela.ui.library.load
 import app.rela.ui.library.rememberFav
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import uniffi.rela.PlayerState
@@ -170,12 +172,13 @@ private fun Player() {
     val sw by Rela.subwave.collectAsStateWithLifecycle()
     val live = station.isNotEmpty() && sw?.active == true // a SUB/WAVE station: its DJ, lyrics, heart and requests
     val now = if (live) json(sw!!.nowJson) else null
-    val lyrics = rememberSaveable(saver = LayerState.Saver) { LayerState(false) }
+    // not saved: when Android makes the app anew the player starts closed, and these would be open on their own
+    val lyrics = remember { LayerState(false) }
     val scope = rememberCoroutineScope()
     val player = LocalPlayer.current
-    var sheet by rememberSaveable { mutableStateOf(false) }
-    var request by rememberSaveable { mutableStateOf(false) }
-    var fade by rememberSaveable { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf(false) }
+    var request by remember { mutableStateOf(false) }
+    var fade by remember { mutableStateOf(false) }
     val hasLyrics = live || (song != null && station.isEmpty())
     // one favourite state for ☆ and the ⋯ menu
     val songFav = if (song != null && station.isEmpty()) rememberFav("song", song.json) else null
@@ -224,7 +227,7 @@ private fun Player() {
     }
     if (hasLyrics) Layer(lyrics) {
         Surface(Modifier.fillMaxSize()) {
-            LyricsPage({ scope.launch { lyrics.move(false) } }) { if (live) LiveLyrics(sw!!) else LyricsView(song!!.id, s.position) }
+            LyricsPage({ scope.launch { lyrics.move(false) } }) { if (live) LiveLyrics(sw!!) else Anew { LyricsView(song!!.id, s.position) } }
         }
     }
     if (sheet) QueueSheet(s, queue) { sheet = false }
@@ -613,6 +616,10 @@ private fun QueueList(s: PlayerState, queue: List<Song>) {
             haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
         }
     }
+    LaunchedEffect(rows, drag) { // not taken over: back to the queue as it is
+        delay(ANSWER_MS)
+        if (drag == null) rows = keyed
+    }
     LaunchedEffect(drag) { // held past an edge, the list runs on under it
         while (drag != null) {
             withFrameNanos { }
@@ -631,6 +638,7 @@ private fun QueueList(s: PlayerState, queue: List<Song>) {
             fun place() = keyed.indexOfFirst { it.first == key }
             val held = drag == key
             val swipe = rememberSwipeToDismissBoxState()
+            val scope = rememberCoroutineScope() // gone with the row
             LaunchedEffect(swipe.targetValue) {
                 if (swipe.targetValue != SwipeToDismissBoxValue.Settled) haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
             }
@@ -640,7 +648,10 @@ private fun QueueList(s: PlayerState, queue: List<Song>) {
                 backgroundContent = { Bin(swipe) },
                 modifier = if (held) Modifier.zIndex(1f).graphicsLayer { translationY = dy } else Modifier.animateItem(),
                 gesturesEnabled = ctl && drag == null,
-                onDismiss = { core?.remove(place().toLong()) },
+                onDismiss = {
+                    core?.remove(place().toLong())
+                    scope.launch { delay(ANSWER_MS); swipe.reset() } // still here: not taken over
+                },
             ) {
                 QueueRow(
                     song, now = key == nowKey, held, ctl, onRemove = { core?.remove(place().toLong()) },

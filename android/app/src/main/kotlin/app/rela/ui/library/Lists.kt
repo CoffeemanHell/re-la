@@ -208,7 +208,7 @@ fun AlbumGrid(p: Pager<JsonObject>, pad: PaddingValues, empty: String) {
     val list = look.albumView == "list"
     val grid = rememberLazyGridState()
     val top = LocalTop.current
-    LaunchedEffect(top, grid) { top.collect { grid.animateScrollToItem(0) } }
+    LaunchedEffect(top, grid) { top.collect { launch { grid.animateScrollToItem(0) } } }
     LaunchedEffect(p) { snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }.collect { if (it >= p.items.size - 12) p.next() } }
     Listing(p.items.size, p.loading, p.failed, empty, p::next) {
         LazyVerticalGrid(

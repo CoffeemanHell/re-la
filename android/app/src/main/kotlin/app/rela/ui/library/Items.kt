@@ -8,6 +8,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -44,7 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -80,8 +82,7 @@ import app.rela.ui.sharedCover
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -264,8 +265,19 @@ private fun ToQueue(song: Song, content: @Composable () -> Unit) {
     var x by remember { mutableFloatStateOf(0f) }
     var past by remember { mutableStateOf(false) }
     val side by remember { derivedStateOf { sign(x) } }
-    var home by remember { mutableStateOf<Job?>(null) }
-    val scope = rememberCoroutineScope()
+    val held by rememberUpdatedState(song)
+    val touch = remember { MutableInteractionSource() }
+    LaunchedEffect(touch) {
+        touch.interactions.collectLatest { // the next drag stops the way home
+            if (it is DragInteraction.Start) return@collectLatest
+            if (it is DragInteraction.Stop && past) { // not on Cancel: the back gesture took the finger over, say
+                add(listOf(held), if (x > 0) 2 else 1)
+                ctx.say(str(if (x > 0) R.string.added_to_queue else R.string.plays_next))
+            }
+            past = false
+            animate(x, 0f, animationSpec = spring(stiffness = Spring.StiffnessMedium)) { v, _ -> x = v }
+        }
+    }
     Box {
         if (side != 0f) {
             val colors = MaterialTheme.colorScheme
@@ -286,16 +298,7 @@ private fun ToQueue(song: Song, content: @Composable () -> Unit) {
                         if (past) haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
                     }
                 },
-                Orientation.Horizontal, enabled = canControl(),
-                onDragStarted = { home?.cancel() },
-                onDragStopped = {
-                    if (past) {
-                        add(listOf(song), if (x > 0) 2 else 1)
-                        ctx.say(str(if (x > 0) R.string.added_to_queue else R.string.plays_next))
-                    }
-                    past = false
-                    home = scope.launch { animate(x, 0f, animationSpec = spring(stiffness = Spring.StiffnessMedium)) { v, _ -> x = v } }
-                },
+                Orientation.Horizontal, enabled = canControl(), interactionSource = touch,
             ),
         ) { content() }
     }

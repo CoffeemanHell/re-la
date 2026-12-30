@@ -23,7 +23,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -113,10 +112,6 @@ class LayerState(up: Boolean) {
             move(endsUp(drag.settledValue, drag.offset, way, available.y, fast))
             return available
         }
-    }
-
-    companion object {
-        val Saver = Saver<LayerState, Boolean>({ it.open }, { LayerState(it) })
     }
 }
 

@@ -31,10 +31,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.currentCompositeKeyHash
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.rela.R
 import app.rela.core.Rela
@@ -86,6 +90,11 @@ private fun <T : Any> kept(vararg keys: Any?, make: (CoroutineScope) -> T): T {
     @Suppress("UNCHECKED_CAST")
     return remember(k) { vm.values.getOrPut(k) { make(vm.viewModelScope) } as T }
 }
+
+/** What [content] loads goes when it closes: opened again it asks anew, however long the page under it stays. */
+@Composable
+fun Anew(content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalViewModelStoreOwner provides rememberViewModelStoreOwner(), content = content)
 
 /** What [load] keeps of a screen: what it fetched, the fetches that read it and the edits that change it, never two at a time. */
 internal class LoadState<T>(private val scope: CoroutineScope) {
@@ -318,8 +327,10 @@ fun ItemMenu(
                 if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (isSong) Stars(Song(item).rating) { n ->
-            scope.launch { if (Rela.ask("rate", mapOf("id" to id, "rating" to n)) == null) ctx.say(str(R.string.action_failed)) }
+        if (isSong) key(id) { // the song may change under the open menu
+            Stars(Song(item).rating, scope) { n ->
+                (Rela.ask("rate", mapOf("id" to id, "rating" to n)) != null).also { if (!it) ctx.say(str(R.string.action_failed)) }
+            }
         }
         HorizontalDivider()
         extra(close)
@@ -345,15 +356,20 @@ fun ItemMenu(
         }
         if (remove != null) Act(str(R.string.remove_from_playlist), R.drawable.ic_playlist_remove) { remove() }
     }
-    if (picker) PlaylistPicker({ picker = false }, mapOf("kind" to kind, "item" to ref(kind, item))) { scope.launch { it() } }
+    if (picker) Anew { PlaylistPicker({ picker = false }, mapOf("kind" to kind, "item" to ref(kind, item))) { scope.launch { it() } } }
 }
 
-/** 1..5 stars; the current star again clears it. */
+/** 1..5 stars; the current star again clears it. Refused by [send], the last rating the server took is back. */
 @Composable
-private fun Stars(current: Int, onRate: (Int) -> Unit) {
+private fun Stars(current: Int, scope: CoroutineScope, send: suspend (Int) -> Boolean) {
     var rating by remember(current) { mutableIntStateOf(current) }
+    var saved by remember(current) { mutableIntStateOf(current) }
+    fun rate(to: Int) {
+        rating = to
+        scope.launch { if (send(to)) saved = to else if (rating == to) rating = saved } // unless another star was tapped since
+    }
     Row(Modifier.padding(start = 12.dp, bottom = 4.dp)) {
-        for (n in 1..5) IconButton({ rating = if (n == rating) 0 else n; onRate(rating) }) {
+        for (n in 1..5) IconButton({ rate(if (n == rating) 0 else n) }) {
             Icon(painterResource(if (n <= rating) R.drawable.ic_star_fill else R.drawable.ic_star), plural(R.plurals.n_stars, n), tint = MaterialTheme.colorScheme.primary)
         }
     }

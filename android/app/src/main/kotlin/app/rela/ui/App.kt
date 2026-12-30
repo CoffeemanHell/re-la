@@ -131,24 +131,26 @@ fun SnapshotStateList<Screen>.open(s: Screen) {
     if (lastOrNull() != s) add(s)
 }
 
-/** Told when the tab in view is tapped again on its first page: the page goes back to its top (see [topList]). */
+/** Told when this page's tab is tapped again on its first page: the page goes back to its top (see [topList]). */
 val LocalTop = staticCompositionLocalOf<SharedFlow<Unit>> { error("no top") }
 
 /** A tab's list: it returns to its top when the tab is tapped again. */
 @Composable
 fun topList(): LazyListState = rememberLazyListState().also { l ->
     val top = LocalTop.current
-    LaunchedEffect(top, l) { top.collect { l.animateScrollToItem(0) } }
+    LaunchedEffect(top, l) { top.collect { launch { l.animateScrollToItem(0) } } } // launched: a finger that stops it must not end the listening
 }
 
 /** Every tab's back stack, kept while another tab shows, and the player over them all. */
 @Stable
 class Places(playerUp: Boolean) {
     private val stacks = tabs.associate { it.id to mutableStateListOf(it.screen) }
+    private val tops = tabs.associate { it.id to MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
     var tab by mutableStateOf("library")
     val nav get() = stack(tab)
     val player = LayerState(playerUp)
     fun stack(tab: String) = stacks.getValue(tab)
+    fun top(tab: String) = tops.getValue(tab)
 }
 
 /**
@@ -250,7 +252,6 @@ private fun Shell(places: Places) {
     val queue by Rela.queue.collectAsStateWithLifecycle()
     val player = places.player
     val scope = rememberCoroutineScope()
-    val top = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
     val snack = remember { SnackbarHostState() }
     // connected over http outside the LAN (the login readable on the way): said once per connect, in full
     val warning = s?.httpWarning.orEmpty() // "" until connected (demo too): a new connection shows it again
@@ -259,7 +260,7 @@ private fun Shell(places: Places) {
     }
     LaunchedEffect(Unit) { Rela.refusals.collectLatest { snack.showSnackbar(it) } }
     BackHandler(places.tab != "library" && places.nav.size == 1) { places.tab = "library" } // the start tab is the way out
-    CompositionLocalProvider(LocalNav provides places.nav, LocalPlayer provides player, LocalTop provides top) { Box(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalNav provides places.nav, LocalPlayer provides player) { Box(Modifier.fillMaxSize()) {
         Scaffold(
             // under the player: not drawn, and nothing for a screen reader
             Modifier.then(if (player.open) Modifier.clearAndSetSemantics {} else Modifier).drawWithContent { if (player.progress() < 1f) drawContent() },
@@ -277,7 +278,7 @@ private fun Shell(places: Places) {
                                     when {
                                         places.tab != t.id -> places.tab = t.id
                                         nav.size > 1 -> nav.removeRange(1, nav.size)
-                                        else -> top.tryEmit(Unit)
+                                        else -> places.top(t.id).tryEmit(Unit)
                                     }
                                 },
                                 icon = { Icon(painterResource(t.icon), null) },
@@ -306,7 +307,7 @@ private fun Tabs(places: Places, modifier: Modifier) {
     }
     AnimatedContent(places.tab, modifier, transitionSpec = { fadeIn(tween(200, delayMillis = 60)) togetherWith fadeOut(tween(90)) }, label = "tab") { id ->
         val nav = places.stack(id)
-        SharedTransitionLayout { CompositionLocalProvider(LocalNav provides nav, LocalShared provides this) { NavDisplay(
+        SharedTransitionLayout { CompositionLocalProvider(LocalNav provides nav, LocalShared provides this, LocalTop provides places.top(id)) { NavDisplay(
             entries = entries.getValue(id),
             onBack = { if (nav.size > 1) nav.removeAt(nav.lastIndex) },
             transitionSpec = { slide(forward = true) },
