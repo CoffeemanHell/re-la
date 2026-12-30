@@ -364,9 +364,11 @@ fun ItemMenu(
 private fun Stars(current: Int, scope: CoroutineScope, send: suspend (Int) -> Boolean) {
     var rating by remember(current) { mutableIntStateOf(current) }
     var saved by remember(current) { mutableIntStateOf(current) }
+    var taps by remember(current) { mutableIntStateOf(0) }
     fun rate(to: Int) {
         rating = to
-        scope.launch { if (send(to)) saved = to else if (rating == to) rating = saved } // unless another star was tapped since
+        val tap = ++taps
+        scope.launch { if (send(to)) saved = to else if (taps == tap) rating = saved } // unless a star was tapped since, the same one too
     }
     Row(Modifier.padding(start = 12.dp, bottom = 4.dp)) {
         for (n in 1..5) IconButton({ rate(if (n == rating) 0 else n) }) {
