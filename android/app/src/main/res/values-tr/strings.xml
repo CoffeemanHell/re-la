@@ -56,13 +56,13 @@
     <string name="play_item">Çal</string>
     <string name="play_next">Sıradaki yap</string>
     <string name="add_to_queue">Sıraya ekle</string>
+    <string name="added_to_queue">Sıraya eklendi</string>
+    <string name="plays_next">Sıradaki şarkı yapıldı</string>
     <string name="song_radio">Şarkı radyosu</string>
     <string name="artist_radio">Sanatçı radyosu</string>
     <string name="add_to_playlist_menu">Playlist\'e ekle…</string>
     <string name="add_to_playlist">Playlist\'e ekle</string>
     <string name="share">Paylaş…</string>
-    <string name="rate_menu">Derecelendir…</string>
-    <string name="rate">Derecelendir</string>
     <string name="remove_from_playlist">Playlist\'ten çıkar</string>
     <string name="new_playlist">Yeni playlist</string>
     <string name="playlist_created">Playlist oluşturuldu: %1$s</string>

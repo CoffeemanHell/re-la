@@ -18,15 +18,13 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedIconButton
-import androidx.compose.material3.OutlinedIconToggleButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -83,10 +81,10 @@ private fun Hero(
     }
 }
 
-/** A round outlined button at the ends of the hero's row. */
+/** A round tonal button, as the player's, at the ends of the hero's row. */
 @Composable
 private fun Round(onClick: () -> Unit, enabled: Boolean = true, content: @Composable () -> Unit) =
-    OutlinedIconButton(onClick, Modifier.size(56.dp), enabled = enabled, content = content)
+    FilledTonalIconButton(onClick, Modifier.size(56.dp), enabled = enabled, content = content)
 
 /** The wide Oynat in the middle of the hero's row. */
 @Composable
@@ -106,7 +104,7 @@ private fun RowScope.PlayButtons(songs: List<Song>, fav: Fav? = null) {
 }
 
 @Composable
-private fun FavButton(fav: Fav) = OutlinedIconToggleButton(fav.on, { fav.toggle(quiet = true) }, Modifier.size(56.dp)) {
+private fun FavButton(fav: Fav) = FilledTonalIconToggleButton(fav.on, { fav.toggle(quiet = true) }, Modifier.size(56.dp)) {
     Icon(painterResource(if (fav.on) R.drawable.ic_star_fill else R.drawable.ic_star), str(if (fav.on) R.string.remove_favorite else R.string.add_favorite))
 }
 
@@ -135,7 +133,7 @@ fun Album(id: String, from: String = "") {
                 }
                 songs.forEachIndexed { i, s ->
                     if (multi && (i == 0 || songs[i - 1].disc != s.disc)) item { Header("Disk ${s.disc}") }
-                    item { SongRow(s, { play(songs, i) }, number = if (s.track > 0) "${s.track}" else "${i + 1}", card = true, albumArtist = a["artist"].text()) }
+                    item { SongRow(s, { play(songs, i) }, number = if (s.track > 0) "${s.track}" else "${i + 1}", albumArtist = a["artist"].text()) }
                 }
             }
         }
@@ -172,7 +170,7 @@ fun Artist(id: String, from: String = "") {
                 }
                 if (top.isNotEmpty()) {
                     full { Header(str(R.string.popular)) }
-                    top.take(5).forEachIndexed { i, s -> full { SongRow(s, { play(top, i) }, card = true) } }
+                    top.take(5).forEachIndexed { i, s -> full { SongRow(s, { play(top, i) }) } }
                 }
                 if (albums.isNotEmpty()) full { Header(str(R.string.albums)) }
                 items(albums) { AlbumCard(it, Modifier.padding(horizontal = 4.dp)) }
@@ -231,7 +229,7 @@ fun Playlist(id: String) {
                         sub = plural(R.plurals.n_songs, songs.size) + " · " + length(songs.sumOf { it.duration }),
                     ) { PlayButtons(songs) }
                 }
-                itemsIndexed(songs) { i, s -> SongRow(s, { play(songs, i) }, remove = if (mine) ({ removeAt(i) }) else null, card = true) }
+                itemsIndexed(songs) { i, s -> SongRow(s, { play(songs, i) }, remove = if (mine) ({ removeAt(i) }) else null) }
             }
         }
     }

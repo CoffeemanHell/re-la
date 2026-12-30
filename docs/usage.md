@@ -55,6 +55,14 @@ With **Discord'da göster** on (Settings → Scrobble; off by default, desktop o
 
 With a size limit set (settings, **Önbellek**; on Android **Veri ve depolama**) re-la keeps songs on disk: the next ones in the queue (**Önden inen** says how many) and each song that counted as played. When the limit is reached, the one not heard for the longest time goes. If the server can't be reached at start, re-la opens with the last queue and plays the songs it has; it keeps trying to connect. Plays made meanwhile are not counted on the server. A song you jump to yourself is loaded twice, once for playing and once for the disk.
 
+## Gestures (Android)
+
+- **Mini player:** pull it up (or tap) for the player; swipe the song left for the next one, right for the previous one.
+- **Player:** pull it down to close it; swipe the cover for the next or previous song. The lyrics close the same way, and the back gesture always goes where the pull would.
+- **A song row:** swipe right to add it to the end of the queue, left to play it next. Hold it (or an album, artist or playlist) for its menu, the same as ⋮.
+- **Queue:** drag a row by its handle, past the edge too; swipe it aside to remove it.
+- **Tabs:** each keeps its place. Tap the open one again to go back to its first page, then to its top; back from another tab leads to the library.
+
 ## Transcoding (Android)
 
 **Veri ve depolama** has a choice for Wi-Fi and for mobile data. With re-with (and its Navidrome account, see `relay/README.md`) it lists Navidrome's own transcoding profiles with their bitrates. Without it, it lists the formats the server says it can make (OpenSubsonic `transcoding`, recent Navidrome versions), with a slider for the bitrate; Navidrome also counts its built-in formats there, even when their profile was deleted. A server that can't tell leaves only **Orijinal**. A change applies from the next song on, and a song that is already at or under the bitrate comes as it is.

@@ -1,6 +1,13 @@
 package app.rela.ui.library
 
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -10,6 +17,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,7 +30,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -31,19 +38,28 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.rela.R
@@ -55,11 +71,17 @@ import app.rela.str
 import app.rela.ui.Cover
 import app.rela.ui.LocalLook
 import app.rela.ui.LocalNav
+import app.rela.ui.LocalTop
 import app.rela.ui.Screen
 import app.rela.ui.clock
 import app.rela.ui.open
 import app.rela.ui.rememberBack
 import app.rela.ui.sharedCover
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sign
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -80,6 +102,8 @@ fun Page(
 ) {
     val nav = LocalNav.current
     val bar = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val top = LocalTop.current
+    if (root) LaunchedEffect(top, bar) { top.collect { animate(bar.state.heightOffset, 0f) { v, _ -> bar.state.heightOffset = v } } }
     Scaffold(
         // only for the large bar: a compact bar never sets the collapse limit, so the behaviour would eat every scroll
         if (compact) Modifier else Modifier.nestedScroll(bar.nestedScrollConnection),
@@ -99,7 +123,7 @@ fun Page(
             // compact: a page with its own hero (album, artist, playlist) only needs back and the menu up here
             if (compact) TopAppBar({ Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = back, actions = icons)
             else LargeFlexibleTopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold) },
+                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold) },
                 subtitle = if (subtitle.isEmpty()) null else ({ Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) }),
                 navigationIcon = back,
                 actions = icons,
@@ -144,22 +168,26 @@ fun Listing(rows: Int, loading: Boolean, failed: Boolean, empty: String, retry: 
 fun AlbumCard(a: JsonObject, modifier: Modifier = Modifier, size: Dp = 160.dp, from: String = "") {
     val nav = LocalNav.current
     val id = a["id"].text()
-    Column(modifier.clickable { peeks["album:$id"] = a; nav.open(Screen.Album(id, from)) }.padding(6.dp)) {
+    val menu = remember { mutableStateOf(false) }
+    Column(modifier.clip(RoundedCornerShape(12.dp)).combinedClickable(onLongClick = { menu.value = true }) { peeks["album:$id"] = a; nav.open(Screen.Album(id, from)) }.padding(6.dp)) {
         Cover(a["coverArt"].text(), size, Modifier.fillMaxWidth().aspectRatio(1f).sharedCover(albumCover(id, from)), coverShape(LocalLook.current.coverShape))
         Text(a["name"].text(), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(a["artist"].text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+    ItemMenu("album", a, open = menu, button = false)
 }
 
 /** An album as a list row: cover, name, artist; opens the album. */
 @Composable
 fun AlbumRow(a: JsonObject) {
     val nav = LocalNav.current
+    val menu = remember { mutableStateOf(false) }
     ListItem(
         headlineContent = { Text(a["name"].text(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = { Text(a["artist"].text(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingContent = { Cover(a["coverArt"].text(), 56.dp, Modifier.size(56.dp).sharedCover(albumCover(a["id"].text())), coverShape(LocalLook.current.coverShape)) },
-        modifier = Modifier.clickable { peeks["album:${a["id"].text()}"] = a; nav.open(Screen.Album(a["id"].text())) },
+        trailingContent = { ItemMenu("album", a, open = menu) },
+        modifier = Modifier.combinedClickable(onLongClick = { menu.value = true }) { peeks["album:${a["id"].text()}"] = a; nav.open(Screen.Album(a["id"].text())) },
     )
 }
 
@@ -182,45 +210,97 @@ fun artistCover(id: String, from: String = "") = "artist:$id:$from"
 @Composable
 fun ArtistRow(a: JsonObject) {
     val nav = LocalNav.current
+    val menu = remember { mutableStateOf(false) }
     val n = a["albumCount"].text()
     ListItem(
         headlineContent = { Text(a["name"].text(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = if (n.isEmpty()) null else ({ Text(plural(R.plurals.n_albums, n.toIntOrNull() ?: 0)) }),
         leadingContent = { Cover(a["coverArt"].text(), 48.dp, Modifier.size(48.dp).sharedCover(artistCover(a["id"].text())), CircleShape) },
-        trailingContent = { ItemMenu("artist", a) },
-        modifier = Modifier.clickable { peeks["artist:${a["id"].text()}"] = a; nav.open(Screen.Artist(a["id"].text())) },
+        trailingContent = { ItemMenu("artist", a, open = menu) },
+        modifier = Modifier.combinedClickable(onLongClick = { menu.value = true }) { peeks["artist:${a["id"].text()}"] = a; nav.open(Screen.Artist(a["id"].text())) },
     )
 }
 
 /**
- * A song: cover (or [number], e.g. the track on an album page), title, artist and length, ⋮ menu. The song that is
- * playing now is drawn in the primary color. [card]: a rounded card (album, playlist pages); the artist is left out
- * when it is the [albumArtist].
+ * A song: cover (or [number], e.g. the track on an album page), title, artist and length, ⋮ menu (a long press too);
+ * swiped aside it goes to the queue. The song that is playing now is drawn in the primary color; the artist is left
+ * out when it is the [albumArtist].
  */
 @Composable
-fun SongRow(song: Song, onClick: () -> Unit, number: String = "", remove: (() -> Unit)? = null, card: Boolean = false, albumArtist: String = "") {
+fun SongRow(song: Song, onClick: () -> Unit, number: String = "", remove: (() -> Unit)? = null, albumArtist: String = "") {
     val st = Rela.player.collectAsStateWithLifecycle()
     val queue = Rela.queue.collectAsStateWithLifecycle()
     // derived: the row redraws when the current song changes, not on every position tick
     val now by remember(song.id) { derivedStateOf { st.value?.let { queue.value.getOrNull(it.index.toInt())?.id } == song.id } }
     val color = if (now) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-    ListItem(
-        headlineContent = { Text(song.title, color = color, fontWeight = if (now) FontWeight.SemiBold else null, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = {
-            Text(listOf(song.artist.takeIf { it != albumArtist } ?: "", clock(song.duration)).filter { it.isNotEmpty() }.joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        },
-        leadingContent = {
-            if (number.isEmpty()) Cover(song.coverArt, 48.dp, Modifier.size(48.dp))
-            else Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-                Text(number, color = color, style = MaterialTheme.typography.labelLarge)
+    val menu = remember { mutableStateOf(false) }
+    ToQueue(song) {
+        ListItem(
+            headlineContent = { Text(song.title, color = color, fontWeight = if (now) FontWeight.SemiBold else null, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            supportingContent = {
+                Text(listOf(song.artist.takeIf { it != albumArtist } ?: "", clock(song.duration)).filter { it.isNotEmpty() }.joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            },
+            leadingContent = {
+                if (number.isEmpty()) Cover(song.coverArt, 48.dp, Modifier.size(48.dp))
+                else Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                    Text(number, color = color, style = MaterialTheme.typography.labelLarge)
+                }
+            },
+            trailingContent = { ItemMenu("song", song.json, remove, open = menu) },
+            modifier = Modifier.combinedClickable(onLongClick = { menu.value = true }, onClick = onClick),
+        )
+    }
+}
+
+/**
+ * A row that gives way sideways: to the right [song] joins the end of the queue, to the left it plays next. Past the
+ * mark it ticks and lights up; let go there it acts. The row always comes back: nothing is taken away.
+ */
+@Composable
+private fun ToQueue(song: Song, content: @Composable () -> Unit) {
+    val ctx = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val mark = with(LocalDensity.current) { 72.dp.toPx() }
+    var x by remember { mutableFloatStateOf(0f) }
+    var past by remember { mutableStateOf(false) }
+    val side by remember { derivedStateOf { sign(x) } }
+    var home by remember { mutableStateOf<Job?>(null) }
+    val scope = rememberCoroutineScope()
+    Box {
+        if (side != 0f) {
+            val colors = MaterialTheme.colorScheme
+            Box(Modifier.matchParentSize().background(if (past) colors.primaryContainer else colors.surfaceContainerHigh).padding(horizontal = 24.dp)) {
+                Icon(
+                    painterResource(if (side > 0) R.drawable.ic_queue_music else R.drawable.ic_subdirectory_arrow_right), null,
+                    Modifier.align(if (side > 0) Alignment.CenterStart else Alignment.CenterEnd),
+                    tint = if (past) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                )
             }
-        },
-        trailingContent = { ItemMenu("song", song.json, remove) },
-        colors = if (card) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer) else ListItemDefaults.colors(),
-        modifier = (if (card) Modifier.padding(horizontal = 16.dp, vertical = 2.dp).clip(RoundedCornerShape(12.dp)) else Modifier).clickable(onClick = onClick),
-    )
+        }
+        Box(
+            Modifier.offset { IntOffset(x.roundToInt(), 0) }.draggable(
+                rememberDraggableState { d ->
+                    x = (x + d).coerceIn(-mark * 1.5f, mark * 1.5f)
+                    if ((abs(x) >= mark) != past) {
+                        past = !past
+                        if (past) haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                    }
+                },
+                Orientation.Horizontal, enabled = canControl(),
+                onDragStarted = { home?.cancel() },
+                onDragStopped = {
+                    if (past) {
+                        add(listOf(song), if (x > 0) 2 else 1)
+                        ctx.say(str(if (x > 0) R.string.added_to_queue else R.string.plays_next))
+                    }
+                    past = false
+                    home = scope.launch { animate(x, 0f, animationSpec = spring(stiffness = Spring.StiffnessMedium)) { v, _ -> x = v } }
+                },
+            ),
+        ) { content() }
+    }
 }
 
 @Composable
 fun Header(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.titleMedium)
+    Text(text, modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.titleLarge)

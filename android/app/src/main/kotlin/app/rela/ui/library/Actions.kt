@@ -4,25 +4,35 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.currentCompositeKeyHash
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -31,9 +41,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -47,6 +60,7 @@ import app.rela.core.obj
 import app.rela.core.text
 import app.rela.plural
 import app.rela.str
+import app.rela.ui.Cover
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -244,64 +258,103 @@ fun rememberFav(kind: String, item: JsonObject): Fav {
     return remember(item) { Fav(kind, item["id"].text(), item["starred"] != null, scope, ctx) }
 }
 
+/** What can be done, in a sheet from the bottom: under the thumb, as the queue and the sort order are. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ActionSheet(open: MutableState<Boolean>, content: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
+    if (!open.value) return
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    ModalBottomSheet({ open.value = false }, sheetState = sheet) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
+            content { scope.launch { sheet.hide() }.invokeOnCompletion { open.value = false } }
+        }
+    }
+}
+
+/** A row of an [ActionSheet]. */
+@Composable
+fun Action(text: String, icon: Int, enabled: Boolean = true, checked: Boolean = false, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 24.dp).alpha(if (enabled) 1f else 0.38f),
+    Arrangement.spacedBy(20.dp), Alignment.CenterVertically,
+) {
+    Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+    if (checked) Icon(painterResource(R.drawable.ic_check), null, tint = MaterialTheme.colorScheme.primary)
+}
+
 /**
- * The ⋮ menu of a song, album, artist or playlist (the desktop's ItemMenu). Playing follows [canControl];
- * writes (favorite, rating, playlists, share) are left to the server. [remove]: a playlist row's "Playlist'ten çıkar".
- * [trigger] draws the button; [extra] items come first (Now Playing's own: crossfade, DJ).
+ * What a song, album, artist or playlist can do (the desktop's ItemMenu), from its ⋮ or a long press on it ([open]).
+ * Playing follows [canControl]; writes (favorite, rating, playlists, share) are left to the server. [remove]: a
+ * playlist row's "Playlist'ten çıkar". [button] false: no ⋮ here, something else opens it. [extra] actions come first
+ * (Now Playing's own: crossfade, DJ).
  */
 @Composable
 fun ItemMenu(
     kind: String, item: JsonObject, remove: (() -> Unit)? = null, fav: Fav = rememberFav(kind, item),
-    trigger: @Composable (open: () -> Unit) -> Unit = { IconButton(it) { Icon(painterResource(R.drawable.ic_more_vert), str(R.string.more)) } },
-    extra: @Composable ColumnScope.(close: () -> Unit) -> Unit = {},
+    open: MutableState<Boolean> = remember { mutableStateOf(false) }, button: Boolean = true,
+    extra: @Composable (close: () -> Unit) -> Unit = {},
 ) {
-    var open by remember { mutableStateOf(false) }
-    var dialog by remember { mutableStateOf("") }
+    var picker by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
-    val ctl = canControl()
     val isSong = kind == "song"
     val id = item["id"].text()
 
     fun play(kind: String, how: String = "") = scope.launch { playItem(ctx, kind, item, how) }
 
-    @Composable
-    fun Act(text: String, icon: Int, enabled: Boolean = true, onClick: () -> Unit) =
-        DropdownMenuItem(text = { Text(text) }, leadingIcon = { Icon(painterResource(icon), null) }, enabled = enabled, onClick = { open = false; onClick() })
+    if (button) IconButton({ open.value = true }) { Icon(painterResource(R.drawable.ic_more_vert), str(R.string.more)) }
+    ActionSheet(open) { close ->
+        val ctl = canControl()
 
-    Box {
-        trigger { open = true }
-        DropdownMenu(open, { open = false }) {
-            extra { open = false }
-            Act(str(R.string.play_item), R.drawable.ic_play_arrow_fill, ctl) {
-                when (kind) {
-                    "song" -> play(kind, "now")
-                    "artist" -> play("artistTop")
-                    else -> play(kind)
-                }
+        @Composable
+        fun Act(text: String, icon: Int, enabled: Boolean = true, onClick: () -> Unit) = Action(text, icon, enabled) { close(); onClick() }
+
+        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            Cover(item["coverArt"].text(), 56.dp, Modifier.size(56.dp), if (kind == "artist") CircleShape else RoundedCornerShape(8.dp))
+            Column {
+                Text(item[if (isSong) "title" else "name"].text(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val sub = item["artist"].text()
+                if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (kind == "album" || kind == "playlist") Act(str(R.string.shuffle), R.drawable.ic_shuffle, ctl) { play(kind, "shuffle") }
-            if (isSong || kind == "album") Act(str(R.string.play_next), R.drawable.ic_subdirectory_arrow_right, ctl) { play(kind, "next") }
-            if (kind != "artist") Act(str(R.string.add_to_queue), R.drawable.ic_queue_music, ctl) { play(kind, "end") }
-            if (isSong) Act(str(R.string.song_radio), R.drawable.ic_radio, ctl) { play("songRadio") }
-            if (kind == "artist") Act(str(R.string.artist_radio), R.drawable.ic_radio, ctl) { play("artistRadio") }
-            if (isSong || kind == "album") {
-                HorizontalDivider()
-                Act(str(R.string.add_to_playlist_menu), R.drawable.ic_playlist_add) { dialog = "playlist" }
-                Act(str(R.string.share), R.drawable.ic_share_fill) { scope.launch { share(ctx, id) } }
-            }
-            if (kind != "playlist") {
-                HorizontalDivider()
-                Act(str(if (fav.on) R.string.remove_favorite else R.string.add_favorite), if (fav.on) R.drawable.ic_star_fill else R.drawable.ic_star) { fav.toggle() }
-            }
-            if (isSong) Act(str(R.string.rate_menu), R.drawable.ic_star) { dialog = "rating" }
-            if (remove != null) Act(str(R.string.remove_from_playlist), R.drawable.ic_playlist_remove) { remove() }
         }
-    }
-    when (dialog) {
-        "playlist" -> PlaylistPicker({ dialog = "" }, mapOf("kind" to kind, "item" to ref(kind, item))) { scope.launch { it() } }
-        "rating" -> RatingDialog(Song(item).rating, { dialog = "" }) { n ->
+        if (isSong) Stars(Song(item).rating) { n ->
             scope.launch { if (Rela.ask("rate", mapOf("id" to id, "rating" to n)) == null) ctx.say(str(R.string.action_failed)) }
+        }
+        HorizontalDivider()
+        extra(close)
+        Act(str(R.string.play_item), R.drawable.ic_play_arrow_fill, ctl) {
+            when (kind) {
+                "song" -> play(kind, "now")
+                "artist" -> play("artistTop")
+                else -> play(kind)
+            }
+        }
+        if (kind == "album" || kind == "playlist") Act(str(R.string.shuffle), R.drawable.ic_shuffle, ctl) { play(kind, "shuffle") }
+        if (isSong || kind == "album") Act(str(R.string.play_next), R.drawable.ic_subdirectory_arrow_right, ctl) { play(kind, "next") }
+        if (kind != "artist") Act(str(R.string.add_to_queue), R.drawable.ic_queue_music, ctl) { play(kind, "end") }
+        if (isSong) Act(str(R.string.song_radio), R.drawable.ic_radio, ctl) { play("songRadio") }
+        if (kind == "artist") Act(str(R.string.artist_radio), R.drawable.ic_radio, ctl) { play("artistRadio") }
+        if (kind != "playlist") {
+            HorizontalDivider()
+            Act(str(if (fav.on) R.string.remove_favorite else R.string.add_favorite), if (fav.on) R.drawable.ic_star_fill else R.drawable.ic_star) { fav.toggle() }
+        }
+        if (isSong || kind == "album") {
+            Act(str(R.string.add_to_playlist_menu), R.drawable.ic_playlist_add) { picker = true }
+            Act(str(R.string.share), R.drawable.ic_share_fill) { scope.launch { share(ctx, id) } }
+        }
+        if (remove != null) Act(str(R.string.remove_from_playlist), R.drawable.ic_playlist_remove) { remove() }
+    }
+    if (picker) PlaylistPicker({ picker = false }, mapOf("kind" to kind, "item" to ref(kind, item))) { scope.launch { it() } }
+}
+
+/** 1..5 stars; the current star again clears it. */
+@Composable
+private fun Stars(current: Int, onRate: (Int) -> Unit) {
+    var rating by remember(current) { mutableIntStateOf(current) }
+    Row(Modifier.padding(start = 12.dp, bottom = 4.dp)) {
+        for (n in 1..5) IconButton({ rating = if (n == rating) 0 else n; onRate(rating) }) {
+            Icon(painterResource(if (n <= rating) R.drawable.ic_star_fill else R.drawable.ic_star), plural(R.plurals.n_stars, n), tint = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -344,24 +397,6 @@ private fun PlaylistPicker(onDismiss: () -> Unit, added: Map<String, Any?>, onPi
                             },
                         )
                     }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onDismiss) { Text(str(R.string.cancel)) } },
-    )
-}
-
-/** 0..5 stars; the current star again clears it. */
-@Composable
-private fun RatingDialog(current: Int, onDismiss: () -> Unit, onRate: (Int) -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(str(R.string.rate)) },
-        text = {
-            Row {
-                for (n in 1..5) IconButton({ onDismiss(); onRate(if (n == current) 0 else n) }) {
-                    Icon(painterResource(if (n <= current) R.drawable.ic_star_fill else R.drawable.ic_star), plural(R.plurals.n_stars, n))
                 }
             }
         },
