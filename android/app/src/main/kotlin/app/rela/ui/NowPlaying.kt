@@ -56,6 +56,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -194,8 +195,7 @@ private fun Player() {
                 "queue" -> if (station.isEmpty()) ({ sheet = true }) else null
                 else -> null
             }
-            if (song != null) SongPager(queue, s.index.toInt(), ctl, spacing = 24.dp, sides = 24.dp) { BigCover(it.coverArt, onCover) }
-            else Box(Modifier.padding(horizontal = 24.dp)) { BigCover(now?.get("id").text(), onCover) }
+            Covers(song, queue, s.index.toInt(), ctl, now, onCover)
         }
         Column(Modifier.padding(horizontal = 24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -253,6 +253,13 @@ private fun LyricsPage(onClose: () -> Unit, content: @Composable () -> Unit) {
 private fun BigCover(id: String, onClick: (() -> Unit)?) = Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
     val art = RoundedCornerShape(24.dp)
     Cover(id, 360.dp, Modifier.aspectRatio(1f).clip(art).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier), art)
+}
+
+/** The song's cover, its neighbours a swipe away; of a station, the cover of what is on air. */
+@Composable
+private fun Covers(song: Song?, queue: List<Song>, index: Int, ctl: Boolean, now: JsonObject?, onClick: (() -> Unit)?) {
+    if (song != null) SongPager(queue, index, ctl, spacing = 24.dp, sides = 24.dp) { BigCover(it.coverArt, onClick) }
+    else Box(Modifier.padding(horizontal = 24.dp)) { BigCover(now?.get("id").text(), onClick) }
 }
 
 /** Title and artist; of a station, what is on air. */
@@ -630,12 +637,7 @@ private fun QueueList(s: PlayerState, queue: List<Song>) {
             LaunchedEffect(keyed) { swipe.snapTo(SwipeToDismissBoxValue.Settled) } // another copy of a removed song takes over its key
             SwipeToDismissBox(
                 swipe,
-                backgroundContent = {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 24.dp)) {
-                        val side = if (swipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd
-                        Icon(painterResource(R.drawable.ic_delete), null, Modifier.align(side), tint = MaterialTheme.colorScheme.onErrorContainer)
-                    }
-                },
+                backgroundContent = { Bin(swipe) },
                 modifier = if (held) Modifier.zIndex(1f).graphicsLayer { translationY = dy } else Modifier.animateItem(),
                 gesturesEnabled = ctl && drag == null,
                 onDismiss = { core?.remove(place().toLong()) },
@@ -659,6 +661,15 @@ private fun QueueList(s: PlayerState, queue: List<Song>) {
                 )
             }
         }
+    }
+}
+
+/** Under a row that is swiped aside, on the side it leaves free. */
+@Composable
+private fun Bin(swipe: SwipeToDismissBoxState) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 24.dp)) {
+        val side = if (swipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd
+        Icon(painterResource(R.drawable.ic_delete), null, Modifier.align(side), tint = MaterialTheme.colorScheme.onErrorContainer)
     }
 }
 
