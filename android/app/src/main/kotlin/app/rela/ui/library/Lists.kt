@@ -1,6 +1,7 @@
 package app.rela.ui.library
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -55,8 +56,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -73,9 +76,11 @@ import app.rela.str
 import app.rela.ui.Cover
 import app.rela.ui.LocalLook
 import app.rela.ui.LocalNav
+import app.rela.ui.LocalTop
 import app.rela.ui.Screen
 import app.rela.ui.open
 import app.rela.ui.setOption
+import app.rela.ui.topList
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -105,7 +110,7 @@ fun Library() {
     val lists = l.value ?: emptyList()
     Page(str(R.string.tab_library), refreshing = l.loading && l.value != null, onRefresh = l.refresh, root = true) { pad ->
         Listing(lists.sumOf { it?.size ?: 0 }, l.loading, l.failed, str(R.string.library_empty), l.refresh) {
-            LazyColumn(contentPadding = pad) {
+            LazyColumn(state = topList(), contentPadding = pad) {
                 item {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         sections.forEach { (t, icon, s) ->
@@ -202,6 +207,8 @@ fun AlbumGrid(p: Pager<JsonObject>, pad: PaddingValues, empty: String) {
     val look = LocalLook.current
     val list = look.albumView == "list"
     val grid = rememberLazyGridState()
+    val top = LocalTop.current
+    LaunchedEffect(top, grid) { top.collect { launch { grid.animateScrollToItem(0) } } }
     LaunchedEffect(p) { snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }.collect { if (it >= p.items.size - 12) p.next() } }
     Listing(p.items.size, p.loading, p.failed, empty, p::next) {
         LazyVerticalGrid(
@@ -217,7 +224,7 @@ fun AlbumGrid(p: Pager<JsonObject>, pad: PaddingValues, empty: String) {
 fun Artists() {
     val l = load { askList("artists")?.groupBy { it["letter"].text() }?.toList() }
     val index = l.value ?: emptyList()
-    val list = rememberLazyListState()
+    val list = topList()
     val scope = rememberCoroutineScope()
     // the list position of each letter's header (a header, then its artists)
     val starts = remember(index) { var n = 0; index.map { i -> n.also { n += 1 + i.second.size } } }
@@ -245,7 +252,14 @@ fun Artists() {
 @Composable
 private fun LetterBar(letters: List<String>, modifier: Modifier, onPick: (Int) -> Unit) {
     var h by remember { mutableIntStateOf(1) }
-    fun pick(y: Float) = onPick((y / h * letters.size).toInt().coerceIn(0, letters.lastIndex))
+    var at by remember { mutableIntStateOf(-1) }
+    val haptic = LocalHapticFeedback.current
+    fun pick(y: Float) {
+        val k = (y / h * letters.size).toInt().coerceIn(0, letters.lastIndex)
+        if (k != at) haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+        at = k
+        onPick(k)
+    }
     Column(
         modifier.width(28.dp).onSizeChanged { h = it.height.coerceAtLeast(1) }
             .pointerInput(letters) { detectTapGestures { pick(it.y) } }
@@ -285,14 +299,15 @@ fun Playlists() {
     val lists = l.value ?: emptyList()
     Page(str(R.string.playlists), refreshing = l.loading && l.value != null, onRefresh = l.refresh, root = true) { pad ->
         Listing(lists.size, l.loading, l.failed, str(R.string.no_playlists), l.refresh) {
-            LazyColumn(contentPadding = pad) {
+            LazyColumn(state = topList(), contentPadding = pad) {
                 items(lists) { p ->
+                    val menu = remember { mutableStateOf(false) }
                     ListItem(
                         headlineContent = { Text(p["name"].text()) },
                         supportingContent = { Text(plural(R.plurals.n_songs, p["songCount"].text().toIntOrNull() ?: 0) + " · " + length(Song(p).duration)) },
                         leadingContent = { Cover(p["coverArt"].text(), 48.dp, Modifier.size(48.dp)) },
-                        trailingContent = { ItemMenu("playlist", p) },
-                        modifier = Modifier.clickable { nav.open(Screen.Playlist(p["id"].text())) },
+                        trailingContent = { ItemMenu("playlist", p, open = menu) },
+                        modifier = Modifier.combinedClickable(onLongClick = { menu.value = true }) { nav.open(Screen.Playlist(p["id"].text())) },
                     )
                 }
             }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plain http stays allowed: music servers at home often have nothing else, and the app warns about http outside the
+     LAN. This file has the name of the one rustls-platform-verifier brings along and takes its place: that one allows
+     http only for certificate revocation lists, so songs from an http server did not play. -->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration" />
+</network-security-config>

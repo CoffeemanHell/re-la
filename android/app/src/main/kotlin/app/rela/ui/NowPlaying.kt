@@ -1,22 +1,20 @@
 package app.rela.ui
 
 import android.os.SystemClock
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -33,10 +31,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
@@ -50,6 +47,7 @@ import androidx.compose.material3.IconButtonShapes
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -57,27 +55,33 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxState
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -101,15 +105,17 @@ import app.rela.core.text
 import app.rela.playback.queueSong
 import app.rela.plural
 import app.rela.str
+import app.rela.ui.library.Action
+import app.rela.ui.library.ActionSheet
+import app.rela.ui.library.Anew
 import app.rela.ui.library.Fav
 import app.rela.ui.library.ItemMenu
 import app.rela.ui.library.askObj
 import app.rela.ui.library.canControl
 import app.rela.ui.library.load
 import app.rela.ui.library.rememberFav
-import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlin.math.sign
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import uniffi.rela.PlayerState
@@ -166,55 +172,62 @@ private fun Player() {
     val sw by Rela.subwave.collectAsStateWithLifecycle()
     val live = station.isNotEmpty() && sw?.active == true // a SUB/WAVE station: its DJ, lyrics, heart and requests
     val now = if (live) json(sw!!.nowJson) else null
-    var lyrics by rememberSaveable { mutableStateOf(false) }
-    var sheet by rememberSaveable { mutableStateOf(false) }
-    var request by rememberSaveable { mutableStateOf(false) }
-    var fade by rememberSaveable { mutableStateOf(false) }
+    // not saved: when Android makes the app anew the player starts closed, and these would be open on their own
+    val lyrics = remember { LayerState(false) }
+    val scope = rememberCoroutineScope()
+    val player = LocalPlayer.current
+    var sheet by remember { mutableStateOf(false) }
+    var request by remember { mutableStateOf(false) }
+    var fade by remember { mutableStateOf(false) }
     val hasLyrics = live || (song != null && station.isEmpty())
-    BackHandler(lyrics && hasLyrics) { lyrics = false } // back closes the lyrics layer, not the player
     // one favourite state for ☆ and the ⋯ menu
     val songFav = if (song != null && station.isEmpty()) rememberFav("song", song.json) else null
-    if (lyrics && hasLyrics) {
-        LyricsLayer({ lyrics = false }) { if (live) LiveLyrics(sw!!) else LyricsView(song!!.id, s.position) }
-        return
-    }
+    val showLyrics: () -> Unit = { scope.launch { lyrics.move(true) } }
     val ctl = canControl() // following without control: the host decides
     Column(
-        Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp, vertical = 8.dp),
+        Modifier.fillMaxSize().safeDrawingPadding().padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Grip()
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             // shortcut: the track's cover from this Navidrome by its subsonic id; a station on another server shows
             // none. Ask that server when one should
             val onCover: (() -> Unit)? = when (LocalLook.current.coverTap) { // Settings → Çalan ekran
-                "lyrics" -> if (hasLyrics) ({ lyrics = true }) else null
+                "lyrics" -> if (hasLyrics) showLyrics else null
                 "queue" -> if (station.isEmpty()) ({ sheet = true }) else null
                 else -> null
             }
-            SwipeCover(if (now != null) now["id"].text() else song?.coverArt ?: "", swipeable = ctl && station.isEmpty(), onClick = onCover)
+            Covers(song, queue, s.index.toInt(), ctl, now, onCover)
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Titles(song, station, now, sw, Modifier.weight(1f))
-            Heart(sw.takeIf { live }, songFav)
-            More(song.takeIf { station.isEmpty() }, songFav, live, s.dj, onFade = { fade = true }, onRequest = { request = true })
+        Column(Modifier.padding(horizontal = 24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Titles(song, station, now, sw, Modifier.weight(1f))
+                Heart(sw.takeIf { live }, songFav)
+                More(song.takeIf { station.isEmpty() }, songFav, live, s.dj, onFade = { fade = true }, onRequest = { request = true })
+            }
+            // the relay's waveform of this song; a new song drops the old one (the effect of the old id is cancelled)
+            val waveId = song?.id.orEmpty()
+            var wave by remember(waveId) { mutableStateOf<Wave?>(null) } // a new song: none at once, not the last one's
+            LaunchedEffect(waveId) {
+                wave = null
+                if (waveId.isNotEmpty()) wave = Rela.core?.waveform(waveId)
+            }
+            if (station.isEmpty() && s.duration > 0) SeekBar(s, waveId, wave, ctl)
+            val info = if (station.isNotEmpty()) s.streamInfo else song?.let { format(it, s.bitrate) + source(it, wave?.cutoff ?: 0) } ?: ""
+            if (info.isNotEmpty() || s.signalPath.isNotEmpty()) Info(info, s.signalPath)
+            Transport(s, ctl, skips = ctl && station.isEmpty())
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalIconButton({ scope.launch { player.move(false) } }, shapes = IconButtonDefaults.shapes()) { Icon(painterResource(R.drawable.ic_keyboard_arrow_down), str(R.string.close)) }
+                Text(str(R.string.now_playing), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                FilledTonalIconButton(showLyrics, enabled = hasLyrics, shapes = IconButtonDefaults.shapes()) { Icon(painterResource(R.drawable.ic_lyrics), str(R.string.lyrics)) }
+                FilledTonalIconButton({ sheet = true }, enabled = station.isEmpty(), shapes = IconButtonDefaults.shapes()) { Icon(painterResource(R.drawable.ic_queue_music), str(R.string.queue)) }
+            }
         }
-        // the relay's waveform of this song; a new song drops the old one (the effect of the old id is cancelled)
-        val waveId = song?.id.orEmpty()
-        var wave by remember(waveId) { mutableStateOf<Wave?>(null) } // a new song: none at once, not the last one's
-        LaunchedEffect(waveId) {
-            wave = null
-            if (waveId.isNotEmpty()) wave = Rela.core?.waveform(waveId)
-        }
-        if (station.isEmpty() && s.duration > 0) SeekBar(s, waveId, wave, ctl)
-        val info = if (station.isNotEmpty()) s.streamInfo else song?.let { format(it, s.bitrate) + source(it, wave?.cutoff ?: 0) } ?: ""
-        if (info.isNotEmpty() || s.signalPath.isNotEmpty()) Info(info, s.signalPath)
-        Transport(s, ctl, skips = ctl && station.isEmpty())
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalIconButton(rememberBack(), shapes = IconButtonDefaults.shapes()) { Icon(painterResource(R.drawable.ic_keyboard_arrow_down), str(R.string.close)) }
-            Text(str(R.string.now_playing), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            FilledTonalIconButton({ lyrics = true }, enabled = hasLyrics, shapes = IconButtonDefaults.shapes()) { Icon(painterResource(R.drawable.ic_lyrics), str(R.string.lyrics)) }
-            FilledTonalIconButton({ sheet = true }, enabled = station.isEmpty(), shapes = IconButtonDefaults.shapes()) { Icon(painterResource(R.drawable.ic_queue_music), str(R.string.queue)) }
+    }
+    if (hasLyrics) Layer(lyrics) {
+        Surface(Modifier.fillMaxSize()) {
+            LyricsPage({ scope.launch { lyrics.move(false) } }) { if (live) LiveLyrics(sw!!) else Anew { LyricsView(song!!.id, s.position) } }
         }
     }
     if (sheet) QueueSheet(s, queue) { sheet = false }
@@ -222,68 +235,55 @@ private fun Player() {
     if (fade) CrossfadeDialog(s.crossfade) { fade = false }
 }
 
-/** Full screen: the lines over the whole page, ⌄ back to the player. */
+/** The bar on top of what can be pulled down, as on the sheets. */
 @Composable
-private fun LyricsLayer(onClose: () -> Unit, content: @Composable () -> Unit) {
+private fun Grip() = Box(Modifier.size(32.dp, 4.dp).background(MaterialTheme.colorScheme.onSurfaceVariant, CircleShape))
+
+/** The lines over the whole page. Pull down the strip on top (or the lines, once at their start), ⌄ or back: the player. */
+@Composable
+private fun LyricsPage(onClose: () -> Unit, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
         Box(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) { content() }
-        FilledTonalIconButton(onClose, Modifier.padding(12.dp)) { Icon(painterResource(R.drawable.ic_keyboard_arrow_down), str(R.string.close_lyrics)) }
+        // takes the touch from the lines under it, so a pull here is the layer's
+        Box(Modifier.fillMaxWidth().height(64.dp).pointerInput(Unit) {}) {
+            Box(Modifier.align(Alignment.TopCenter).padding(top = 8.dp)) { Grip() }
+            FilledTonalIconButton(onClose, Modifier.padding(12.dp)) { Icon(painterResource(R.drawable.ic_keyboard_arrow_down), str(R.string.close_lyrics)) }
+        }
     }
 }
 
 @Composable
-private fun SwipeCover(id: String, swipeable: Boolean, onClick: (() -> Unit)?) {
+private fun BigCover(id: String, onClick: (() -> Unit)?) = Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
     val art = RoundedCornerShape(24.dp)
-    // swipe the cover: left for the next song, right for the previous; it follows the finger and slides out
-    val scope = rememberCoroutineScope()
-    val swipe = remember { Animatable(0f) }
-    Cover(
-        id, 360.dp,
-        Modifier.aspectRatio(1f)
-            .graphicsLayer { translationX = swipe.value; alpha = 1f - (abs(swipe.value) / size.width).coerceIn(0f, 0.6f) }
-            .pointerInput(swipeable) {
-                if (swipeable) detectHorizontalDragGestures(
-                    onDragEnd = {
-                        scope.launch {
-                            val w = size.width.toFloat()
-                            val dir = sign(swipe.value)
-                            if (abs(swipe.value) > w / 4) {
-                                swipe.animateTo(dir * w, tween(150))
-                                if (dir < 0) Rela.core?.next() else Rela.core?.prev()
-                                swipe.snapTo(-dir * w / 2)
-                            }
-                            swipe.animateTo(0f)
-                        }
-                    },
-                    onDragCancel = { scope.launch { swipe.animateTo(0f) } },
-                ) { change, dx ->
-                    change.consume()
-                    scope.launch { swipe.snapTo(swipe.value + dx) }
-                }
-            }
-            .clip(art).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier), art,
-    )
+    Cover(id, 360.dp, Modifier.aspectRatio(1f).clip(art).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier), art)
+}
+
+/** The song's cover, its neighbours a swipe away; of a station, the cover of what is on air. */
+@Composable
+private fun Covers(song: Song?, queue: List<Song>, index: Int, ctl: Boolean, now: JsonObject?, onClick: (() -> Unit)?) {
+    if (song != null) SongPager(queue, index, ctl, spacing = 24.dp, sides = 24.dp) { BigCover(it.coverArt, onClick) }
+    else Box(Modifier.padding(horizontal = 24.dp)) { BigCover(now?.get("id").text(), onClick) }
 }
 
 /** Title and artist; of a station, what is on air. */
 @Composable
 private fun Titles(song: Song?, station: JsonObject, now: JsonObject?, sw: SubwaveState?, modifier: Modifier) {
     val nav = LocalNav.current
+    val player = LocalPlayer.current
+    val scope = rememberCoroutineScope()
+    fun go(to: Screen) { // under the player, which then goes down to it
+        nav.open(to)
+        scope.launch { player.move(false) }
+    }
     Column(modifier) {
         Text(
             now?.get("title").text().ifEmpty { null } ?: song?.title ?: station["name"].text(),
-            Modifier.clickable(enabled = station.isEmpty() && !song?.albumId.isNullOrEmpty()) {
-                nav.removeAt(nav.lastIndex)
-                nav.open(Screen.Album(song!!.albumId))
-            },
+            Modifier.clickable(enabled = station.isEmpty() && !song?.albumId.isNullOrEmpty()) { go(Screen.Album(song!!.albumId)) },
             style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
         Text(
             if (now != null) now["artist"].text() else if (station.isNotEmpty()) str(R.string.radio) else song?.artist ?: "",
-            Modifier.clickable(enabled = !song?.artistId.isNullOrEmpty()) {
-                nav.removeAt(nav.lastIndex)
-                nav.open(Screen.Artist(song!!.artistId))
-            },
+            Modifier.clickable(enabled = !song?.artistId.isNullOrEmpty()) { go(Screen.Artist(song!!.artistId)) },
             style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         if (now != null) OnAir(now, sw!!.online)
@@ -417,29 +417,21 @@ private fun Transport(s: PlayerState, ctl: Boolean, skips: Boolean) {
     }
 }
 
-/** Now Playing's ⋯: crossfade and DJ (İstek on SUB/WAVE) first, then the song's own menu when a song plays. */
+/** Now Playing's ⋯: crossfade and DJ (İstek on SUB/WAVE) first, then the song's own actions when a song plays. */
 @Composable
 private fun More(song: Song?, fav: Fav?, live: Boolean, dj: Boolean, onFade: () -> Unit, onRequest: () -> Unit) {
-    val trigger: @Composable (() -> Unit) -> Unit = { open -> FilledTonalIconButton(open) { Icon(painterResource(R.drawable.ic_more_horiz), str(R.string.more)) } }
-    val extra: @Composable ColumnScope.(() -> Unit) -> Unit = { close ->
-        if (live) DropdownMenuItem({ Text(str(R.string.send_request)) }, { close(); onRequest() }, leadingIcon = { Icon(painterResource(R.drawable.ic_send), null) })
+    val open = remember { mutableStateOf(false) }
+    val extra: @Composable (() -> Unit) -> Unit = { close ->
+        if (live) Action(str(R.string.send_request), R.drawable.ic_send) { close(); onRequest() }
         else {
-            DropdownMenuItem({ Text(str(R.string.crossfade_menu)) }, { close(); onFade() }, leadingIcon = { Icon(painterResource(R.drawable.ic_graphic_eq), null) })
-            DropdownMenuItem(
-                { Text(str(R.string.dj_mode)) }, { close(); Rela.core?.setDj(!dj) },
-                leadingIcon = { Text("DJ", fontWeight = FontWeight.Bold) }, trailingIcon = { if (dj) Icon(painterResource(R.drawable.ic_check), null) },
-            )
+            Action(str(R.string.crossfade_menu), R.drawable.ic_graphic_eq) { close(); onFade() }
+            Action(str(R.string.dj_mode), R.drawable.ic_album_fill, checked = dj) { close(); Rela.core?.setDj(!dj) }
         }
         if (song != null) HorizontalDivider()
     }
-    if (song != null && fav != null) ItemMenu("song", song.json, fav = fav, trigger = trigger, extra = extra)
-    else {
-        var open by remember { mutableStateOf(false) }
-        Box {
-            trigger { open = true }
-            DropdownMenu(open, { open = false }) { extra { open = false } }
-        }
-    }
+    FilledTonalIconButton({ open.value = true }) { Icon(painterResource(R.drawable.ic_more_horiz), str(R.string.more)) }
+    if (song != null && fav != null) ItemMenu("song", song.json, fav = fav, open = open, button = false, extra = extra)
+    else ActionSheet(open) { extra(it) }
 }
 
 /** SUB/WAVE's lyrics of the track on air, following the station's clock. */
@@ -577,67 +569,136 @@ private fun LyricLine(ly: Lyrics, i: Int, current: Boolean, position: Double, wo
     )
 }
 
-/** The queue: tap to jump, drag the handle to move, ✕ to remove, clear upcoming. */
+/** The queue: tap to jump, drag the handle to move, swipe aside or ✕ to remove, clear upcoming. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QueueSheet(s: PlayerState, queue: List<Song>, onDismiss: () -> Unit) {
     // full height: near the queue's end the list can't put the current song on top, half a sheet would hide it
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Text(str(R.string.queue_count, queue.size), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
+        Text(str(R.string.queue_count, queue.size), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
         QueueList(s, queue)
     }
+}
+
+/** A name for every row that stays with its song when the queue changes: the id, and which copy of it. */
+fun queueKeys(ids: List<String>): List<String> {
+    val seen = HashMap<String, Int>()
+    return ids.map { id -> "$id#${seen.merge(id, 1, Int::plus)}" }
 }
 
 @Composable
 private fun QueueList(s: PlayerState, queue: List<Song>) {
     val core = Rela.core
     val ctl = canControl()
+    val haptic = LocalHapticFeedback.current
     val index = s.index.toInt()
     val list = rememberLazyListState(initialFirstVisibleItemIndex = index.coerceAtLeast(0))
     val rowPx = with(LocalDensity.current) { 72.dp.toPx() }
-    var drag by remember { mutableIntStateOf(-1) }
-    var dy by remember { mutableFloatStateOf(0f) }
+    val keyed = remember(queue) { queueKeys(queue.map { it.id }).zip(queue) }
+    val nowKey = keyed.getOrNull(index)?.first
+    var rows by remember(keyed) { mutableStateOf(keyed) } // in the order the finger has made; the core hears it at the end
+    var drag by remember(keyed) { mutableStateOf<String?>(null) } // a queue changed under the finger lets go of it
+    var dy by remember(keyed) { mutableFloatStateOf(0f) }
+
+    /** The held row moves by [d]; each neighbour it passes the middle of trades places with it. */
+    fun pull(d: Float) {
+        dy += d
+        while (true) {
+            val at = rows.indexOfFirst { it.first == drag }
+            val to = if (dy > rowPx / 2) at + 1 else if (dy < -rowPx / 2) at - 1 else return
+            if (at < 0 || to !in rows.indices) return
+            // no further than what is on screen: a row past the edge is dropped by the list, and the hold with it
+            if (list.layoutInfo.visibleItemsInfo.none { it.index == to }) return
+            // the list holds on to its first row: it would scroll along with it
+            if (minOf(at, to) <= list.firstVisibleItemIndex) list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
+            rows = rows.toMutableList().apply { add(to, removeAt(at)) }
+            dy += (at - to) * rowPx
+            haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+        }
+    }
+    LaunchedEffect(rows, drag) { // not taken over: back to the queue as it is
+        delay(ANSWER_MS)
+        if (drag == null) rows = keyed
+    }
+    LaunchedEffect(drag) { // held past an edge, the list runs on under it
+        while (drag != null) {
+            withFrameNanos { }
+            val row = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == drag } ?: continue
+            val top = row.offset + dy
+            val over = minOf(top, 0f) + maxOf(top + row.size - list.layoutInfo.viewportEndOffset, 0f)
+            if (over != 0f) pull(list.scrollBy(over * 0.15f))
+        }
+    }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(str(R.string.queue_total, clock(queue.sumOf { it.duration })), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
         TextButton({ core?.clearUpcoming() }, enabled = ctl && index < queue.size - 1) { Text(str(R.string.clear_upcoming)) }
     }
     LazyColumn(state = list) {
-        itemsIndexed(queue) { i, song ->
-            val now = i == index
-            ListItem(
-                headlineContent = {
-                    Text(song.title, color = if (now) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        fontWeight = if (now) FontWeight.SemiBold else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        items(rows, key = { it.first }) { (key, song) ->
+            fun place() = keyed.indexOfFirst { it.first == key }
+            val held = drag == key
+            val swipe = rememberSwipeToDismissBoxState()
+            val scope = rememberCoroutineScope() // gone with the row
+            LaunchedEffect(swipe.targetValue) {
+                if (swipe.targetValue != SwipeToDismissBoxValue.Settled) haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+            }
+            LaunchedEffect(keyed) { swipe.snapTo(SwipeToDismissBoxValue.Settled) } // another copy of a removed song takes over its key
+            SwipeToDismissBox(
+                swipe,
+                backgroundContent = { Bin(swipe) },
+                modifier = if (held) Modifier.zIndex(1f).graphicsLayer { translationY = dy } else Modifier.animateItem(),
+                gesturesEnabled = ctl && drag == null,
+                onDismiss = {
+                    core?.remove(place().toLong())
+                    scope.launch { delay(ANSWER_MS); swipe.reset() } // still here: not taken over
                 },
-                supportingContent = { Text(listOf(song.artist, clock(song.duration)).filter { it.isNotEmpty() }.joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingContent = { Cover(song.coverArt, 40.dp, Modifier.size(40.dp)) },
-                trailingContent = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton({ core?.remove(i.toLong()) }, enabled = ctl) { Icon(painterResource(R.drawable.ic_close), str(R.string.remove_from_queue)) }
-                        Icon(
-                            painterResource(R.drawable.ic_drag_handle), str(R.string.move),
-                            Modifier.padding(8.dp).pointerInput(i, ctl, queue.size) {
-                                if (!ctl) return@pointerInput
-                                detectDragGestures(
-                                    onDragStart = { drag = i; dy = 0f },
-                                    onDrag = { c, d -> c.consume(); dy += d.y },
-                                    onDragEnd = {
-                                        val to = (i + (dy / rowPx).roundToInt()).coerceIn(0, queue.size - 1)
-                                        if (to != i) core?.moveSong(i.toLong(), to.toLong())
-                                        drag = -1
-                                        dy = 0f
-                                    },
-                                    onDragCancel = { drag = -1; dy = 0f },
-                                )
+            ) {
+                QueueRow(
+                    song, now = key == nowKey, held, ctl, onRemove = { core?.remove(place().toLong()) },
+                    modifier = Modifier.clickable(enabled = ctl) { core?.jump(place().toLong()) },
+                    handle = Modifier.pointerInput(key, ctl, keyed) {
+                        if (!ctl) return@pointerInput
+                        detectDragGestures(
+                            onDragStart = { drag = key; dy = 0f; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                            onDrag = { c, d -> c.consume(); pull(d.y) },
+                            onDragEnd = {
+                                val to = rows.indexOfFirst { it.first == key }
+                                drag = null
+                                if (to != place()) core?.moveSong(place().toLong(), to.toLong())
                             },
+                            onDragCancel = { drag = null; rows = keyed },
                         )
-                    }
-                },
-                modifier = Modifier.height(72.dp).zIndex(if (drag == i) 1f else 0f)
-                    .graphicsLayer { translationY = if (drag == i) dy else 0f }
-                    .clickable(enabled = ctl) { core?.jump(i.toLong()) },
-            )
+                    },
+                )
+            }
         }
     }
 }
 
+/** Under a row that is swiped aside, on the side it leaves free. */
+@Composable
+private fun Bin(swipe: SwipeToDismissBoxState) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 24.dp)) {
+        val side = if (swipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd
+        Icon(painterResource(R.drawable.ic_delete), null, Modifier.align(side), tint = MaterialTheme.colorScheme.onErrorContainer)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class) // the sheet's color
+@Composable
+private fun QueueRow(song: Song, now: Boolean, held: Boolean, ctl: Boolean, onRemove: () -> Unit, modifier: Modifier, handle: Modifier) = ListItem(
+    headlineContent = {
+        Text(song.title, color = if (now) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            fontWeight = if (now) FontWeight.SemiBold else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    },
+    supportingContent = { Text(listOf(song.artist, clock(song.duration)).filter { it.isNotEmpty() }.joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    leadingContent = { Cover(song.coverArt, 48.dp, Modifier.size(48.dp)) },
+    trailingContent = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onRemove, enabled = ctl) { Icon(painterResource(R.drawable.ic_close), str(R.string.remove_from_queue)) }
+            Icon(painterResource(R.drawable.ic_drag_handle), str(R.string.move), handle.padding(12.dp))
+        }
+    },
+    colors = ListItemDefaults.colors(containerColor = if (held) MaterialTheme.colorScheme.surfaceContainerHighest else BottomSheetDefaults.ContainerColor),
+    modifier = Modifier.height(72.dp).then(modifier),
+)
