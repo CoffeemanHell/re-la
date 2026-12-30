@@ -25,6 +25,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
+/** After this long a change that did not come back was refused: offline, or the host said no or is out of reach. */
+internal const val ANSWER_MS = 1500L
+
 /**
  * The queue side by side, the playing song in view: a swipe brings the neighbour in under the finger and plays it. The
  * player's cover and the mini player's song are both this, so they answer to the same hand.
@@ -52,14 +55,9 @@ fun SongPager(queue: List<Song>, index: Int, enabled: Boolean, modifier: Modifie
         snapshotFlow { pager.settledPage }.collectLatest { p ->
             if (!swiped) return@collectLatest
             swiped = false
-            val core = Rela.core
-            when (p) {
-                now -> return@collectLatest
-                now + 1 -> core?.next()
-                now - 1 -> { core?.seek(0.0); core?.prev() } // from its start: later in a song, prev only restarts it
-                else -> core?.jump(p.toLong())
-            }
-            delay(1500) // refused (offline, or the host said no meanwhile): back to what plays
+            if (p == now) return@collectLatest
+            Rela.core?.swipeTo(p.toLong())
+            delay(ANSWER_MS) // refused: back to what plays
             if (now >= 0 && p != now) pager.animateScrollToPage(now)
         }
     }

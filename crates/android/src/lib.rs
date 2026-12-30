@@ -453,6 +453,9 @@ impl Core {
     pub fn prev(&self) {
         self.player.call(|c| c.prev());
     }
+    pub fn swipe_to(&self, i: i64) {
+        self.player.call(move |c| c.swipe_to(i));
+    }
     pub fn seek(&self, seconds: f64) {
         self.player.call(move |c| c.seek(seconds));
     }

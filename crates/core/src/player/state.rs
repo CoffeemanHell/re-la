@@ -1187,6 +1187,23 @@ impl PlayerCore {
         self.publish();
     }
 
+    /// The cover was swiped to song i: as next and prev do it (paused stays paused), but always that song. The one that
+    /// played may have ended since the finger lifted, and next would then go one too far.
+    pub fn swipe_to(&mut self, i: i64) {
+        match i - self.idx {
+            _ if !self.valid(i) => {} // the queue got shorter
+            0 => {}
+            // the root may be a song further by the time it hears this; paused it can't be
+            1 | -1 if self.following() && self.playing => self.jump(i),
+            1 => self.next(),
+            -1 => {
+                self.seek(0.0); // later in a song prev only restarts it
+                self.prev();
+            }
+            _ => self.jump(i),
+        }
+    }
+
     pub fn seek(&mut self, s: f64) {
         if self.decks[self.cur].id.is_empty() || !self.station.is_empty() || self.remote("seek", json!({"s": s})) {
             return;

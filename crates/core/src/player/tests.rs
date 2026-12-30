@@ -419,6 +419,41 @@ fn prev_restarts_after_3s() {
     assert_eq!(t.current(), "s0");
 }
 
+#[test]
+fn a_swipe_plays_the_song_it_landed_on() {
+    let mut t = T::new("swipe");
+    t.c.play(songs(4), 1);
+    t.at(10.0);
+    ev(&mut t, 0, DeckEvent::EndFile { reason: EndReason::Eof, error: String::new() }); // s1 ends as the finger lifts
+    t.c.swipe_to(2);
+    assert_eq!(t.current(), "s2", "it came on by itself: not one further");
+    t.c.swipe_to(0);
+    assert_eq!(t.current(), "s0", "the one before s1, not before s2");
+    t.c.swipe_to(1);
+    assert_eq!(t.current(), "s1");
+    t.c.toggle();
+    t.at(10.0);
+    t.c.swipe_to(0);
+    assert_eq!(t.current(), "s0", "well into the song too");
+    t.c.swipe_to(4);
+    assert_eq!((t.current(), t.c.snapshot().playing), ("s0".into(), false), "no such song; paused stays paused");
+}
+
+#[test]
+fn a_followers_swipe_names_the_song_while_the_root_plays() {
+    let mut t = T::new("swipe-follow");
+    t.c.play(songs(3), 1);
+    t.follow("root");
+    t.c.swipe_to(2);
+    t.c.swipe_to(0);
+    assert_eq!(t.sent(), [("jump".into(), json!({"i": 2})), ("jump".into(), json!({"i": 0}))]);
+    t.c.playing = false;
+    t.c.swipe_to(2);
+    t.c.swipe_to(0);
+    let ops: Vec<String> = t.sent()[2..].iter().map(|(o, _)| o.clone()).collect();
+    assert_eq!(ops, ["next", "seek", "prev"], "jump would start it");
+}
+
 // ---------------------------------------------------------------- Task 2: queue swap memory
 
 #[test]
