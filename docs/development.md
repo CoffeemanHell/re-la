@@ -134,7 +134,8 @@ settings in `%APPDATA%\re-la\re-la.ini`, brought over once from the C++ app's re
   and lint, where a warning fails. The APKs are the run's `rela-android` (release; `rela-android-temporary-key` without
   the key above) and `rela-android-debug` artifacts.
 - `security.yml` runs `cargo deny check` (dependencies: known holes, licenses, sources; rules in `deny.toml`) and zizmor
-  (the workflows), when they change and every Monday. Actions are pinned to commits; Dependabot moves the pins.
+  (the workflows), when they change and every Monday. Actions are pinned to commits; Dependabot moves the pins
+  and once a month opens a pull request to `develop` for the Rust crates and one for the Android libraries.
 - Every push to `main` that changes the app publishes a release: the last `v*` tag's last number goes up by one. What
   counts is the change since the last published release, so a push whose run a newer push cancelled is in the newer
   one's release, and a tag whose run failed does not hide its changes.

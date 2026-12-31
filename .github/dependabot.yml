@@ -1,4 +1,5 @@
-# The actions are pinned to commits (a tag can be moved to other code); this moves the pins.
+# The actions are pinned to commits (a tag can be moved to other code); this moves the pins. The Rust crates and the
+# Android libraries go to develop: every push to main that changes the app publishes a release.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -9,4 +10,24 @@ updates:
       default-days: 7 # a hijacked release is usually found within days
     groups:
       actions:
+        patterns: ['*']
+  - package-ecosystem: cargo
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      crates:
+        patterns: ['*']
+  - package-ecosystem: gradle
+    directory: /android
+    target-branch: develop
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      android:
         patterns: ['*']
