@@ -2,6 +2,7 @@
 // levels (0..1, any length): each dot grows into a bar of that level, for the waveform.
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls.Basic
 import Rela
 
 Item {
@@ -11,6 +12,8 @@ Item {
     property bool live: false
     property var levels: []
     signal picked(real v)
+    property var tip: null // value -> text over the bar, at the pointer
+    readonly property real shown: area.pressed && !live ? area.at(area.mouseX) : value // the dots go with a drag before it is let go
     implicitHeight: levels.length ? 22 : 16
     Row {
         anchors.verticalCenter: parent.verticalCenter
@@ -19,7 +22,7 @@ Item {
             model: bar.dots
             Rectangle {
                 required property int index
-                readonly property int lit: Math.round(bar.value * bar.dots)
+                readonly property int lit: Math.round(bar.shown * bar.dots)
                 readonly property real level: { // the loudest peak under this dot, so short hits are not skipped
                     const n = bar.levels.length, from = Math.floor(index * n / bar.dots), to = Math.max(Math.floor((index + 1) * n / bar.dots), from + 1)
                     let v = 0
@@ -34,11 +37,22 @@ Item {
         }
     }
     MouseArea {
+        id: area
         anchors.fill: parent
+        hoverEnabled: bar.tip !== null
+        preventStealing: true
         enabled: bar.enabled
         cursorShape: bar.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
         function at(x) { return Math.max(0, Math.min(1, x / width)) }
-        onClicked: m => bar.picked(at(m.x))
+        onReleased: m => bar.picked(at(m.x)) // wherever it is let go
         onPositionChanged: m => { if (pressed && bar.live) bar.picked(at(m.x)) }
+        ToolTip {
+            objectName: "barTip"
+            visible: bar.tip !== null && area.enabled && (area.containsMouse || area.pressed)
+            delay: 0; timeout: -1; closePolicy: Popup.NoAutoClose
+            enter: null; exit: null
+            x: area.at(area.mouseX) * area.width - width / 2; y: -height - 4
+            text: bar.tip ? bar.tip(area.at(area.mouseX)) : ""
+        }
     }
 }

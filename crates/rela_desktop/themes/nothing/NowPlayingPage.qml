@@ -99,7 +99,7 @@ NowPlayingData {
                         onClicked: Util.saveQueue(root, root.w)
                     }
                     Pill {
-                        text: "⌫"; visible: !root.live && tabs.current === 0 && Player.index < Player.queueLength - 1; enabled: Sync.canControl; onClicked: Player.clearUpcoming()
+                        text: "⌫"; visible: !root.live && tabs.current === 0 && Player.index < Player.queueLength - 1; enabled: Sync.canControl; onClicked: Util.clearUpcoming(root.w)
                         ToolTip.visible: hovered; ToolTip.text: qsTr("Sıradakileri temizle"); ToolTip.delay: 500
                     }
                 }
@@ -115,18 +115,11 @@ NowPlayingData {
                     visible: !root.live
                     currentIndex: tabs.current
                     Item {
-                        ListView {
-                            id: queueList
+                        QueueList {
                             anchors.fill: parent
                             clip: true
-                            // a new array would reset the list to the top: the model is set by hand and the scroll place kept
-                            property var songs: Player.queue
-                            onSongsChanged: { const y = contentY; model = songs; contentY = y }
                             delegate: SongRow { required property var modelData; song: modelData; inQueue: true }
                             ScrollBar.vertical: Scroll {}
-                            Component.onCompleted: { model = songs; positionViewAtIndex(Player.index, ListView.Center) }
-                            property int playing: Player.index // its signal also fires for other state: the handler only on a real change
-                            onPlayingChanged: Qt.callLater(() => positionViewAtIndex(playing, ListView.Contain)) // after a queue change in the same update (stateChanged comes first)
                         }
                         Mono {
                             anchors.centerIn: parent; visible: Player.queueLength === 0

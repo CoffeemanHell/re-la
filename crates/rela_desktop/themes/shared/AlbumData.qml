@@ -26,7 +26,7 @@ Item {
             else failed = true
         })
     }
-    function length(d) { return d >= 3600 ? qsTr("%1 sa %2 dk").arg(Math.floor(d / 3600)).arg(Math.floor(d % 3600 / 60)) : qsTr("%1 dk").arg(Math.round(d / 60)) }
+    function length(d) { return Util.length(d) }
     function shuffled(a) { return Util.shuffled(a) }
     function saveState() { return { res: res, row: scroller.indexAt(30, scroller.contentY) } } // -1: header
     Component.onCompleted: {

@@ -19,7 +19,10 @@ PlaylistsData 1.0 PlaylistsData.qml
 RadioData 1.0 RadioData.qml
 Rating 1.0 Rating.qml
 SearchData 1.0 SearchData.qml
+QueueList 1.0 QueueList.qml
 SongInfo 1.0 SongInfo.qml
+SongItem 1.0 SongItem.qml
+SongList 1.0 SongList.qml
 TrackColumns 1.0 TrackColumns.qml
 ThemeColors 1.0 ThemeColors.qml
 TracksData 1.0 TracksData.qml

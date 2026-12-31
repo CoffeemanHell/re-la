@@ -19,7 +19,7 @@ GenreData {
         }
         GridView {
             id: grid
-            Layout.fillWidth: true; Layout.fillHeight: true; Layout.rightMargin: -24 // scroll bar at the window edge
+            Layout.fillWidth: true; Layout.fillHeight: true; Layout.rightMargin: -24; Layout.leftMargin: -6 // scroll bar at the window edge, the cards under the title
             clip: true
             cellWidth: (Player.options.gridSize || 172) + 24; cellHeight: (Player.options.gridSize || 172) + 60 + 24
             model: root.albums
@@ -28,7 +28,7 @@ GenreData {
                 width: grid.cellWidth; height: grid.cellHeight
                 AlbumCard { x: 6; y: 6; album: parent.model }
             }
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: Scroll { gutter: false }
             onContentYChanged: if (contentY + height > contentHeight - 2 * cellHeight) root.load()
             onContentHeightChanged: if (contentHeight > 0 && contentHeight < height) root.load() // tall window: fill it
         }

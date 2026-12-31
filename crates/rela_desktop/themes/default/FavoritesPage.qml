@@ -37,18 +37,18 @@ FavoritesData {
             }
 
             GridView {
-                clip: true
+                clip: true; leftMargin: -6
                 cellWidth: (Player.options.gridSize || 172) + 24; cellHeight: (Player.options.gridSize || 172) + 60 + 24
                 model: root.albums
                 delegate: Item { required property var modelData; width: GridView.view.cellWidth; height: GridView.view.cellHeight; AlbumCard { x: 6; y: 6; album: parent.modelData } }
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: Scroll { gutter: false }
             }
             GridView {
-                clip: true
+                clip: true; leftMargin: -6
                 cellWidth: Math.round((Player.options.gridSize || 172) * 150 / 172) + 24; cellHeight: Math.round((Player.options.gridSize || 172) * 150 / 172) + 50 + 24
                 model: root.artists
                 delegate: Item { required property var modelData; width: GridView.view.cellWidth; height: GridView.view.cellHeight; ArtistCard { x: 6; y: 6; artist: parent.modelData } }
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: Scroll { gutter: false }
             }
         }
     }

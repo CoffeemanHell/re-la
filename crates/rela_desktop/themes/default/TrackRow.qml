@@ -1,6 +1,6 @@
 // One song as a table row (album, playlist, favorites, all tracks). Optional columns: Columns.qml and the header menu;
 // some drop as the row narrows (bit rate below 1100 px, year 950, album 800 or hideAlbum, rating 700).
-// Double click plays `list` from this row; right click opens the song menu.
+// What clicks and keys do is SongItem's: a double click plays `list` from this row, a right click opens the song menu.
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
@@ -8,42 +8,17 @@ import QtQuick.Layouts
 import shared
 import Rela
 
-Item {
+SongItem {
     id: row
-    required property var song
-    required property int index
-    property var list: null
-    property int number: index + 1
     property bool hideAlbum: false
-    property bool removable: false // playlist page: the menu offers "Playlist'ten çıkar"
-    signal removeRequested()
-    readonly property var w: ApplicationWindow.window
-    readonly property bool current: !!song && song.id !== undefined && song.id === Player.current.id
     width: ListView.view ? ListView.view.width - ListView.view.leftMargin - ListView.view.rightMargin : parent ? parent.width : 0
     height: 40
 
-    function openMenu() { w.menu("song", song, { onRemove: removable ? () => row.removeRequested() : null }) }
-    HoverHandler { id: hov }
-    TapHandler {
-        acceptedButtons: Qt.LeftButton
-        enabled: Sync.canControl && !!row.list
-        onDoubleTapped: Player.play(row.list, row.index)
-    }
-    TapHandler { acceptedButtons: Qt.RightButton; onTapped: row.openMenu() }
-    Rectangle {
-        anchors.fill: parent; radius: 4
-        color: row.current ? Qt.rgba(palette.highlight.r, palette.highlight.g, palette.highlight.b, 0.22)
-             : hov.hovered ? palette.alternateBase : "transparent"
-    }
+    RowFill { row: row }
     TrackColumns {
         anchors.fill: parent
         hideAlbum: row.hideAlbum
-        Item {
-            objectName: "col_num"
-            Layout.preferredWidth: 28; Layout.fillHeight: true
-            Plain { anchors.centerIn: parent; visible: !row.current; text: row.number; color: palette.placeholderText }
-            Bars { anchors.centerIn: parent; visible: row.current; active: Player.playing }
-        }
+        RowNumber { objectName: "col_num"; Layout.preferredWidth: 28; Layout.fillHeight: true; row: row }
         Plain {
             objectName: "col_title"
             Layout.fillWidth: true; Layout.preferredWidth: 300
@@ -78,7 +53,7 @@ Item {
     Component {
         id: artistsCell
         Item {
-            clip: true
+            id: names
             Row {
                 anchors.verticalCenter: parent.verticalCenter
                 Repeater {
@@ -89,6 +64,7 @@ Item {
                         required property int index
                         text: modelData.name + (index < row.song.artists?.length - 1 ? "," : "")
                         rightPadding: 6
+                        width: Math.max(0, Math.min(implicitWidth, names.width - x)) // the last one that fits ends in …
                         active: !!modelData.id
                         onActivated: row.w.go("artist", { id: modelData.id })
                     }
@@ -96,6 +72,6 @@ Item {
             }
         }
     }
-    Component { id: heartCell; Item { Heart { anchors.centerIn: parent; item: row.song } } }
-    Component { id: starsCell; Item { Stars { anchors.centerIn: parent; item: row.song } } }
+    Component { id: heartCell; Item { Heart { anchors.centerIn: parent; item: row.song; quiet: !row.hovered && !row.selected } } }
+    Component { id: starsCell; Item { Stars { anchors.centerIn: parent; item: row.song; quiet: !row.hovered && !row.selected } } }
 }

@@ -8,7 +8,7 @@ Item {
     property var scroller // the theme's list or flickable: its place is kept in the history
     property var args
     property var saved: null  // from history: results and scroll
-    property var res: null    // {songs, albums, artists}; null while the request runs
+    property var res: null    // {songs, albums, artists}; null until the first answer
     property bool failed: false
     property bool ready: false
     readonly property var artists: res ? res.artists : []
@@ -17,12 +17,11 @@ Item {
 
     function load() {
         const q = args.query
-        res = null
         failed = false
         Player.ask(root, "search", { text: q }, r => {
             if (q !== args.query) return // typed on: a newer request is coming
-            if (r) res = r
-            else failed = true
+            if (r) res = r // until here the last results stay: a page that empties at every letter flickers
+            else { res = null; failed = true }
         })
     }
     function saveState() { return { res: res, y: scroller.contentY } }

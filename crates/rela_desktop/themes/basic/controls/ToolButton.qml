@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic as B
 
 B.ToolButton {
     id: c
+    opacity: enabled ? 1 : 0.35 // the style only takes a muted text color, too close to the icon's own
     background: Rectangle {
         implicitWidth: 36; implicitHeight: 36
         radius: 8

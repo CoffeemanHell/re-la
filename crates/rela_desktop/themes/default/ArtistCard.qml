@@ -11,17 +11,19 @@ Item {
     readonly property var w: ApplicationWindow.window // null inside TapHandler (not an Item)
     width: Math.round((Player.options.gridSize || 172) * 150 / 172); height: width + 50 // scales with the album cards
     HoverHandler { id: hov; cursorShape: Qt.PointingHandCursor }
-    TapHandler { onTapped: card.w.go("artist", { id: card.artist.id }) }
+    TapHandler { id: tap; onTapped: card.w.go("artist", { id: card.artist.id }) }
     TapHandler { acceptedButtons: Qt.RightButton; onTapped: card.w.menu("artist", card.artist) }
 
     Rectangle {
         anchors.fill: parent; anchors.margins: -6
         radius: 8
-        color: hov.hovered ? palette.alternateBase : "transparent"
+        color: hov.hovered || tap.pressed ? palette.alternateBase : "transparent"
     }
     ColumnLayout {
         anchors.fill: parent
         spacing: 2
+        scale: tap.pressed ? 0.98 : 1
+        Behavior on scale { NumberAnimation { duration: 90 } }
         Cover {
             Layout.preferredWidth: card.width; Layout.preferredHeight: card.width
             art: card.artist.coverArt || ""; radius: card.width / 2

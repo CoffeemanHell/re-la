@@ -592,6 +592,7 @@ Item {
             compare(Player.called("ask")[0], ["ask", "rate", { id: "s1", rating: 3 }])
         }
         function test_queue_menu_removes() {
+            Player.queue = Array.from({ length: 6 }, (x, i) => ({ id: "q" + i })); Player.queue[4] = { id: "s1" }
             const m = make(itemMenu, { kind: "song", item: { id: "s1" }, queueIndex: 4 })
             m.popup(); mi(m, "Kuyruktan çıkar").triggered()
             compare(Player.called("remove")[0], ["remove", 4])

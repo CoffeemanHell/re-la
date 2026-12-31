@@ -8,6 +8,7 @@ import shared
 Row {
     id: st
     property var item
+    property bool quiet: false // in a table: the empty stars step back until the row is under the pointer
     readonly property var w: ApplicationWindow.window
     readonly property Rating rated: Rating { item: st.item; w: st.w; owner: st }
     readonly property int rating: rated.rating
@@ -20,6 +21,7 @@ Row {
             objectName: "star" + (index + 1)
             text: index < st.rating ? "★" : "☆"
             implicitWidth: 26; implicitHeight: 26
+            opacity: index < st.rating || !st.quiet || visualFocus ? 1 : 0.35
             contentItem: Plain {
                 text: star.text
                 color: star.index < st.rating ? st.palette.highlight : st.palette.placeholderText

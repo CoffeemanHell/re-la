@@ -17,7 +17,7 @@ Dialog {
         spacing: 12
         RowLayout { // the settings window's header
             PageTitle { text: qsTr("Birlikte dinle"); Layout.fillWidth: true }
-            ToolButton { icon.name: "window-close"; onClicked: d.close() }
+            ToolButton { icon.name: "window-close"; display: AbstractButton.IconOnly; text: qsTr("Kapat"); onClicked: d.close(); ToolTip.visible: hovered; ToolTip.text: text; ToolTip.delay: 500 }
         }
         TabBar {
             id: tabs

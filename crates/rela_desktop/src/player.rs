@@ -100,6 +100,9 @@ pub mod ffi {
         #[qsignal]
         #[cxx_name = "raiseRequested"]
         fn raise_requested(self: Pin<&mut RustPlayer>);
+        /// What the listener just asked for was not done; `status` says why.
+        #[qsignal]
+        fn refused(self: Pin<&mut RustPlayer>);
 
         #[cxx_name = "setCrossfade"]
         fn set_crossfade(self: Pin<&mut RustPlayer>, seconds: i32);
@@ -324,6 +327,9 @@ impl ffi::RustPlayer {
         self.as_mut().follow_waveform(s.current["id"].as_str().unwrap_or_default());
         if ch.status {
             self.as_mut().status_changed();
+        }
+        if ch.refused {
+            self.as_mut().refused();
         }
         if ch.state {
             self.as_mut().state_changed();

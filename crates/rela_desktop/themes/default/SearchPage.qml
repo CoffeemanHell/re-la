@@ -15,7 +15,7 @@ SearchData {
         anchors.fill: parent
         contentHeight: col.implicitHeight + 48
         clip: true
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: Scroll { gutter: false }
         ColumnLayout {
             id: col
             x: 24; y: 24; width: parent.width - 48

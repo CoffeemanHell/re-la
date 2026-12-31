@@ -37,7 +37,7 @@ HomeData {
                     RowLayout {
                         spacing: 8
                         Mono { text: String(strip.index + 1).padStart(2, "0") + " · " + strip.modelData[1]; color: App.theme.muted; Layout.fillWidth: true }
-                        // the strip doesn't take the wheel (the page scrolls); these move it a page at a time
+                        // the wheel scrolls the page; two fingers sideways move the strip, and these a page at a time
                         Pill { text: "←"; enabled: list.contentX > 0; onClicked: list.page(-1) }
                         Pill { text: "→"; enabled: list.contentX < list.contentWidth - list.width - 1; onClicked: list.page(1) }
                         Pill { text: qsTr("TÜMÜ"); onClicked: root.w.go("albums", { type: strip.modelData[0] }) }
@@ -51,7 +51,13 @@ HomeData {
                         clip: true
                         model: strip.albums
                         delegate: AlbumCard { required property var modelData; album: modelData }
-                        function page(dir) { contentX = Math.max(0, Math.min(contentWidth - width, contentX + dir * (width - 100))) }
+                        function to(x) { contentX = Math.max(0, Math.min(contentWidth - width, x)) }
+                        function page(dir) { to(contentX + dir * (width - 100)) }
+                        WheelHandler {
+                            orientation: Qt.Horizontal
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                            onWheel: e => { list.ready = false; list.to(list.contentX - (e.pixelDelta.x || e.angleDelta.x / 2)); list.ready = true } // with the fingers, not after them
+                        }
                         property bool ready: false // no animation while restoring
                         Behavior on contentX { enabled: list.ready; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
                         onContentXChanged: root.stripX[strip.modelData[0]] = contentX

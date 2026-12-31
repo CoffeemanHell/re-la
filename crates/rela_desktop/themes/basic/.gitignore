@@ -24,12 +24,17 @@
 /PlaylistsPage.qml
 /RadioPage.qml
 /RequestForm.qml
+/RowFill.qml
+/RowNumber.qml
 /Scroll.qml
+/SearchBox.qml
 /SearchPage.qml
+/SeekTip.qml
 /SettingsDialog.qml
 /SongRow.qml
 /Stars.qml
 /SwitchRow.qml
+/Toast.qml
 /TogetherDialog.qml
 /TrackHeader.qml
 /TrackRow.qml

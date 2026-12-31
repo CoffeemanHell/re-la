@@ -18,6 +18,7 @@ ApplicationWindow {
     WindowSize { id: geo; window: win } // kept between runs
     title: Player.station.id ? Player.station.name + " · re-la" : Player.current.title ? Player.current.title + " · " + Player.current.artist : "re-la"
     color: App.theme.bg
+    palette.toolTipBase: App.theme.surface; palette.toolTipText: App.theme.fg
     font.family: App.theme.font
     font.pixelSize: App.theme.fontSize
 
@@ -43,14 +44,16 @@ ApplicationWindow {
     function back() { route.back() }
     function forward() { route.forward() }
     function reload() { route.reload() } // fresh from the server
+    function toggle(page) { route.toggle(page) }
+    readonly property string section: route.section
     function search(text) { route.search(text) }
     function start() { route.start() }
     Connections { target: Player; function onStatusChanged() { win.start() } }
 
-    // short messages from pages ("İşlem başarısız"), shown in the player bar's status line for 3 s
-    property string notice: ""
-    function notify(text) { notice = text; noticeTimer.restart() }
-    Timer { id: noticeTimer; interval: 3000; onTriggered: win.notice = "" }
+    // short messages from pages ("Sıraya eklendi"), over the page; action: a button on it ("Geri al") that calls run
+    readonly property string notice: toast.shown ? toast.text : ""
+    function notify(text, action, run) { toast.show(text, action, run) }
+    Connections { target: Player; function onRefused() { win.notify(Player.status) } }
     Connections {
         target: Sync
         function onListenerJoined(name) { win.notify(qsTr("%1 seni dinliyor").arg(name)) }
@@ -105,7 +108,7 @@ ApplicationWindow {
         itemMenu.item = item
         itemMenu.queueIndex = opts.queueIndex === undefined ? -1 : opts.queueIndex
         itemMenu.removeFn = opts.onRemove || null
-        itemMenu.popup()
+        opts.at ? itemMenu.popup(opts.at, 24, opts.at.height) : itemMenu.popup()
     }
     function info(id) { infoDialog.show(id) }
     function download(item, kind) {
@@ -134,17 +137,30 @@ ApplicationWindow {
             anchors.left: parent.left; anchors.right: parent.right; y: 14
             anchors.leftMargin: 36; anchors.rightMargin: 36
             spacing: 8
-            Pill { text: qsTr("ANA SAYFA"); onClicked: win.go("home") }
+            Pill { text: qsTr("ANA SAYFA"); on: win.page === "home"; onClicked: win.go("home") }
             Pill { text: qsTr("← GERİ"); enabled: win.canBack; onClicked: win.back() }
             Pill { text: qsTr("İLERİ →"); enabled: win.canForward; onClicked: win.forward() }
             Pill { text: qsTr("YENİLE"); onClicked: win.reload() }
             Item { Layout.fillWidth: true }
             Field {
                 id: q
+                objectName: "search"
                 Layout.preferredWidth: 200
                 placeholderText: qsTr("ARA")
                 onTextEdited: searchTimer.restart()
                 onAccepted: { searchTimer.stop(); win.search(text) }
+                rightPadding: 24
+                function end() { searchTimer.stop(); route.endSearch() } // ✕ or Esc: back to where the search began
+                Keys.onEscapePressed: { end(); focus = false }
+                AbstractButton {
+                    objectName: "searchClear"
+                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                    implicitWidth: 24; implicitHeight: 24
+                    visible: q.text !== ""; focusPolicy: Qt.NoFocus
+                    text: "×"; Accessible.name: qsTr("Aramayı bitir")
+                    contentItem: Mono { text: "×"; font.pixelSize: 16; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: parent.hovered ? App.theme.fg : App.theme.muted }
+                    onClicked: q.end()
+                }
             }
             Timer { id: searchTimer; interval: 300; onTriggered: win.search(q.text) }
             Mono {
@@ -167,7 +183,7 @@ ApplicationWindow {
             Repeater {
                 model: [["nowplaying", qsTr("ŞİMDİ ÇALAN")], ["favorites", qsTr("FAVORİLER")], ["albums", qsTr("ALBÜMLER")], ["artists", qsTr("SANATÇILAR")],
                         ["genres", qsTr("TÜRLER")], ["playlists", qsTr("PLAYLIST'LER")], ["tracks", qsTr("TÜM PARÇALAR")], ["radio", qsTr("RADYO")]]
-                Pill { required property var modelData; text: modelData[1]; on: win.page === modelData[0]; onClicked: win.go(modelData[0]) }
+                Pill { required property var modelData; text: modelData[1]; on: win.section === modelData[0]; onClicked: win.go(modelData[0]) }
             }
         }
     }
@@ -203,7 +219,7 @@ ApplicationWindow {
                     Layout.preferredWidth: 56; Layout.preferredHeight: 56
                     art: Player.station.id ? "" : Player.current.coverArt || ""
                     url: win.live ? Subwave.coverUrl : ""
-                    TapHandler { onTapped: win.go("nowplaying") }
+                    TapHandler { onTapped: win.toggle("nowplaying") }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                 }
                 ColumnLayout {
@@ -286,6 +302,7 @@ ApplicationWindow {
                         enabled: Sync.canControl && win.hasSong
                         value: Player.duration ? Player.position / Player.duration : 0
                         onPicked: v => Player.seek(v * Player.duration)
+                        tip: v => win.fmt(v * Player.duration)
                     }
                     Mono { text: win.fmt(Player.duration); color: App.theme.muted }
                 }
@@ -310,10 +327,8 @@ ApplicationWindow {
                     Layout.alignment: Qt.AlignRight
                     spacing: 10
                     Mono { // click mutes, as the default theme's speaker button
-                        id: mute
-                        property real last: 100
                         text: Player.volume > 0 ? qsTr("SES") : qsTr("SESSİZ"); color: App.theme.muted
-                        TapHandler { onTapped: if (Player.volume > 0) { mute.last = Player.volume; Player.volume = 0 } else Player.volume = mute.last }
+                        TapHandler { onTapped: Util.mute() }
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                     }
                     DotBar {
@@ -333,7 +348,7 @@ ApplicationWindow {
                     }
                     Mono { text: String(Math.round(Player.volume)).padStart(3, "0"); color: App.theme.muted }
                 }
-                Mono { objectName: "status"; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; elide: Text.ElideLeft; text: win.up(win.notice || Player.status); color: App.theme.muted; font.pixelSize: 9 }
+                Mono { objectName: "status"; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; elide: Text.ElideLeft; text: win.up(Player.status); color: App.theme.muted; font.pixelSize: 9 }
             }
         }
     }
@@ -352,6 +367,8 @@ ApplicationWindow {
             onTapped: (point, button) => button === Qt.BackButton ? win.back() : win.forward()
         }
     }
+
+    Item { anchors.fill: parent; Toast { id: toast } }
 
     // ---------------------------------------------------------------- dot grid backdrop
     Canvas {
@@ -419,9 +436,14 @@ ApplicationWindow {
         if (Qt.application.arguments.indexOf("--settings") >= 0) openSettings("Genel")
     }
     Shortcut { sequences: Shortcuts.sequences("keyToggle"); onActivated: Player.toggle() }
-    Shortcut { sequences: Shortcuts.sequences("keySearch"); onActivated: q.forceActiveFocus() }
+    Shortcut { sequences: Shortcuts.sequences("keySearch"); onActivated: { q.forceActiveFocus(Qt.ShortcutFocusReason); q.selectAll() } }
     Shortcut { sequences: Shortcuts.sequences("keyNext"); onActivated: Player.next() }
     Shortcut { sequences: Shortcuts.sequences("keyPrev"); onActivated: Player.prev() }
+    Shortcut { sequences: Shortcuts.sequences("keySeekForward"); onActivated: Util.seekBy(5) }
+    Shortcut { sequences: Shortcuts.sequences("keySeekBack"); onActivated: Util.seekBy(-5) }
+    Shortcut { sequences: Shortcuts.sequences("keyVolumeUp"); onActivated: Util.volumeBy(5) }
+    Shortcut { sequences: Shortcuts.sequences("keyVolumeDown"); onActivated: Util.volumeBy(-5) }
+    Shortcut { sequences: Shortcuts.sequences("keyMute"); onActivated: Util.mute() }
     Shortcut { sequences: Shortcuts.sequences("keyBack"); onActivated: win.back() }
     Shortcut { sequences: Shortcuts.sequences("keyForward"); onActivated: win.forward() }
 }

@@ -44,14 +44,16 @@ ApplicationWindow {
     function back() { route.back() }
     function forward() { route.forward() }
     function reload() { route.reload() } // fresh from the server
+    function toggle(page) { route.toggle(page) }
+    readonly property string section: route.section
     function search(text) { route.search(text) }
     function start() { route.start() }
     Connections { target: Player; function onStatusChanged() { win.start() } }
 
-    // short messages from pages ("İşlem başarısız"), shown in the player bar's status line for 3 s
-    property string notice: ""
-    function notify(text) { notice = text; noticeTimer.restart() }
-    Timer { id: noticeTimer; interval: 3000; onTriggered: win.notice = "" }
+    // short messages from pages ("Sıraya eklendi"), over the page; action: a button on it ("Geri al") that calls run
+    readonly property string notice: toast.shown ? toast.text : ""
+    function notify(text, action, run) { toast.show(text, action, run) }
+    Connections { target: Player; function onRefused() { win.notify(Player.status) } }
     Connections {
         target: Sync
         function onListenerJoined(name) { win.notify(qsTr("%1 seni dinliyor").arg(name)) }
@@ -88,7 +90,7 @@ ApplicationWindow {
         itemMenu.item = item
         itemMenu.queueIndex = opts.queueIndex === undefined ? -1 : opts.queueIndex
         itemMenu.removeFn = opts.onRemove || null
-        itemMenu.popup()
+        opts.at ? itemMenu.popup(opts.at, 24, opts.at.height) : itemMenu.popup()
     }
     function info(id) { infoDialog.show(id) }
     function download(item, kind) {
@@ -114,13 +116,15 @@ ApplicationWindow {
         component Tool: ToolButton {
             property string tip
             display: AbstractButton.IconOnly
+            text: tip // its name for a screen reader
             ToolTip.visible: hovered && tip !== ""; ToolTip.text: tip; ToolTip.delay: 500
         }
         component Nav: ToolButton {
             required property string target
             display: win.width >= 1600 ? AbstractButton.TextBesideIcon : AbstractButton.IconOnly
-            checked: win.page === target
-            onClicked: win.go(target)
+            checkable: true // the KDE style shows `checked` only then
+            checked: win.section === target
+            onClicked: { checked = Qt.binding(() => win.section === target); win.go(target) } // the click has turned it over
             ToolTip.visible: hovered && display === AbstractButton.IconOnly; ToolTip.text: text; ToolTip.delay: 500
         }
         // the page buttons sit at the window's centre; the side groups keep to their half
@@ -129,7 +133,7 @@ ApplicationWindow {
             anchors.left: parent.left; anchors.leftMargin: 6
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
-            Tool { icon.name: "go-home"; tip: qsTr("Ana sayfa"); onClicked: win.go("home") }
+            Tool { icon.name: "go-home"; tip: qsTr("Ana sayfa"); checkable: true; checked: win.page === "home"; onClicked: { checked = Qt.binding(() => win.page === "home"); win.go("home") } }
             Tool { icon.name: "go-previous"; tip: qsTr("Geri"); enabled: win.canBack; onClicked: win.back() }
             Tool { icon.name: "go-next"; tip: qsTr("İleri"); enabled: win.canForward; onClicked: win.forward() }
             Tool { icon.name: "view-refresh"; tip: qsTr("Yenile"); onClicked: win.reload() }
@@ -140,7 +144,7 @@ ApplicationWindow {
             anchors.centerIn: parent
             spacing: 2
             Nav { target: "nowplaying"; icon.name: Util.icon("audio-headphones"); text: qsTr("Şimdi çalan") }
-            Nav { target: "favorites"; icon.name: "emblem-favorite"; text: qsTr("Favoriler") }
+            Nav { target: "favorites"; icon.name: "love"; text: qsTr("Favoriler") }
             Nav { target: "albums"; icon.name: Util.icon("media-optical-audio"); text: qsTr("Albümler") }
             Nav { target: "artists"; icon.name: Util.icon("view-media-artist"); text: qsTr("Sanatçılar") }
             Nav { target: "genres"; icon.name: Util.icon("view-media-genre"); text: qsTr("Türler") }
@@ -154,12 +158,14 @@ ApplicationWindow {
             width: Math.min(implicitWidth, bar.side)
 
             spacing: 2
-            TextField {
+            SearchBox {
                 id: q
+                objectName: "search"
                 Layout.fillWidth: true; Layout.preferredWidth: 240; Layout.minimumWidth: 80
                 placeholderText: qsTr("Şarkı, sanatçı, albüm ara…")
                 onTextEdited: searchTimer.restart()
                 onAccepted: { searchTimer.stop(); win.search(text) }
+                onEnded: { searchTimer.stop(); route.endSearch() }
             }
             Timer { id: searchTimer; interval: 300; onTriggered: win.search(q.text) }
             // listening together: who we follow (click leaves), or how many are online (relay not reachable: hidden)
@@ -194,7 +200,7 @@ ApplicationWindow {
                     Layout.preferredWidth: 56; Layout.preferredHeight: 56
                     art: Player.station.id ? "" : Player.current.coverArt || ""
                     url: win.live ? Subwave.coverUrl : ""
-                    TapHandler { onTapped: win.go("nowplaying") }
+                    TapHandler { onTapped: win.toggle("nowplaying") }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                 }
                 ColumnLayout {
@@ -253,14 +259,15 @@ ApplicationWindow {
                         onClicked: Player.shuffle = !Player.shuffle
                         ToolTip.visible: hovered; ToolTip.delay: 500; ToolTip.text: qsTr("Karıştır")
                     }
-                    ToolButton { icon.name: "media-skip-backward"; enabled: Sync.canControl && !Player.station.id; onClicked: Player.prev() }
-                    ToolButton {
+                    Tool { icon.name: "media-skip-backward"; tip: qsTr("Önceki"); enabled: Sync.canControl && !Player.station.id; onClicked: Player.prev() }
+                    Tool {
+                        tip: Player.playing ? qsTr("Duraklat") : qsTr("Çal")
                         icon.name: Player.playing ? "media-playback-pause" : "media-playback-start"
                         icon.width: 32; icon.height: 32
                         enabled: Sync.canControl
                         onClicked: Player.toggle()
                     }
-                    ToolButton { icon.name: "media-skip-forward"; enabled: Sync.canControl && !Player.station.id; onClicked: Player.next() }
+                    Tool { icon.name: "media-skip-forward"; tip: qsTr("Sonraki"); enabled: Sync.canControl && !Player.station.id; onClicked: Player.next() }
                     ToolButton {
                         objectName: "repeat"
                         icon.name: Util.icon(Player.repeat === 2 ? "media-playlist-repeat-song" : "media-playlist-repeat")
@@ -311,6 +318,9 @@ ApplicationWindow {
                             enabled: Sync.canControl && win.hasSong
                             from: 0; to: Math.max(1, Player.duration)
                             onPressedChanged: if (!pressed) Player.seek(value)
+                            Keys.onLeftPressed: Util.seekBy(-5)
+                            Keys.onRightPressed: Util.seekBy(5)
+                            SeekTip { seek: seek; fmt: win.fmt }
                         }
                     }
                     Binding { target: seek; property: "value"; value: Player.position; when: !seek.pressed; restoreMode: Binding.RestoreNone }
@@ -338,17 +348,19 @@ ApplicationWindow {
                         ToolTip.visible: hovered; ToolTip.delay: 500; ToolTip.text: Subwave.liked ? qsTr("Beğendin") : qsTr("Beğen")
                         onClicked: Subwave.like()
                     }
-                    ToolButton {
-                        property real last: 100
+                    Tool {
+                        objectName: "mute"
                         icon.name: Player.volume > 0 ? "audio-volume-high" : "audio-volume-muted"
-                        onClicked: if (Player.volume > 0) { last = Player.volume; Player.volume = 0 } else Player.volume = last
+                        tip: Player.volume > 0 ? qsTr("Sesi kapat") : qsTr("Sesi aç")
+                        onClicked: Util.mute()
                     }
-                    Slider { objectName: "volume"; Layout.preferredWidth: 100; from: 0; to: 100; stepSize: 5; wheelEnabled: true; value: Player.volume; onMoved: Player.volume = value }
+                    Slider { objectName: "volume"; Layout.preferredWidth: 100; from: 0; to: 100; stepSize: 5; wheelEnabled: true; value: Player.volume; onMoved: Player.volume = value
+                        ToolTip.visible: hovered || pressed; ToolTip.text: qsTr("%%1").arg(Math.round(Player.volume)); ToolTip.delay: pressed ? 0 : 500 }
                 }
                 Plain {
                     objectName: "status"
                     Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; elide: Text.ElideLeft
-                    text: win.notice || Player.status; color: palette.placeholderText
+                    text: Player.status; color: palette.placeholderText
                     font.pointSize: Qt.application.font.pointSize * 0.8
                 }
             }
@@ -369,6 +381,11 @@ ApplicationWindow {
             acceptedButtons: Qt.BackButton | Qt.ForwardButton
             onTapped: (point, button) => button === Qt.BackButton ? win.back() : win.forward()
         }
+    }
+
+    Item { // over the page, not over what lies beside it
+        x: view.x; y: view.y; width: view.width; height: view.height
+        Toast { id: toast }
     }
 
     // ---------------------------------------------------------------- login
@@ -430,9 +447,14 @@ ApplicationWindow {
         if (Qt.application.arguments.indexOf("--settings") >= 0) openSettings("Genel")
     }
     Shortcut { sequences: Shortcuts.sequences("keyToggle"); onActivated: Player.toggle() }
-    Shortcut { sequences: Shortcuts.sequences("keySearch"); onActivated: q.forceActiveFocus() }
+    Shortcut { sequences: Shortcuts.sequences("keySearch"); onActivated: { q.forceActiveFocus(Qt.ShortcutFocusReason); q.selectAll() } }
     Shortcut { sequences: Shortcuts.sequences("keyNext"); onActivated: Player.next() }
     Shortcut { sequences: Shortcuts.sequences("keyPrev"); onActivated: Player.prev() }
+    Shortcut { sequences: Shortcuts.sequences("keySeekForward"); onActivated: Util.seekBy(5) }
+    Shortcut { sequences: Shortcuts.sequences("keySeekBack"); onActivated: Util.seekBy(-5) }
+    Shortcut { sequences: Shortcuts.sequences("keyVolumeUp"); onActivated: Util.volumeBy(5) }
+    Shortcut { sequences: Shortcuts.sequences("keyVolumeDown"); onActivated: Util.volumeBy(-5) }
+    Shortcut { sequences: Shortcuts.sequences("keyMute"); onActivated: Util.mute() }
     Shortcut { sequences: Shortcuts.sequences("keyBack"); onActivated: win.back() }
     Shortcut { sequences: Shortcuts.sequences("keyForward"); onActivated: win.forward() }
 }

@@ -32,6 +32,10 @@ Item {
         return l && l.gap ? Math.max(0, Math.min(1, (ms - (l.start - offset)) / Math.max(1, l.until - l.start))) : 0
     }
     readonly property string lyState: live ? Subwave.lyricsState : ""
+    // the listener scrolled the lines: they stay there for a while before they follow the song again
+    property bool browsing: false
+    function browse() { browsing = true; _browsed.restart() }
+    readonly property Timer _browsed: Timer { interval: 4000; onTriggered: ly.browsing = false }
     function lineAt(ms) {
         let k = -1
         for (let i = 0; i < lines.length && lines[i].start - offset <= ms; i++) k = i
@@ -85,7 +89,7 @@ Item {
         const id = songId
         if (!active || live || id === forId) return
         forId = id
-        lines = []; synced = false; offset = 0; failed = false
+        lines = []; synced = false; offset = 0; failed = false; browsing = false
         if (!id) return
         loading = true
         Player.ask(ly, "lyrics", { id: id }, r => {

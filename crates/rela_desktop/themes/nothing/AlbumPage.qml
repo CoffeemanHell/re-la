@@ -10,13 +10,13 @@ AlbumData {
     id: root
     scroller: songList
 
-    ListView {
+    SongList {
         id: songList
         anchors.fill: parent
         visible: root.album !== null
         clip: true
         leftMargin: 36; rightMargin: 36; bottomMargin: 36
-        model: root.songs
+        songs: root.songs
         ScrollBar.vertical: Scroll {}
         header: ColumnLayout {
             width: ListView.view.width - 72
@@ -66,7 +66,7 @@ AlbumData {
                         spacing: 8
                         Pill { text: qsTr("ÇAL"); on: true; enabled: Sync.canControl && root.songs.length > 0; onClicked: Player.play(root.songs, 0) }
                         Pill { text: qsTr("KARIŞTIR"); enabled: Sync.canControl && root.songs.length > 0; onClicked: Player.play(root.shuffled(root.songs), 0) }
-                        Pill { text: qsTr("SIRAYA EKLE"); enabled: Sync.canControl && root.songs.length > 0; onClicked: Player.add(root.songs, 2) }
+                        Pill { text: qsTr("SIRAYA EKLE"); enabled: Sync.canControl && root.songs.length > 0; onClicked: Util.queue(root.songs, root.w) }
                         Pill {
                             id: addAll
                             text: qsTr("TÜMÜNÜ LİSTEYE"); enabled: root.songs.length > 0
@@ -80,21 +80,14 @@ AlbumData {
             }
             TrackHeader { Layout.fillWidth: true; Layout.topMargin: 12; hideAlbum: true }
         }
-        delegate: Column {
-            id: d
-            required property var modelData
-            required property int index
-            readonly property bool discStart: root.multiDisc && (index === 0 || (root.songs[index - 1].discNumber || 1) !== (modelData.discNumber || 1))
-            width: ListView.view.width - 72
-            Mono {
-                visible: d.discStart
-                topPadding: 18; bottomPadding: 6
-                text: qsTr("DİSK %1").arg(String(d.modelData.discNumber || 1).padStart(2, "0"))
-                color: App.theme.accent
-            }
-            TrackRow { song: d.modelData; index: d.index; list: root.songs; number: d.modelData.track || d.index + 1; hideAlbum: true }
-
+        section.property: root.multiDisc ? "discNumber" : ""
+        section.delegate: Mono {
+            required property string section
+            topPadding: 18; bottomPadding: 6
+            text: qsTr("DİSK %1").arg(String(section || 1).padStart(2, "0"))
+            color: App.theme.accent
         }
+        delegate: TrackRow { required property var modelData; song: modelData; list: root.songs; number: modelData.track || index + 1; hideAlbum: true }
     }
     Loading { loading: root.loading; failed: root.failed; onRetry: root.load() }
 }

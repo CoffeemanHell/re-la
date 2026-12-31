@@ -44,11 +44,12 @@ ArtistData {          // artist, topSongs, similar, load(), radio() ... come fro
 
 - `…Data` (`AlbumData`, `PlaylistData`, `SearchData`, ...): one per page. `LyricsData` is the same for the lyrics of Now Playing.
 - `Navigation`: the page history behind the window's `go`, `back`, `forward`.
+- `SongItem`: what a song's row does (select, play, keys, menu, dragging in the queue). A theme's row is a `SongItem` with its drawing in it; it reads `current`, `sounding`, `selected`, `hovered` and `lifted`. `SongList` is a `ListView` for such rows that keeps its place when its songs change: set `songs`, not `model`. `QueueList` is the queue: it follows the playing song and lets rows be dragged.
 - `ItemActions`, `Favorite`, `Rating`: what a menu, a heart and the stars do.
 - `ThemeColors`: two colors (background, accent) into a readable set (text, muted, surfaces, lines, the accent in use and the text on it); Basic fills its window palette from it.
 - `SettingsTable`: the settings window's pages and rows, with their texts, limits and what they set. A theme draws one component per `kind` of row (the kinds are listed at the top of the file), so a new setting shows up in every theme by itself. A theme may leave a row out by its `key` and add pages of its own, as Basic does with `LookPage.qml`.
 - `Shortcuts` (the keyboard shortcuts, the user's or the standard ones: `Shortcut { sequences: Shortcuts.sequences("keyNext") }`) and `KeyCapture` (takes new keys for one).
-- `Columns` (the track table's columns) and `Util` (`shuffled`, `fileName`, `icon`).
+- `Columns` (the track table's columns) and `Util` (`shuffled`, `fileName`, `icon`, `length`; `queue(songs, window)` and `clearUpcoming(window)`, which say what they did; `seekBy`, `volumeBy`, `mute`).
 - Write icons as `icon.name: Util.icon("radio")` (it gives the name back as it is). On Linux the name comes from the system's icon theme, on Windows from the Breeze icons in the exe.
 
 A new feature goes into `shared/` first; each theme then adds only how it looks.
@@ -63,6 +64,7 @@ The app is the `Rela` module: `import Rela` gives the singletons `Player`, `Sync
   - `Player.play(songs, i)`, `Player.add(songs, where)` (`0` now, `1` next, `2` last).
   - `Player.shuffle`, `Player.repeat` (`0` off, `1` all, `2` one), `Player.dj`, `Player.bitrate`. `Player.waveform` and `Player.waveformRms` (0..1) are the current song's levels from the relay, empty until they come or when the relay has none.
   - `Player.options` and `Player.setOption(name, value)`: the names `Player.options` has, except `relayUrl` (the login goes to that address: it is set in the settings file) and `autoUpdate` (see below).
+  - `Player.onRefused`: the last command was not carried out (`Player.status` says why).
   - `Player.online`; `Player.offline`: no server, but songs of the queue are on disk: show the player, not the login page.
   - `Player.audioDevices` (`[{name, description}]`, after `Player.refreshAudioDevices()`), `Player.cacheBytes`, `Player.clearSongCache()`.
 - `Sync`: the relay connection (online users, following, listeners).
@@ -72,7 +74,7 @@ The app is the `Rela` module: `import Rela` gives the singletons `Player`, `Sync
   - `App.themeNames`: the theme folders. `App.themeTitles[folder]` is the `name` from that theme's `theme.json`, shown in the settings.
   - `App.openLogin()`, `App.openUpdates()`: ask for the app's own login window and its window for the permission to update.
   - `App.buildDate`: when the app was built, as text (`12.11.2026 14:05`, UTC). `App.trayAvailable`: the desktop has a tray.
-- The window (`ApplicationWindow.window`): `go`, `back`, `notify`, `confirm`, `menu(type, item, options)`, `info(songId)`, `download(item, type)`, `openSettings(category)`.
+- The window (`ApplicationWindow.window`): `go`, `back`, `notify(text, action, run)` (a short message; `action` is the text of a button on it that calls `run`, as **Geri al** does), `confirm`, `menu(type, item, options)` (`options.at`: the item to open the menu under when it was not asked for with the mouse, `options.queueIndex`: the song's place in the queue), `info(songId)`, `download(item, type)`, `openSettings(category)`.
 - Text from outside (song, artist and user names, ...): set `textFormat: Text.PlainText`, as `Plain.qml` (Default) and `Mono.qml` (Nothing) do. A bare `Text` or `Label` reads a tag in a name as HTML, and an `<img>` there fetches from anywhere.
 - Cover art: `Image { sourceSize: Qt.size(256, 256); source: "image://cover/" + song.coverArt }`. The app downloads it, so no address with the Navidrome token in it is needed. Always give `sourceSize`, and have it set before `source` (the built-in `Cover.qml` does): without it the server's full-size original is downloaded and decoded, tens of MB per cover.
 
