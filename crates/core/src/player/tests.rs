@@ -2120,8 +2120,9 @@ fn a_followers_clear_answers_with_what_the_root_took_out() {
     t.clear();
     assert!(t.c.ask(1, "clearUpcoming", json!({})));
     assert_eq!(t.sent().last().unwrap().0, "clearUpcoming");
-    t.c.on_sync(&root(5, 1)); // the root went on to the next song and got one more before the clear reached it
-    assert!(t.c.take_replies().is_empty(), "nothing went yet");
+    t.c.on_sync(&root(6, 1)); // the root went on to the next song and got two more before the clear reached it
+    t.c.on_sync(&root(5, 1)); // and took the last one out itself
+    assert!(t.c.take_replies().is_empty(), "the clear is still to come");
     t.c.on_sync(&root(2, 1));
     let r = t.c.take_replies();
     let gone: Vec<Value> = r[0].1.as_ref().unwrap().as_array().unwrap().iter().map(|s| s["id"].clone()).collect();
@@ -2137,9 +2138,22 @@ fn a_followers_clear_answers_with_what_the_root_took_out() {
     }
     t.c.on_sync(&root(4, 0));
     assert!(t.c.ask(4, "clearUpcoming", json!({})));
-    t.advance(60_000.0);
-    t.c.on_sync(&root(1, 0));
+    let calls = t.run(true, answers); // the root says nothing at all
+    assert!(calls.contains(&"timer 10000".into()), "{calls:?}");
     assert_eq!(t.c.take_replies(), [(4, None, true)]);
+    // the wait of an answered clear does not end the next one's
+    assert!(t.c.ask(5, "clearUpcoming", json!({})));
+    t.c.on_sync(&root(1, 0));
+    t.c.take_replies();
+    let old = t.c.take_jobs();
+    t.c.on_sync(&root(4, 0));
+    assert!(t.c.ask(6, "clearUpcoming", json!({})));
+    for j in old {
+        if let Job::Timer { then, .. } = j {
+            then(&mut t.c);
+        }
+    }
+    assert!(t.c.take_replies().is_empty());
 }
 
 #[test]
