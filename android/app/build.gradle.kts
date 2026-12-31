@@ -58,28 +58,29 @@ val tlsVersion = providers.fileContents(rootProject.layout.projectDirectory.file
     .substringAfter("name = \"rustls-platform-verifier-android\"\nversion = \"").substringBefore('"')
 
 dependencies {
-    implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.profileinstaller:profileinstaller:1.4.1") // installs the libraries' baseline profiles: compiled hot paths from the first run
-    implementation("androidx.compose.ui:ui:1.13.0")
-    implementation("androidx.compose.foundation:foundation:1.13.0")
-    implementation("androidx.compose.material3:material3:1.5.0")
-    implementation("androidx.compose.animation:animation-graphics:1.13.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-navigation3:2.11.1") // a screen keeps its data while on the back stack
-    implementation("androidx.navigation3:navigation3-runtime:1.2.2")
-    implementation("androidx.navigation3:navigation3-ui:1.2.2")
-    implementation("io.coil-kt.coil3:coil-compose:3.7.0")
-    implementation("com.materialkolor:material-kolor:5.0.1") // MIT: a color scheme from a cover's color
-    implementation("androidx.media3:media3-exoplayer:1.11.1")
-    implementation("androidx.media3:media3-session:1.11.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.11.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    implementation(libs.activity.compose)
+    implementation(libs.profileinstaller) // installs the libraries' baseline profiles: compiled hot paths from the first run
+    implementation(libs.compose.ui)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.material3)
+    implementation(libs.compose.animation.graphics)
+    implementation(libs.lifecycle.runtime.compose)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.lifecycle.viewmodel.navigation3) // a screen keeps its data while on the back stack
+    implementation(libs.navigation3.runtime)
+    implementation(libs.navigation3.ui)
+    implementation(libs.coil.compose)
+    implementation(libs.material.kolor) // MIT: a color scheme from a cover's color
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.session)
+    implementation(libs.coroutines.android)
+    implementation(libs.coroutines.guava)
+    implementation(libs.serialization.json)
+    //noinspection UseTomlInstead: its version comes from Cargo.lock
     implementation("org.rustls:rustls-platform-verifier:$tlsVersion")
     // UniFFI's Kotlin bindings call into librela.so through JNA
-    implementation("net.java.dev.jna:jna:5.19.1@aar")
+    implementation(variantOf(libs.jna) { artifactType("aar") })
 
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("net.java.dev.jna:jna:5.19.1")
+    testImplementation(libs.junit)
+    testImplementation(libs.jna)
 }

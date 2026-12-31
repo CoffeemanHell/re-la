@@ -1,0 +1,30 @@
+# The libraries' versions, here for Dependabot and SonarCloud; what each one is for stands in app/build.gradle.kts.
+[versions]
+compose = "1.13.0"
+coroutines = "1.11.0"
+jna = "5.19.1"
+lifecycle = "2.11.1"
+media3 = "1.11.1"
+navigation3 = "1.2.2"
+
+[libraries]
+activity-compose = "androidx.activity:activity-compose:1.13.0"
+coil-compose = "io.coil-kt.coil3:coil-compose:3.7.0"
+compose-animation-graphics = { module = "androidx.compose.animation:animation-graphics", version.ref = "compose" }
+compose-foundation = { module = "androidx.compose.foundation:foundation", version.ref = "compose" }
+compose-material3 = "androidx.compose.material3:material3:1.5.0"
+compose-ui = { module = "androidx.compose.ui:ui", version.ref = "compose" }
+coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+coroutines-guava = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-guava", version.ref = "coroutines" }
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
+junit = "junit:junit:4.13.2"
+lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
+lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
+lifecycle-viewmodel-navigation3 = { module = "androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "lifecycle" }
+material-kolor = "com.materialkolor:material-kolor:5.0.1"
+media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
+media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
+navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "navigation3" }
+navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
+profileinstaller = "androidx.profileinstaller:profileinstaller:1.4.1"
+serialization-json = "org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0"
