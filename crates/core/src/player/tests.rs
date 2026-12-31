@@ -2109,6 +2109,40 @@ fn a_clear_answers_with_the_songs_that_went() {
 }
 
 #[test]
+fn a_followers_clear_answers_with_what_the_root_took_out() {
+    let mut t = T::new("clear-follow");
+    t.follow("root");
+    let root = |n: usize, index: i64| {
+        let state = json!({"queue": songs(n), "index": index, "playing": false, "anchor": 0, "xfade": 0, "position": 0, "station": ""});
+        SyncEvent::StateReceived(state.as_object().cloned().unwrap())
+    };
+    t.c.on_sync(&root(4, 0));
+    t.clear();
+    assert!(t.c.ask(1, "clearUpcoming", json!({})));
+    assert_eq!(t.sent().last().unwrap().0, "clearUpcoming");
+    t.c.on_sync(&root(5, 1)); // the root went on to the next song and got one more before the clear reached it
+    assert!(t.c.take_replies().is_empty(), "nothing went yet");
+    t.c.on_sync(&root(2, 1));
+    let r = t.c.take_replies();
+    let gone: Vec<Value> = r[0].1.as_ref().unwrap().as_array().unwrap().iter().map(|s| s["id"].clone()).collect();
+    assert_eq!((r.len(), r[0].0, gone), (1, 1, vec![json!("s2"), json!("s3"), json!("s4")]));
+    t.c.on_sync(&root(1, 0));
+    assert!(t.c.take_replies().is_empty(), "the root's own clear is not ours to undo");
+    // not carried out: denied, left, or no word for too long
+    for (id, end) in [(2, SyncEvent::Failed("denied".into())), (3, SyncEvent::Ended("host-left".into()))] {
+        t.c.on_sync(&root(4, 0));
+        assert!(t.c.ask(id, "clearUpcoming", json!({})));
+        t.c.on_sync(&end);
+        assert_eq!(t.c.take_replies(), [(id, None, true)]);
+    }
+    t.c.on_sync(&root(4, 0));
+    assert!(t.c.ask(4, "clearUpcoming", json!({})));
+    t.advance(60_000.0);
+    t.c.on_sync(&root(1, 0));
+    assert_eq!(t.c.take_replies(), [(4, None, true)]);
+}
+
+#[test]
 fn only_named_questions_are_asked_and_an_old_logins_answer_is_dropped() {
     let mut t = T::new("ask");
     for what in ["getAlbum", "savePlayQueue", "deleteUser", "", "album/../star"] {

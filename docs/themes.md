@@ -106,7 +106,7 @@ The Rust core knows the server; themes and the Android app ask it by name (`crat
 | `lyrics` | `id` | `{synced, offset, lines}` (see `crates/core/src/lyrics.rs`) |
 | `songInfo` | `id` | `{key, value}` rows, those the song has |
 | `play` | `kind`, `item`, `how` | `true` |
-| `clearUpcoming` | | the songs that went: all after the playing one |
+| `clearUpcoming` | | the songs that went: all after the playing one. While following someone it comes once their queue has changed |
 | `star` | `kind` (`song`, `album`, `artist`), `id`, `on` | `true` |
 | `rate` | `id`, `rating` (0 to 5) | `true` |
 | `share` | `id` | `{url}` |

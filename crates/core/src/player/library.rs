@@ -303,15 +303,37 @@ impl PlayerCore {
                     c.answer(id, true.into());
                 });
             }
-            // answers with the songs that went, so they can be put back; of a leader's queue those of our copy
+            // answers with the songs that went, so they can be put back
             "clearUpcoming" => {
                 let gone = self.queue.get((self.idx + 1).max(0) as usize..).unwrap_or_default().to_vec();
                 self.clear_upcoming();
-                self.answer(id, gone.into());
+                if self.following() && !gone.is_empty() {
+                    self.cleared(None); // an earlier one still waiting
+                    self.clearing = Some((id, self.clock_ms + 10_000.0)); // the root may be at another song by now: its queue tells
+                } else {
+                    self.answer(id, gone.into());
+                }
             }
             _ => unreachable!("askable: {what}"),
         }
         true
+    }
+
+    /// While following: the root's new queue is q. The start of the one before it means our clear was carried out.
+    pub(super) fn root_queue(&mut self, q: &[Value]) {
+        let Some((_, until)) = self.clearing else { return };
+        if self.clock_ms > until {
+            self.cleared(None);
+        } else if q.len() < self.queue.len() && q.iter().zip(self.queue.iter()).all(|(a, b)| id_of(a) == id_of(b)) {
+            self.cleared(Some(self.queue[q.len()..].to_vec()));
+        }
+    }
+
+    /// Answers the clear that waits for the root; None: it was not carried out.
+    pub(super) fn cleared(&mut self, gone: Option<Vec<Value>>) {
+        if let Some((id, _)) = self.clearing.take() {
+            self.replies.push((id, gone.map(Value::from), true));
+        }
     }
 
     fn answer(&mut self, id: u64, v: Value) {

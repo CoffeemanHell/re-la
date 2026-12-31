@@ -362,6 +362,7 @@ pub struct PlayerCore {
     pub(super) jobs: Vec<Job>,
     pub(super) changes: Changes,
     pub(super) replies: Vec<(u64, Option<Value>, bool)>,
+    pub(super) clearing: Option<(u64, f64)>, // a "clearUpcoming" sent to the root: the question, and until when its queue may answer it
     pub(super) rng: fastrand::Rng,
     pub(super) data_dir: PathBuf,
     pub(super) brain: Option<(String, Brain)>, // the DJ's, for the account it was opened for
@@ -481,6 +482,7 @@ impl PlayerCore {
             jobs: vec![],
             changes: Changes::default(),
             replies: vec![],
+            clearing: None,
             rng: fastrand::Rng::new(),
             data_dir,
             brain: None,
