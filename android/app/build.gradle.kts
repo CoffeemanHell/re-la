@@ -32,6 +32,10 @@ android {
         release {
             // without the release key: the local debug key, fine for your own phone only
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // a phone runs a new version uncompiled until it next charges overnight: a sixth of the code starts much sooner
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "keep.pro")
         }
     }
     compileOptions {
@@ -46,6 +50,8 @@ android {
         disable += setOf("VectorPath", "ChromeOsAbiSupport", "UseKtx", "GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
     }
 }
+
+composeCompiler { includeComposeMappingFile = false } // names stay (keep.pro): nothing to map back
 
 // the Kotlin half of the crate rustls-platform-verifier: the version its Rust half asks for
 val tlsVersion = providers.fileContents(rootProject.layout.projectDirectory.file("../Cargo.lock")).asText.get()

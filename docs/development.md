@@ -92,6 +92,9 @@ the app day to day, with the release build (`app.rela`, its own login):
 ./gradlew assembleRelease && adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
+R8 takes out of it what nothing uses; code reached only by name (JNA, the UniFFI bindings, calls from Rust) is listed in
+`app/keep.pro`. A new library of that kind works in the debug build and fails in this one until it is there too.
+
 That one is signed with this computer's debug key, unless `RELA_KEYSTORE` (the key file, full path) and
 `RELA_KEYSTORE_PASSWORD` are set. The release key is made once and kept outside the repo, with a backup: an APK signed
 with another key can't update the installed app (Android asks to uninstall first, which deletes its login).

@@ -228,23 +228,25 @@ private val coverPage = run {
 fun App() {
     val s by Rela.player.collectAsStateWithLifecycle()
     val lk = remember(s?.optionsJson) { look(s?.optionsJson ?: "{}") }
-    // a saved login reconnecting at start: the spinner, not a flash of the form (the library waits for online, as
-    // the core answers calls before it with null); once that connect fails, the form as before
+    // a saved login reconnecting at start: the app at once, its pages wait for the server (Rela.connected); once that
+    // connect fails, the form
     val resume = remember { BooleanArray(2) } // [decided, resume]
-    val usable = s?.let { it.online || it.offline } ?: false
-    val places = remember(usable) { Places(playerUp = s?.offline == true) }
     s?.let { st ->
         if (!resume[0]) { resume[0] = true; resume[1] = st.connecting }
         if (!st.online && !st.connecting) resume[1] = false
     }
+    val offline = s?.offline == true
+    val usable = s?.let { it.online || it.offline } == true || resume[1]
+    val places = remember(usable) { Places(playerUp = offline) }
+    LaunchedEffect(offline) { if (offline) places.player.move(true) } // only the queue plays: the player over the pages
     RelaTheme(s?.theme ?: "system", lk.amoled) {
         CompositionLocalProvider(LocalLook provides lk) { Surface(Modifier.fillMaxSize()) {
             val state = s
             when {
-                state == null || (!usable && resume[1]) -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
+                state == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
                 !usable -> Login(state)
                 // the server is back: every page loads anew, where it was
-                else -> key(state.online) { Shell(places) }
+                else -> key(offline) { Shell(places) }
             }
         } }
     }

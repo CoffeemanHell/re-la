@@ -86,4 +86,19 @@ class LoadStateTest {
         assertEquals("the answer may be lost, not the edit", before + 1, st.gen)
         assertTrue(st.loading)
     }
+
+    @Test
+    fun whatIsOnDiskShowsUntilTheServerAnswers() {
+        val st = LoadState<List<String>>(scope)
+        val answer = CompletableDeferred<List<String>?>()
+        st.show(listOf("old"))
+        scope.launch { st.fetched { answer.await() } }
+        assertEquals(listOf("old"), st.value)
+        assertTrue(st.loading)
+        answer.complete(server)
+        assertEquals(server, st.value)
+        st.show(listOf("old")) // too late
+        assertEquals(server, st.value)
+        assertFalse(st.loading)
+    }
 }
