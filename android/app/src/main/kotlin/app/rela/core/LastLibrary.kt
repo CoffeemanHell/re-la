@@ -21,11 +21,21 @@ object LastLibrary {
     suspend fun read(): List<List<JsonObject>?>? = withContext(Dispatchers.IO) { runCatching { file.readText() }.getOrNull()?.let { open(who(), it) } }
 
     suspend fun write(lists: List<List<JsonObject>?>) {
-        withContext(Dispatchers.IO) { runCatching { file.writeText(pack(who(), lists)) } } // cut short, it is none
+        val who = who() // of the lists: by the time of the write it may be another's turn
+        withContext(Dispatchers.IO) {
+            runCatching { write(file, pack(who, lists)) { Rela.player.value?.signedIn == true && who() == who } } // cut short, it is none
+        }
     }
 
-    fun forget() {
-        file.delete()
+    /** One step with [forget], or a write on its way at a logout would bring the file back. */
+    @Synchronized
+    fun write(to: File, text: String, ours: () -> Boolean) {
+        if (ours()) to.writeText(text)
+    }
+
+    @Synchronized
+    fun forget(at: File = file) {
+        at.delete()
     }
 
     fun pack(who: String, lists: List<List<JsonObject>?>): String =

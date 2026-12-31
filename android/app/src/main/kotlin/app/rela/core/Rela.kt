@@ -100,8 +100,9 @@ object Rela {
     private object Listener : CoreListener {
         override fun onPlayer(changes: PlayerChanges, state: PlayerState, queueJson: String?) {
             if (queueJson != null) _queue.value = Song.list(Json.parseToJsonElement(queueJson))
-            if (_player.value?.signedIn == true && !state.signedIn) LastLibrary.forget()
+            val out = _player.value?.signedIn == true && !state.signedIn
             _player.value = state
+            if (out) LastLibrary.forget() // after the state, which a write looks at
             if (changes.refused) _refusals.tryEmit(state.status)
         }
 
