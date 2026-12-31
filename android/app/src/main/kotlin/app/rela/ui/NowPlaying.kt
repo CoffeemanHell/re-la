@@ -211,6 +211,7 @@ private fun Player() {
             var wave by remember(waveId) { mutableStateOf<Wave?>(null) } // a new song: none at once, not the last one's
             LaunchedEffect(waveId) {
                 wave = null
+                Rela.connected()
                 if (waveId.isNotEmpty()) wave = Rela.core?.waveform(waveId)
             }
             if (station.isEmpty() && s.duration > 0) SeekBar(s, waveId, wave, ctl)

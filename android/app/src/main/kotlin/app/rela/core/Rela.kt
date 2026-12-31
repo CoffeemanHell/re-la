@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -76,8 +77,14 @@ object Rela {
         replies.clear()
     }
 
+    /** Waits while a saved login connects, as at start: until then the core has only what is on disk. */
+    suspend fun connected() {
+        _player.first { it != null && (it.online || it.offline || !it.connecting) }
+    }
+
     /** The core's answer to [what] (the names are in docs/themes.md), or null when it failed (the core shows why in status). */
     suspend fun ask(what: String, args: Map<String, Any?> = emptyMap()): JsonElement? {
+        connected()
         val c = running ?: return null
         val id = ids.incrementAndGet().toULong()
         val reply = CompletableDeferred<String?>()
@@ -93,7 +100,9 @@ object Rela {
     private object Listener : CoreListener {
         override fun onPlayer(changes: PlayerChanges, state: PlayerState, queueJson: String?) {
             if (queueJson != null) _queue.value = Song.list(Json.parseToJsonElement(queueJson))
+            val out = _player.value?.signedIn == true && !state.signedIn
             _player.value = state
+            if (out) LastLibrary.forget() // after the state, which a write looks at
             if (changes.refused) _refusals.tryEmit(state.status)
         }
 

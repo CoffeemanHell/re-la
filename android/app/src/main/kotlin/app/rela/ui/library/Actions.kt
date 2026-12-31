@@ -75,6 +75,8 @@ import kotlinx.serialization.json.JsonObject
 class Loaded<T>(
     val value: T?, val loading: Boolean, val failed: Boolean, val refresh: () -> Unit,
     val edit: (from: T, to: T, send: suspend () -> Boolean) -> Unit,
+    /** Asked for again by hand: not the first fetch, which may have something from disk to show. */
+    val refreshing: Boolean,
 )
 
 /** What a screen keeps while it is on the back stack, one per nav entry; cleared when the entry is popped. */
@@ -114,6 +116,11 @@ internal class LoadState<T>(private val scope: CoroutineScope) {
         gen++
     }
 
+    /** [v] from disk, until the first fetch is done. */
+    fun show(v: T) {
+        if (value == null) value = v
+    }
+
     suspend fun fetched(fetch: suspend () -> T?) {
         if (done == gen) return
         loading = true
@@ -142,12 +149,18 @@ internal class LoadState<T>(private val scope: CoroutineScope) {
     }
 }
 
-/** Runs [fetch] when the screen first shows (again for new [keys]) and on refresh. A gone screen drops its reply. */
+/**
+ * Runs [fetch] when the screen first shows (again for new [keys]) and on refresh; [last]: what to show until the first
+ * one is done. A gone screen drops its reply.
+ */
 @Composable
-fun <T : Any> load(vararg keys: Any?, fetch: suspend () -> T?): Loaded<T> {
+fun <T : Any> load(vararg keys: Any?, last: suspend () -> T? = { null }, fetch: suspend () -> T?): Loaded<T> {
     val st = kept(*keys) { scope -> LoadState<T>(scope) }
-    LaunchedEffect(st, st.gen) { st.fetched(fetch) }
-    return Loaded(st.value, st.loading, st.failed, st::refresh, st::edit)
+    LaunchedEffect(st, st.gen) {
+        if (st.value == null) last()?.let(st::show)
+        st.fetched(fetch)
+    }
+    return Loaded(st.value, st.loading, st.failed, st::refresh, st::edit, refreshing = st.loading && st.gen > 0)
 }
 
 /** A piece of a long list; [more]: another may follow. */

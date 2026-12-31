@@ -66,6 +66,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.rela.R
+import app.rela.core.LastLibrary
+import app.rela.core.Rela
 import app.rela.core.Song
 import app.rela.core.length
 import app.rela.core.listOf
@@ -102,13 +104,15 @@ private val sections: List<Triple<String, Int, Screen>> get() = listOf(
 @Composable
 fun Library() {
     val nav = LocalNav.current
-    val l = load {
+    // offline too few of them would open
+    val l = load(last = { if (Rela.player.value?.offline == true) null else LastLibrary.read() }) {
         coroutineScope {
             strips.map { (t, _) -> async { askPart("albums", mapOf("order" to t, "size" to 20)) { it }?.items } }.awaitAll()
         }.takeIf { r -> r.any { it != null } }
     }
     val lists = l.value ?: emptyList()
-    Page(str(R.string.tab_library), refreshing = l.loading && l.value != null, onRefresh = l.refresh, root = true) { pad ->
+    LaunchedEffect(l.value) { if (!l.loading) l.value?.let { LastLibrary.write(it) } }
+    Page(str(R.string.tab_library), refreshing = l.refreshing && l.value != null, onRefresh = l.refresh, root = true) { pad ->
         Listing(lists.sumOf { it?.size ?: 0 }, l.loading, l.failed, str(R.string.library_empty), l.refresh) {
             LazyColumn(state = topList(), contentPadding = pad) {
                 item {

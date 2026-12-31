@@ -42,7 +42,9 @@ data class CoverArt(val id: String, val px: Int)
 
 class CoverFetcher(private val c: CoverArt) : Fetcher {
     override suspend fun fetch(): FetchResult? {
-        val bytes = Rela.core?.cover(c.id, c.px.toUInt()) ?: return null
+        val early = Rela.player.value?.online != true // not on disk: again once the server is there
+        val bytes = Rela.core?.cover(c.id, c.px.toUInt())
+            ?: (if (early) Rela.connected().let { Rela.core?.cover(c.id, c.px.toUInt()) } else null) ?: return null
         return SourceFetchResult(ImageSource(Buffer().write(bytes), FileSystem.SYSTEM), null, DataSource.DISK)
     }
 
