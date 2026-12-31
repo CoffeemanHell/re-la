@@ -46,7 +46,7 @@ Pane {
                 text: qsTr("Sıradakileri temizle")
                 display: AbstractButton.IconOnly
                 ToolTip.visible: hovered; ToolTip.text: text; ToolTip.delay: 500
-                onClicked: Player.clearUpcoming()
+                onClicked: Util.clearUpcoming(root.w)
             }
             ToolButton {
                 objectName: "queuePin"
@@ -64,18 +64,11 @@ Pane {
         }
         Item {
             Layout.fillWidth: true; Layout.fillHeight: true
-            ListView {
-                id: queueList
+            QueueList {
                 anchors.fill: parent
                 clip: true; spacing: 2
-                // a new array would reset the list to the top: the model is set by hand and the scroll place kept
-                property var songs: Player.queue
-                onSongsChanged: { const y = contentY; model = songs; contentY = y }
                 delegate: SongRow { required property var modelData; song: modelData; inQueue: true }
                 ScrollBar.vertical: Scroll {}
-                Component.onCompleted: { model = songs; positionViewAtIndex(Player.index, ListView.Center) }
-                property int playing: Player.index // its signal also fires for other state: the handler only on a real change
-                onPlayingChanged: Qt.callLater(() => positionViewAtIndex(playing, ListView.Contain)) // after a queue change in the same update (stateChanged comes first)
             }
             Plain {
                 anchors.fill: parent; anchors.margins: 12

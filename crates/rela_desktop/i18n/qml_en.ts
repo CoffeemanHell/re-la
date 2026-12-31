@@ -4,10 +4,16 @@
 <context>
     <name>AlbumCard</name>
     <message>
-        <location filename="../themes/basic/AlbumCard.qml" line="42"/>
-        <location filename="../themes/default/AlbumCard.qml" line="40"/>
+        <location filename="../themes/basic/AlbumCard.qml" line="43"/>
+        <location filename="../themes/default/AlbumCard.qml" line="41"/>
         <source>Çal</source>
         <translation>Play</translation>
+    </message>
+    <message>
+        <location filename="../themes/basic/AlbumCard.qml" line="53"/>
+        <location filename="../themes/default/AlbumCard.qml" line="51"/>
+        <source>Duraklat</source>
+        <translation>Pause</translation>
     </message>
     <message>
         <source>İşlem başarısız</source>
@@ -17,14 +23,12 @@
 <context>
     <name>AlbumData</name>
     <message>
-        <location filename="../themes/shared/AlbumData.qml" line="29"/>
         <source>%1 dk</source>
-        <translation>%1 min</translation>
+        <translation type="vanished">%1 min</translation>
     </message>
     <message>
-        <location filename="../themes/shared/AlbumData.qml" line="29"/>
         <source>%1 sa %2 dk</source>
-        <translation>%1 h %2 min</translation>
+        <translation type="vanished">%1 h %2 min</translation>
     </message>
 </context>
 <context>
@@ -76,8 +80,8 @@
         </translation>
     </message>
     <message>
-        <location filename="../themes/basic/AlbumPage.qml" line="104"/>
-        <location filename="../themes/default/AlbumPage.qml" line="95"/>
+        <location filename="../themes/basic/AlbumPage.qml" line="99"/>
+        <location filename="../themes/default/AlbumPage.qml" line="90"/>
         <source>Disk %1</source>
         <translation>Disc %1</translation>
     </message>
@@ -104,7 +108,7 @@
         </translation>
     </message>
     <message>
-        <location filename="../themes/nothing/AlbumPage.qml" line="92"/>
+        <location filename="../themes/nothing/AlbumPage.qml" line="87"/>
         <source>DİSK %1</source>
         <translation>DISC %1</translation>
     </message>
@@ -239,8 +243,8 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../themes/basic/ArtistCard.qml" line="36"/>
-        <location filename="../themes/default/ArtistCard.qml" line="34"/>
+        <location filename="../themes/basic/ArtistCard.qml" line="38"/>
+        <location filename="../themes/default/ArtistCard.qml" line="36"/>
         <source>%n albüm</source>
         <translation>
             <numerusform>%n album</numerusform>
@@ -644,7 +648,7 @@
 <context>
     <name>Favorite</name>
     <message>
-        <location filename="../themes/shared/Favorite.qml" line="24"/>
+        <location filename="../themes/shared/Favorite.qml" line="26"/>
         <source>İşlem başarısız</source>
         <translation>Action failed</translation>
     </message>
@@ -901,14 +905,14 @@
 <context>
     <name>Heart</name>
     <message>
-        <location filename="../themes/basic/Heart.qml" line="24"/>
-        <location filename="../themes/default/Heart.qml" line="22"/>
+        <location filename="../themes/basic/Heart.qml" line="26"/>
+        <location filename="../themes/default/Heart.qml" line="24"/>
         <source>Favorilerden çıkar</source>
         <translation>Remove from favorites</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Heart.qml" line="24"/>
-        <location filename="../themes/default/Heart.qml" line="22"/>
+        <location filename="../themes/basic/Heart.qml" line="26"/>
+        <location filename="../themes/default/Heart.qml" line="24"/>
         <source>Favorilere ekle</source>
         <translation>Add to favorites</translation>
     </message>
@@ -916,13 +920,25 @@
 <context>
     <name>HomePage</name>
     <message>
-        <location filename="../themes/nothing/HomePage.qml" line="69"/>
+        <location filename="../themes/nothing/HomePage.qml" line="75"/>
         <source>KÜTÜPHANE BOŞ</source>
         <translation>THE LIBRARY IS EMPTY</translation>
     </message>
     <message>
-        <location filename="../themes/basic/HomePage.qml" line="70"/>
-        <location filename="../themes/default/HomePage.qml" line="68"/>
+        <location filename="../themes/basic/HomePage.qml" line="41"/>
+        <location filename="../themes/default/HomePage.qml" line="39"/>
+        <source>Önceki albümler</source>
+        <translation>Previous albums</translation>
+    </message>
+    <message>
+        <location filename="../themes/basic/HomePage.qml" line="42"/>
+        <location filename="../themes/default/HomePage.qml" line="40"/>
+        <source>Sonraki albümler</source>
+        <translation>More albums</translation>
+    </message>
+    <message>
+        <location filename="../themes/basic/HomePage.qml" line="76"/>
+        <location filename="../themes/default/HomePage.qml" line="74"/>
         <source>Kütüphane boş</source>
         <translation>The library is empty</translation>
     </message>
@@ -1202,22 +1218,32 @@
 <context>
     <name>ItemActions</name>
     <message>
-        <location filename="../themes/shared/ItemActions.qml" line="32"/>
+        <location filename="../themes/shared/ItemActions.qml" line="26"/>
+        <source>Sıradaki olarak eklendi</source>
+        <translation>Plays next</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/ItemActions.qml" line="27"/>
+        <source>Sıraya eklendi</source>
+        <translation>Added to the queue</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/ItemActions.qml" line="46"/>
         <source>Favorilerden çıkarıldı</source>
         <translation>Removed from favorites</translation>
     </message>
     <message>
-        <location filename="../themes/shared/ItemActions.qml" line="32"/>
+        <location filename="../themes/shared/ItemActions.qml" line="46"/>
         <source>Favorilere eklendi</source>
         <translation>Added to favorites</translation>
     </message>
     <message>
-        <location filename="../themes/shared/ItemActions.qml" line="27"/>
+        <location filename="../themes/shared/ItemActions.qml" line="41"/>
         <source>Link kopyalandı</source>
         <translation>Link copied</translation>
     </message>
     <message>
-        <location filename="../themes/shared/ItemActions.qml" line="12"/>
+        <location filename="../themes/shared/ItemActions.qml" line="13"/>
         <source>İşlem başarısız</source>
         <translation>Action failed</translation>
     </message>
@@ -1412,29 +1438,29 @@
 <context>
     <name>Loading</name>
     <message>
-        <location filename="../themes/nothing/Loading.qml" line="29"/>
+        <location filename="../themes/nothing/Loading.qml" line="33"/>
         <source>TEKRAR DENE</source>
         <translation>TRY AGAIN</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Loading.qml" line="20"/>
-        <location filename="../themes/default/Loading.qml" line="18"/>
+        <location filename="../themes/basic/Loading.qml" line="24"/>
+        <location filename="../themes/default/Loading.qml" line="22"/>
         <source>Tekrar dene</source>
         <translation>Try again</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Loading.qml" line="28"/>
+        <location filename="../themes/nothing/Loading.qml" line="32"/>
         <source>YÜKLENEMEDİ</source>
         <translation>COULD NOT LOAD</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Loading.qml" line="16"/>
+        <location filename="../themes/nothing/Loading.qml" line="20"/>
         <source>YÜKLENİYOR</source>
         <translation>LOADING</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Loading.qml" line="19"/>
-        <location filename="../themes/default/Loading.qml" line="17"/>
+        <location filename="../themes/basic/Loading.qml" line="23"/>
+        <location filename="../themes/default/Loading.qml" line="21"/>
         <source>Yüklenemedi</source>
         <translation>Could not load</translation>
     </message>
@@ -1495,35 +1521,35 @@
 <context>
     <name>Lyrics</name>
     <message>
-        <location filename="../themes/nothing/Lyrics.qml" line="63"/>
+        <location filename="../themes/nothing/Lyrics.qml" line="68"/>
         <source>PAROLA GEREKLİ</source>
         <translation>PASSWORD REQUIRED</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Lyrics.qml" line="66"/>
-        <location filename="../themes/default/Lyrics.qml" line="64"/>
+        <location filename="../themes/basic/Lyrics.qml" line="70"/>
+        <location filename="../themes/default/Lyrics.qml" line="68"/>
         <source>Parola gerekli</source>
         <translation>Password required</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Lyrics.qml" line="63"/>
+        <location filename="../themes/nothing/Lyrics.qml" line="68"/>
         <source>SÖZ BULUNAMADI</source>
         <translation>NO LYRICS FOUND</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Lyrics.qml" line="63"/>
+        <location filename="../themes/nothing/Lyrics.qml" line="68"/>
         <source>SÖZLER KAPALI</source>
         <translation>LYRICS OFF</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Lyrics.qml" line="66"/>
-        <location filename="../themes/default/Lyrics.qml" line="64"/>
+        <location filename="../themes/basic/Lyrics.qml" line="70"/>
+        <location filename="../themes/default/Lyrics.qml" line="68"/>
         <source>Söz bulunamadı</source>
         <translation>No lyrics found</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Lyrics.qml" line="66"/>
-        <location filename="../themes/default/Lyrics.qml" line="64"/>
+        <location filename="../themes/basic/Lyrics.qml" line="70"/>
+        <location filename="../themes/default/Lyrics.qml" line="68"/>
         <source>Sözler kapalı</source>
         <translation>Lyrics off</translation>
     </message>
@@ -1531,32 +1557,32 @@
 <context>
     <name>Main</name>
     <message>
-        <location filename="../themes/basic/Main.qml" line="105"/>
-        <location filename="../themes/default/Main.qml" line="58"/>
-        <location filename="../themes/nothing/Main.qml" line="57"/>
+        <location filename="../themes/basic/Main.qml" line="107"/>
+        <location filename="../themes/default/Main.qml" line="60"/>
+        <location filename="../themes/nothing/Main.qml" line="60"/>
         <source>%1 ayrıldı</source>
         <translation>%1 left</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="216"/>
-        <location filename="../themes/default/Main.qml" line="169"/>
+        <location filename="../themes/basic/Main.qml" line="222"/>
+        <location filename="../themes/default/Main.qml" line="176"/>
         <source>%1 ile dinliyorsun</source>
         <translation>Listening with %1</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="104"/>
-        <location filename="../themes/default/Main.qml" line="57"/>
-        <location filename="../themes/nothing/Main.qml" line="56"/>
+        <location filename="../themes/basic/Main.qml" line="106"/>
+        <location filename="../themes/default/Main.qml" line="59"/>
+        <location filename="../themes/nothing/Main.qml" line="59"/>
         <source>%1 seni dinliyor</source>
         <translation>%1 is listening to you</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="152"/>
+        <location filename="../themes/nothing/Main.qml" line="169"/>
         <source>%1 İLE</source>
         <translation>WITH %1</translation>
     </message>
     <message numerus="yes">
-        <location filename="../themes/nothing/Main.qml" line="153"/>
+        <location filename="../themes/nothing/Main.qml" line="170"/>
         <source>%n KİŞİ SENİ DİNLİYOR</source>
         <translation>
             <numerusform>%n PERSON LISTENING TO YOU</numerusform>
@@ -1564,8 +1590,8 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../themes/basic/Main.qml" line="217"/>
-        <location filename="../themes/default/Main.qml" line="170"/>
+        <location filename="../themes/basic/Main.qml" line="223"/>
+        <location filename="../themes/default/Main.qml" line="177"/>
         <source>%n kişi seni dinliyor</source>
         <translation>
             <numerusform>%n person listening to you</numerusform>
@@ -1573,8 +1599,8 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../themes/basic/Main.qml" line="218"/>
-        <location filename="../themes/default/Main.qml" line="171"/>
+        <location filename="../themes/basic/Main.qml" line="224"/>
+        <location filename="../themes/default/Main.qml" line="178"/>
         <source>%n kişi çevrimiçi</source>
         <translation>
             <numerusform>%n person online</numerusform>
@@ -1582,7 +1608,7 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../themes/nothing/Main.qml" line="154"/>
+        <location filename="../themes/nothing/Main.qml" line="171"/>
         <source>%n ÇEVRİMİÇİ</source>
         <translation>
             <numerusform>%n ONLINE</numerusform>
@@ -1590,67 +1616,119 @@
         </translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="168"/>
+        <location filename="../themes/nothing/Main.qml" line="185"/>
         <source>ALBÜMLER</source>
         <translation>ALBUMS</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="137"/>
+        <location filename="../themes/nothing/Main.qml" line="141"/>
         <source>ANA SAYFA</source>
         <translation>HOME</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="145"/>
+        <location filename="../themes/nothing/Main.qml" line="150"/>
         <source>ARA</source>
         <translation>SEARCH</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="160"/>
+        <location filename="../themes/nothing/Main.qml" line="161"/>
+        <source>Aramayı bitir</source>
+        <translation>End the search</translation>
+    </message>
+    <message>
+        <location filename="../themes/nothing/Main.qml" line="177"/>
         <source>AYARLAR</source>
         <translation>SETTINGS</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="394"/>
+        <location filename="../themes/nothing/Main.qml" line="412"/>
         <source>GİRİŞ YAP</source>
         <translation>LOG IN</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="159"/>
+        <location filename="../themes/nothing/Main.qml" line="176"/>
         <source>AYRIL</source>
         <translation>LEAVE</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="191"/>
-        <location filename="../themes/default/Main.qml" line="144"/>
+        <location filename="../themes/basic/Main.qml" line="195"/>
+        <location filename="../themes/default/Main.qml" line="149"/>
         <source>Albümler</source>
         <translation>Albums</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="179"/>
-        <location filename="../themes/default/Main.qml" line="132"/>
+        <location filename="../themes/basic/Main.qml" line="183"/>
+        <location filename="../themes/default/Main.qml" line="137"/>
         <source>Ana sayfa</source>
         <translation>Home</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="222"/>
-        <location filename="../themes/default/Main.qml" line="175"/>
+        <location filename="../themes/basic/Main.qml" line="228"/>
+        <location filename="../themes/default/Main.qml" line="182"/>
         <source>Ayarlar</source>
         <translation>Settings</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="364"/>
-        <location filename="../themes/default/Main.qml" line="330"/>
+        <location filename="../themes/basic/Main.qml" line="310"/>
+        <location filename="../themes/default/Main.qml" line="263"/>
+        <source>Önceki</source>
+        <translation>Previous</translation>
+    </message>
+    <message>
+        <location filename="../themes/basic/Main.qml" line="312"/>
+        <location filename="../themes/default/Main.qml" line="265"/>
+        <source>Duraklat</source>
+        <translation>Pause</translation>
+    </message>
+    <message>
+        <location filename="../themes/basic/Main.qml" line="312"/>
+        <location filename="../themes/default/Main.qml" line="265"/>
+        <source>Çal</source>
+        <translation>Play</translation>
+    </message>
+    <message>
+        <location filename="../themes/basic/Main.qml" line="318"/>
+        <location filename="../themes/default/Main.qml" line="271"/>
+        <source>Sonraki</source>
+        <translation>Next</translation>
+    </message>
+    <message>
+        <location filename="../themes/basic/Main.qml" line="374"/>
+        <location filename="../themes/default/Main.qml" line="341"/>
         <source>Açıkken dil ve tür ağırlıklarıyla seçer; kapalıyken Navidrome&apos;un benzer şarkıları</source>
         <translation>On: picks with the language and genre weights; off: Navidrome&apos;s similar songs</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="467"/>
-        <location filename="../themes/default/Main.qml" line="391"/>
+        <location filename="../themes/basic/Main.qml" line="390"/>
+        <source>Sıra</source>
+        <translation>Queue</translation>
+    </message>
+    <message>
+        <location filename="../themes/basic/Main.qml" line="396"/>
+        <location filename="../themes/default/Main.qml" line="355"/>
+        <source>Sesi kapat</source>
+        <translation>Mute</translation>
+    </message>
+    <message>
+        <location filename="../themes/basic/Main.qml" line="396"/>
+        <location filename="../themes/default/Main.qml" line="355"/>
+        <source>Sesi aç</source>
+        <translation>Unmute</translation>
+    </message>
+    <message>
+        <location filename="../themes/basic/Main.qml" line="400"/>
+        <location filename="../themes/default/Main.qml" line="359"/>
+        <source>%%1</source>
+        <translation>%1%</translation>
+    </message>
+    <message>
+        <location filename="../themes/basic/Main.qml" line="492"/>
+        <location filename="../themes/default/Main.qml" line="409"/>
         <source>Giriş yap</source>
         <translation>Log in</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="486"/>
+        <location filename="../themes/basic/Main.qml" line="511"/>
         <source>Görünüm</source>
         <translation>Appearance</translation>
     </message>
@@ -1663,51 +1741,51 @@
         <translation type="vanished">Connect</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="372"/>
-        <location filename="../themes/default/Main.qml" line="338"/>
+        <location filename="../themes/basic/Main.qml" line="382"/>
+        <location filename="../themes/default/Main.qml" line="349"/>
         <source>Beğen</source>
         <translation>Like</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="372"/>
-        <location filename="../themes/default/Main.qml" line="338"/>
+        <location filename="../themes/basic/Main.qml" line="382"/>
+        <location filename="../themes/default/Main.qml" line="349"/>
         <source>Beğendin</source>
         <translation>Liked</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="95"/>
+        <location filename="../themes/nothing/Main.qml" line="98"/>
         <source>EVET</source>
         <translation>YES</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="168"/>
+        <location filename="../themes/nothing/Main.qml" line="185"/>
         <source>FAVORİLER</source>
         <translation>FAVORITES</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="190"/>
-        <location filename="../themes/default/Main.qml" line="143"/>
+        <location filename="../themes/basic/Main.qml" line="194"/>
+        <location filename="../themes/default/Main.qml" line="148"/>
         <source>Favoriler</source>
         <translation>Favorites</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="180"/>
-        <location filename="../themes/default/Main.qml" line="133"/>
+        <location filename="../themes/basic/Main.qml" line="184"/>
+        <location filename="../themes/default/Main.qml" line="138"/>
         <source>Geri</source>
         <translation>Back</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="94"/>
+        <location filename="../themes/nothing/Main.qml" line="97"/>
         <source>HAYIR</source>
         <translation>NO</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="255"/>
+        <location filename="../themes/nothing/Main.qml" line="272"/>
         <source>KARIŞIK</source>
         <translation>SHUFFLE</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="379"/>
+        <location filename="../themes/nothing/Main.qml" line="397"/>
         <source>KAYIPSIZ · BİRLİKTE</source>
         <translation>LOSSLESS · TOGETHER</translation>
     </message>
@@ -1716,8 +1794,8 @@
         <translation type="vanished">USERNAME</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="302"/>
-        <location filename="../themes/default/Main.qml" line="254"/>
+        <location filename="../themes/basic/Main.qml" line="308"/>
+        <location filename="../themes/default/Main.qml" line="261"/>
         <source>Karıştır</source>
         <translation>Shuffle</translation>
     </message>
@@ -1726,50 +1804,50 @@
         <translation type="vanished">Username</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="460"/>
-        <location filename="../themes/default/Main.qml" line="384"/>
+        <location filename="../themes/basic/Main.qml" line="485"/>
+        <location filename="../themes/default/Main.qml" line="402"/>
         <source>Navidrome üzerinden birlikte, kayıpsız dinle.</source>
         <translation>Listen together, lossless, through Navidrome.</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="169"/>
+        <location filename="../themes/nothing/Main.qml" line="186"/>
         <source>PLAYLIST&apos;LER</source>
         <translation>PLAYLISTS</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="194"/>
-        <location filename="../themes/default/Main.qml" line="147"/>
+        <location filename="../themes/basic/Main.qml" line="198"/>
+        <location filename="../themes/default/Main.qml" line="152"/>
         <source>Playlist&apos;ler</source>
         <translation>Playlists</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="169"/>
+        <location filename="../themes/nothing/Main.qml" line="186"/>
         <source>RADYO</source>
         <translation>RADIO</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="196"/>
-        <location filename="../themes/default/Main.qml" line="149"/>
+        <location filename="../themes/basic/Main.qml" line="200"/>
+        <location filename="../themes/default/Main.qml" line="154"/>
         <source>Radyo</source>
         <translation>Radio</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="168"/>
+        <location filename="../themes/nothing/Main.qml" line="185"/>
         <source>SANATÇILAR</source>
         <translation>ARTISTS</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="315"/>
+        <location filename="../themes/nothing/Main.qml" line="331"/>
         <source>SES</source>
         <translation>VOLUME</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="315"/>
+        <location filename="../themes/nothing/Main.qml" line="331"/>
         <source>SESSİZ</source>
         <translation>MUTE</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="216"/>
+        <location filename="../themes/nothing/Main.qml" line="233"/>
         <source>SESSİZLİK</source>
         <translation>SILENCE</translation>
     </message>
@@ -1778,8 +1856,8 @@
         <translation type="vanished">SERVER (HTTPS://MUSIC.EXAMPLE.COM)</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="192"/>
-        <location filename="../themes/default/Main.qml" line="145"/>
+        <location filename="../themes/basic/Main.qml" line="196"/>
+        <location filename="../themes/default/Main.qml" line="150"/>
         <source>Sanatçılar</source>
         <translation>Artists</translation>
     </message>
@@ -1788,115 +1866,115 @@
         <translation type="vanished">Server (https://music.example.com)</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="81"/>
+        <location filename="../themes/nothing/Main.qml" line="84"/>
         <source>TAMAM</source>
         <translation>OK</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="259"/>
+        <location filename="../themes/nothing/Main.qml" line="276"/>
         <source>TEK</source>
         <translation>ONE</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="259"/>
+        <location filename="../themes/nothing/Main.qml" line="276"/>
         <source>TEKRAR</source>
         <translation>REPEAT</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="318"/>
-        <location filename="../themes/default/Main.qml" line="270"/>
+        <location filename="../themes/basic/Main.qml" line="325"/>
+        <location filename="../themes/default/Main.qml" line="278"/>
         <source>Tekrar</source>
         <translation>Repeat</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="318"/>
-        <location filename="../themes/default/Main.qml" line="270"/>
+        <location filename="../themes/basic/Main.qml" line="325"/>
+        <location filename="../themes/default/Main.qml" line="278"/>
         <source>Tekrar (tek şarkı)</source>
         <translation>Repeat (one song)</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="169"/>
+        <location filename="../themes/nothing/Main.qml" line="186"/>
         <source>TÜM PARÇALAR</source>
         <translation>ALL TRACKS</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="169"/>
+        <location filename="../themes/nothing/Main.qml" line="186"/>
         <source>TÜRLER</source>
         <translation>GENRES</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="195"/>
-        <location filename="../themes/default/Main.qml" line="148"/>
+        <location filename="../themes/basic/Main.qml" line="199"/>
+        <location filename="../themes/default/Main.qml" line="153"/>
         <source>Tüm parçalar</source>
         <translation>All tracks</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="193"/>
-        <location filename="../themes/default/Main.qml" line="146"/>
+        <location filename="../themes/basic/Main.qml" line="197"/>
+        <location filename="../themes/default/Main.qml" line="151"/>
         <source>Türler</source>
         <translation>Genres</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="80"/>
-        <location filename="../themes/nothing/Main.qml" line="394"/>
+        <location filename="../themes/nothing/Main.qml" line="83"/>
+        <location filename="../themes/nothing/Main.qml" line="412"/>
         <source>VAZGEÇ</source>
         <translation>CANCEL</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="467"/>
-        <location filename="../themes/default/Main.qml" line="391"/>
+        <location filename="../themes/basic/Main.qml" line="492"/>
+        <location filename="../themes/default/Main.qml" line="409"/>
         <source>Vazgeç</source>
         <translation>Cancel</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="154"/>
+        <location filename="../themes/nothing/Main.qml" line="171"/>
         <source>YALNIZ</source>
         <translation>ALONE</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="140"/>
+        <location filename="../themes/nothing/Main.qml" line="144"/>
         <source>YENİLE</source>
         <translation>REFRESH</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="218"/>
-        <location filename="../themes/default/Main.qml" line="171"/>
+        <location filename="../themes/basic/Main.qml" line="224"/>
+        <location filename="../themes/default/Main.qml" line="178"/>
         <source>Yalnız</source>
         <translation>Alone</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="182"/>
-        <location filename="../themes/default/Main.qml" line="135"/>
+        <location filename="../themes/basic/Main.qml" line="186"/>
+        <location filename="../themes/default/Main.qml" line="140"/>
         <source>Yenile</source>
         <translation>Refresh</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="256"/>
-        <location filename="../themes/default/Main.qml" line="208"/>
+        <location filename="../themes/basic/Main.qml" line="262"/>
+        <location filename="../themes/default/Main.qml" line="215"/>
         <source>Çalan bir şey yok</source>
         <translation>Nothing is playing</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="139"/>
+        <location filename="../themes/nothing/Main.qml" line="143"/>
         <source>İLERİ →</source>
         <translation>FORWARD →</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="181"/>
-        <location filename="../themes/default/Main.qml" line="134"/>
+        <location filename="../themes/basic/Main.qml" line="185"/>
+        <location filename="../themes/default/Main.qml" line="139"/>
         <source>İleri</source>
         <translation>Forward</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="151"/>
-        <location filename="../themes/default/Main.qml" line="104"/>
-        <location filename="../themes/nothing/Main.qml" line="121"/>
+        <location filename="../themes/basic/Main.qml" line="154"/>
+        <location filename="../themes/default/Main.qml" line="107"/>
+        <location filename="../themes/nothing/Main.qml" line="125"/>
         <source>İndir</source>
         <translation>Download</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="207"/>
-        <location filename="../themes/default/Main.qml" line="160"/>
+        <location filename="../themes/basic/Main.qml" line="212"/>
+        <location filename="../themes/default/Main.qml" line="166"/>
         <source>Şarkı, sanatçı, albüm ara…</source>
         <translation>Search songs, artists, albums…</translation>
     </message>
@@ -1905,8 +1983,8 @@
         <translation type="vanished">Password</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="189"/>
-        <location filename="../themes/default/Main.qml" line="142"/>
+        <location filename="../themes/basic/Main.qml" line="193"/>
+        <location filename="../themes/default/Main.qml" line="147"/>
         <source>Şimdi çalan</source>
         <translation>Now playing</translation>
     </message>
@@ -1915,23 +1993,23 @@
         <translation type="vanished">PASSWORD</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="168"/>
+        <location filename="../themes/nothing/Main.qml" line="185"/>
         <source>ŞİMDİ ÇALAN</source>
         <translation>NOW PLAYING</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="138"/>
+        <location filename="../themes/nothing/Main.qml" line="142"/>
         <source>← GERİ</source>
         <translation>← BACK</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/Main.qml" line="227"/>
+        <location filename="../themes/nothing/Main.qml" line="244"/>
         <source>● CANLI</source>
         <translation>● LIVE</translation>
     </message>
     <message>
-        <location filename="../themes/basic/Main.qml" line="266"/>
-        <location filename="../themes/default/Main.qml" line="218"/>
+        <location filename="../themes/basic/Main.qml" line="272"/>
+        <location filename="../themes/default/Main.qml" line="225"/>
         <source>● Canlı</source>
         <translation>● Live</translation>
     </message>
@@ -2043,14 +2121,14 @@
         <translation type="vanished">DJ %1</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/NowPlayingPage.qml" line="134"/>
+        <location filename="../themes/nothing/NowPlayingPage.qml" line="127"/>
         <source>KUYRUK BOŞ
 ALBÜMLERDEN YA DA ARAMADAN ŞARKI EKLE</source>
         <translation>THE QUEUE IS EMPTY
 ADD SONGS FROM ALBUMS OR SEARCH</translation>
     </message>
     <message>
-        <location filename="../themes/default/NowPlayingPage.qml" line="176"/>
+        <location filename="../themes/default/NowPlayingPage.qml" line="169"/>
         <source>Kuyruk boş.
 Albümlerden ya da aramadan şarkı ekle; Radyo açıksa gerisi kendiliğinden gelir.</source>
         <translation>The queue is empty.
@@ -2244,7 +2322,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../themes/nothing/PlaylistPage.qml" line="25"/>
+        <location filename="../themes/nothing/PlaylistPage.qml" line="43"/>
         <source>%n ŞARKI · %1 · %2</source>
         <translation>
             <numerusform>%n SONG · %1 · %2</numerusform>
@@ -2252,24 +2330,36 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         </translation>
     </message>
     <message>
-        <location filename="../themes/nothing/PlaylistPage.qml" line="52"/>
+        <location filename="../themes/nothing/PlaylistPage.qml" line="50"/>
+        <source>SIRAYA EKLE</source>
+        <translation>ADD TO QUEUE</translation>
+    </message>
+    <message>
+        <location filename="../themes/nothing/PlaylistPage.qml" line="65"/>
         <source>BU PLAYLIST BOŞ</source>
         <translation>THIS PLAYLIST IS EMPTY</translation>
     </message>
     <message>
-        <location filename="../themes/basic/PlaylistPage.qml" line="55"/>
-        <location filename="../themes/default/PlaylistPage.qml" line="53"/>
+        <location filename="../themes/basic/PlaylistPage.qml" line="68"/>
+        <location filename="../themes/default/PlaylistPage.qml" line="66"/>
         <source>Bu playlist boş</source>
         <translation>This playlist is empty</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/PlaylistPage.qml" line="30"/>
+        <location filename="../themes/nothing/PlaylistPage.qml" line="49"/>
         <source>KARIŞTIR</source>
         <translation>SHUFFLE</translation>
     </message>
+    <message>
+        <location filename="../themes/basic/PlaylistPage.qml" line="38"/>
+        <location filename="../themes/default/PlaylistPage.qml" line="36"/>
+        <location filename="../themes/nothing/PlaylistPage.qml" line="34"/>
+        <source>PLAYLIST</source>
+        <translation>PLAYLIST</translation>
+    </message>
     <message numerus="yes">
-        <location filename="../themes/basic/PlaylistPage.qml" line="27"/>
-        <location filename="../themes/default/PlaylistPage.qml" line="25"/>
+        <location filename="../themes/basic/PlaylistPage.qml" line="46"/>
+        <location filename="../themes/default/PlaylistPage.qml" line="44"/>
         <source>%n şarkı · %1 · %2</source>
         <translation>
             <numerusform>%n song · %1 · %2</numerusform>
@@ -2277,41 +2367,47 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         </translation>
     </message>
     <message>
-        <location filename="../themes/basic/PlaylistPage.qml" line="32"/>
-        <location filename="../themes/default/PlaylistPage.qml" line="30"/>
+        <location filename="../themes/basic/PlaylistPage.qml" line="52"/>
+        <location filename="../themes/default/PlaylistPage.qml" line="50"/>
         <source>Karıştır</source>
         <translation>Shuffle</translation>
     </message>
     <message>
-        <location filename="../themes/basic/PlaylistPage.qml" line="34"/>
-        <location filename="../themes/default/PlaylistPage.qml" line="32"/>
+        <location filename="../themes/basic/PlaylistPage.qml" line="53"/>
+        <location filename="../themes/default/PlaylistPage.qml" line="51"/>
+        <source>Sıraya ekle</source>
+        <translation>Add to queue</translation>
+    </message>
+    <message>
+        <location filename="../themes/basic/PlaylistPage.qml" line="55"/>
+        <location filename="../themes/default/PlaylistPage.qml" line="53"/>
         <source>Sil</source>
         <translation>Delete</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/PlaylistPage.qml" line="32"/>
+        <location filename="../themes/nothing/PlaylistPage.qml" line="52"/>
         <source>SİL</source>
         <translation>DELETE</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/PlaylistPage.qml" line="31"/>
+        <location filename="../themes/nothing/PlaylistPage.qml" line="51"/>
         <source>YENİDEN ADLANDIR</source>
         <translation>RENAME</translation>
     </message>
     <message>
-        <location filename="../themes/basic/PlaylistPage.qml" line="33"/>
-        <location filename="../themes/default/PlaylistPage.qml" line="31"/>
+        <location filename="../themes/basic/PlaylistPage.qml" line="54"/>
+        <location filename="../themes/default/PlaylistPage.qml" line="52"/>
         <source>Yeniden adlandır</source>
         <translation>Rename</translation>
     </message>
     <message>
-        <location filename="../themes/nothing/PlaylistPage.qml" line="29"/>
+        <location filename="../themes/nothing/PlaylistPage.qml" line="48"/>
         <source>ÇAL</source>
         <translation>PLAY</translation>
     </message>
     <message>
-        <location filename="../themes/basic/PlaylistPage.qml" line="31"/>
-        <location filename="../themes/default/PlaylistPage.qml" line="29"/>
+        <location filename="../themes/basic/PlaylistPage.qml" line="51"/>
+        <location filename="../themes/default/PlaylistPage.qml" line="49"/>
         <source>Çal</source>
         <translation>Play</translation>
     </message>
@@ -2456,7 +2552,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>Keep open</translation>
     </message>
     <message>
-        <location filename="../themes/basic/QueuePanel.qml" line="83"/>
+        <location filename="../themes/basic/QueuePanel.qml" line="76"/>
         <source>Kuyruk boş.
 Albümlerden ya da aramadan şarkı ekle; Radyo açıksa gerisi kendiliğinden gelir.</source>
         <translation>The queue is empty.
@@ -2491,7 +2587,7 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
 <context>
     <name>Rating</name>
     <message>
-        <location filename="../themes/shared/Rating.qml" line="21"/>
+        <location filename="../themes/shared/Rating.qml" line="24"/>
         <source>İşlem başarısız</source>
         <translation>Action failed</translation>
     </message>
@@ -2607,6 +2703,32 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <location filename="../themes/default/RequestForm.qml" line="12"/>
         <source>Çalınacak</source>
         <translation>Will play</translation>
+    </message>
+</context>
+<context>
+    <name>RowNumber</name>
+    <message>
+        <location filename="../themes/basic/RowNumber.qml" line="15"/>
+        <location filename="../themes/default/RowNumber.qml" line="13"/>
+        <location filename="../themes/nothing/RowNumber.qml" line="16"/>
+        <source>Çal</source>
+        <translation>Play</translation>
+    </message>
+    <message>
+        <location filename="../themes/basic/RowNumber.qml" line="16"/>
+        <location filename="../themes/default/RowNumber.qml" line="14"/>
+        <location filename="../themes/nothing/RowNumber.qml" line="16"/>
+        <source>Duraklat</source>
+        <translation>Pause</translation>
+    </message>
+</context>
+<context>
+    <name>SearchBox</name>
+    <message>
+        <location filename="../themes/basic/SearchBox.qml" line="19"/>
+        <location filename="../themes/default/SearchBox.qml" line="17"/>
+        <source>Aramayı bitir</source>
+        <translation>End the search</translation>
     </message>
 </context>
 <context>
@@ -3079,6 +3201,12 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <location filename="../themes/default/SettingsDialog.qml" line="154"/>
         <source>Standart</source>
         <translation>Default</translation>
+    </message>
+    <message>
+        <location filename="../themes/basic/SettingsDialog.qml" line="197"/>
+        <location filename="../themes/default/SettingsDialog.qml" line="195"/>
+        <source>Kapat</source>
+        <translation>Close</translation>
     </message>
     <message>
         <source>SİSTEM TEPSİSİ</source>
@@ -3697,12 +3825,12 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
 <context>
     <name>Shortcuts</name>
     <message>
-        <location filename="../themes/shared/Shortcuts.qml" line="13"/>
+        <location filename="../themes/shared/Shortcuts.qml" line="18"/>
         <source>Ara</source>
         <translation>Search</translation>
     </message>
     <message>
-        <location filename="../themes/shared/Shortcuts.qml" line="14"/>
+        <location filename="../themes/shared/Shortcuts.qml" line="19"/>
         <source>Geri</source>
         <translation>Back</translation>
     </message>
@@ -3722,7 +3850,32 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <translation>Previous</translation>
     </message>
     <message>
+        <location filename="../themes/shared/Shortcuts.qml" line="13"/>
+        <source>5 saniye ileri</source>
+        <translation>5 seconds forward</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/Shortcuts.qml" line="14"/>
+        <source>5 saniye geri</source>
+        <translation>5 seconds back</translation>
+    </message>
+    <message>
         <location filename="../themes/shared/Shortcuts.qml" line="15"/>
+        <source>Sesi aç</source>
+        <translation>Volume up</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/Shortcuts.qml" line="16"/>
+        <source>Sesi kıs</source>
+        <translation>Volume down</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/Shortcuts.qml" line="17"/>
+        <source>Sessiz</source>
+        <translation>Mute</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/Shortcuts.qml" line="20"/>
         <source>İleri</source>
         <translation>Forward</translation>
     </message>
@@ -3872,35 +4025,32 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
 <context>
     <name>SongRow</name>
     <message>
-        <location filename="../themes/basic/SongRow.qml" line="73"/>
-        <location filename="../themes/default/SongRow.qml" line="71"/>
         <source>Aşağı</source>
-        <translation>Down</translation>
+        <translation type="vanished">Down</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SongRow.qml" line="75"/>
-        <location filename="../themes/default/SongRow.qml" line="73"/>
+        <location filename="../themes/basic/SongRow.qml" line="52"/>
+        <location filename="../themes/default/SongRow.qml" line="50"/>
         <source>Diğer</source>
         <translation>More</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SongRow.qml" line="74"/>
-        <location filename="../themes/default/SongRow.qml" line="72"/>
+        <location filename="../themes/basic/SongRow.qml" line="51"/>
+        <location filename="../themes/default/SongRow.qml" line="49"/>
+        <location filename="../themes/nothing/SongRow.qml" line="34"/>
         <source>Kuyruktan çıkar</source>
         <translation>Remove from queue</translation>
     </message>
     <message>
-        <location filename="../themes/basic/SongRow.qml" line="72"/>
-        <location filename="../themes/default/SongRow.qml" line="70"/>
         <source>Yukarı</source>
-        <translation>Up</translation>
+        <translation type="vanished">Up</translation>
     </message>
 </context>
 <context>
     <name>Stars</name>
     <message numerus="yes">
-        <location filename="../themes/basic/Stars.qml" line="32"/>
-        <location filename="../themes/default/Stars.qml" line="30"/>
+        <location filename="../themes/basic/Stars.qml" line="34"/>
+        <location filename="../themes/default/Stars.qml" line="32"/>
         <source>%n yıldız</source>
         <translation>
             <numerusform>%n star</numerusform>
@@ -3908,8 +4058,8 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         </translation>
     </message>
     <message>
-        <location filename="../themes/basic/Stars.qml" line="32"/>
-        <location filename="../themes/default/Stars.qml" line="30"/>
+        <location filename="../themes/basic/Stars.qml" line="34"/>
+        <location filename="../themes/default/Stars.qml" line="32"/>
         <source>Puanı kaldır</source>
         <translation>Remove rating</translation>
     </message>
@@ -3963,6 +4113,12 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
         <location filename="../themes/nothing/TogetherDialog.qml" line="45"/>
         <source>AYRILINCA AYNI KUYRUKLA KENDİ BAŞINA DEVAM EDERSİN.</source>
         <translation>WHEN YOU LEAVE, YOU CARRY ON ALONE WITH THE SAME QUEUE.</translation>
+    </message>
+    <message>
+        <location filename="../themes/basic/TogetherDialog.qml" line="22"/>
+        <location filename="../themes/default/TogetherDialog.qml" line="20"/>
+        <source>Kapat</source>
+        <translation>Close</translation>
     </message>
     <message>
         <location filename="../themes/basic/TogetherDialog.qml" line="28"/>
@@ -4147,24 +4303,49 @@ Add songs from albums or search; with Radio on, the rest comes by itself.</trans
 <context>
     <name>Util</name>
     <message>
-        <location filename="../themes/shared/Util.qml" line="19"/>
+        <location filename="../themes/shared/Util.qml" line="17"/>
+        <source>%1 sa %2 dk</source>
+        <translation>%1 h %2 min</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/Util.qml" line="17"/>
+        <source>%1 dk</source>
+        <translation>%1 min</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/Util.qml" line="20"/>
         <source>Sistem varsayılanı</source>
         <translation>System default</translation>
     </message>
     <message>
-        <location filename="../themes/shared/Util.qml" line="24"/>
+        <location filename="../themes/shared/Util.qml" line="25"/>
         <source>Kuyruğu playlist olarak kaydet</source>
         <translation>Save queue as playlist</translation>
     </message>
     <message>
-        <location filename="../themes/shared/Util.qml" line="25"/>
+        <location filename="../themes/shared/Util.qml" line="26"/>
         <source>Playlist oluşturuldu: %1</source>
         <translation>Playlist created: %1</translation>
     </message>
     <message>
-        <location filename="../themes/shared/Util.qml" line="25"/>
+        <location filename="../themes/shared/Util.qml" line="26"/>
         <source>İşlem başarısız</source>
         <translation>Action failed</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/Util.qml" line="29"/>
+        <source>Sıraya eklendi</source>
+        <translation>Added to the queue</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/Util.qml" line="33"/>
+        <source>Sıradakiler temizlendi</source>
+        <translation>Upcoming songs cleared</translation>
+    </message>
+    <message>
+        <location filename="../themes/shared/Util.qml" line="33"/>
+        <source>Geri al</source>
+        <translation>Undo</translation>
     </message>
 </context>
 </TS>

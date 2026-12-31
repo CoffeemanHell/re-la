@@ -236,6 +236,7 @@ impl PlayerCore {
             SyncEvent::CommandReceived { op, args } => self.on_command(op, args),
             SyncEvent::Connected => self.publish(), // the first state after a (re)connect carries the queue
             SyncEvent::Ended(_) => {
+                self.cleared(None);
                 // stopped following: we are our own root now, with our own modes
                 if std::mem::take(&mut self.leaving) {
                     self.stop_here();
@@ -247,6 +248,7 @@ impl PlayerCore {
                 self.state_changed();
             }
             SyncEvent::Failed(code) => {
+                self.cleared(None);
                 self.set_status(match code.as_str() {
                     "denied" => tr("Takip edilen kişi kontrole izin vermiyor", "Host doesn't allow control").to_string(),
                     _ => format!("{} {code}", tr("Eşitleme:", "Sync:")),
@@ -280,6 +282,7 @@ impl PlayerCore {
         self.repeat = s.get("repeat").and_then(Value::as_i64).unwrap_or(0);
         let num = |k: &str| s.get(k).and_then(Value::as_f64).unwrap_or(0.0);
         let index = s.get("index").and_then(Value::as_i64).unwrap_or(0);
+        self.root_queue(&q, index);
         let st = text(s.get("station").unwrap_or(&Value::Null));
         if !st.is_empty() {
             // the root is on a stream: keep its queue, open the same station

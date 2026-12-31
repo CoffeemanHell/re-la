@@ -22,7 +22,7 @@ Menu {
     component Act: MenuItem { height: visible ? implicitHeight : 0 } // hidden items take no room
     component Sep: MenuSeparator { height: visible ? implicitHeight : 0 }
 
-    readonly property ItemActions act: ItemActions { kind: m.kind; item: m.item; w: m.w; owner: m } // a property, not a child: children become menu items
+    readonly property ItemActions act: ItemActions { kind: m.kind; item: m.item; queueIndex: m.queueIndex; w: m.w; owner: m } // a property, not a child: children become menu items
 
     onAboutToShow: {
         for (let i = 0; i < count; i++) { // the rating submenu's own item: songs only
@@ -53,7 +53,7 @@ Menu {
         text: m.item && m.item.starred ? qsTr("FAVORİLERDEN ÇIKAR") : qsTr("FAVORİLERE EKLE")
         visible: m.kind !== "playlist"; onTriggered: m.act.star()
     }
-    Act { text: qsTr("KUYRUKTAN ÇIKAR"); visible: m.isSong && m.queueIndex >= 0; enabled: m.ctl; onTriggered: Player.remove(m.queueIndex) }
+    Act { text: qsTr("KUYRUKTAN ÇIKAR"); visible: m.isSong && m.queueIndex >= 0; enabled: m.ctl; onTriggered: m.act.dequeue() }
     Act { text: qsTr("PLAYLIST'TEN ÇIKAR"); visible: !!m.removeFn; onTriggered: m.removeFn() }
     Menu {
         id: rate

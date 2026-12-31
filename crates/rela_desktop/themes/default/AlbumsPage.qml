@@ -18,7 +18,7 @@ AlbumsData {
         anchors.fill: parent; anchors.margins: 24
         spacing: 12
         RowLayout {
-            Plain { text: qsTr("Albümler"); font.pointSize: Qt.application.font.pointSize * 1.6; font.weight: Font.Bold; Layout.fillWidth: true }
+            PageTitle { text: qsTr("Albümler"); Layout.fillWidth: true }
             ComboBox {
                 model: root.orders
                 textRole: "l"; valueRole: "t"
@@ -28,7 +28,7 @@ AlbumsData {
         }
         GridView {
             id: grid
-            Layout.fillWidth: true; Layout.fillHeight: true; Layout.rightMargin: -24 // scroll bar at the window edge
+            Layout.fillWidth: true; Layout.fillHeight: true; Layout.rightMargin: -24; Layout.leftMargin: -6 // scroll bar at the window edge, the cards under the title
             clip: true
             cellWidth: (Player.options.gridSize || 172) + 24; cellHeight: (Player.options.gridSize || 172) + 60 + 24
             model: root.albums
@@ -37,7 +37,7 @@ AlbumsData {
                 width: grid.cellWidth; height: grid.cellHeight
                 AlbumCard { x: 6; y: 6; album: parent.model }
             }
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: Scroll { gutter: false }
             onContentYChanged: if (contentY + height > contentHeight - 2 * cellHeight) root.load(false)
             onContentHeightChanged: if (contentHeight > 0 && contentHeight < height) root.load(false) // tall window: fill it
         }

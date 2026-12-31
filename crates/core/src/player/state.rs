@@ -238,13 +238,6 @@ pub(crate) fn default_options() -> Map<String, Value> {
         "audioDevice": "auto", // the desktop's output device
         "offlineGb": 0,       // song cache limit; 0: no new songs
         "offlineAhead": 3,    // songs of the queue to have on disk ahead
-        // keyboard shortcuts (themes/shared/Shortcuts.qml has the standard ones); empty: the standard one
-        "keyToggle": "",
-        "keyNext": "",
-        "keyPrev": "",
-        "keySearch": "",
-        "keyBack": "",
-        "keyForward": "",
         "gridSize": 172,      // album card width in px (grids)
         "columns": "artist,album,duration,year,fav,rating,bitrate", // track table columns (themes' Columns.qml keys)
         "autoContinue": true, // queue end: add songs (dj picks how)
@@ -279,6 +272,9 @@ pub(crate) fn default_options() -> Map<String, Value> {
     .as_object()
     .cloned()
     .unwrap();
+    // keyboard shortcuts (themes/shared/Shortcuts.qml has the standard ones); empty: the standard one
+    let keys = ["keyToggle", "keyNext", "keyPrev", "keySeekForward", "keySeekBack", "keyVolumeUp", "keyVolumeDown", "keyMute", "keySearch", "keyBack", "keyForward"];
+    o.extend(keys.map(|k| (k.to_string(), Value::from(""))));
     // the DJ's rules: dj::knobs::RANGES says what each one is
     o.extend(crate::dj::knobs::RANGES.iter().map(|(k, def, ..)| (k.to_string(), Value::from(*def))));
     o
@@ -366,6 +362,7 @@ pub struct PlayerCore {
     pub(super) jobs: Vec<Job>,
     pub(super) changes: Changes,
     pub(super) replies: Vec<(u64, Option<Value>, bool)>,
+    pub(super) clearing: Option<u64>, // a "clearUpcoming" sent to the root, whose queue will answer it
     pub(super) rng: fastrand::Rng,
     pub(super) data_dir: PathBuf,
     pub(super) brain: Option<(String, Brain)>, // the DJ's, for the account it was opened for
@@ -485,6 +482,7 @@ impl PlayerCore {
             jobs: vec![],
             changes: Changes::default(),
             replies: vec![],
+            clearing: None,
             rng: fastrand::Rng::new(),
             data_dir,
             brain: None,

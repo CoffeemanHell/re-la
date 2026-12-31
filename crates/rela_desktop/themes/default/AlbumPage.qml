@@ -10,14 +10,14 @@ AlbumData {
     id: root
     scroller: songList
 
-    ListView {
+    SongList {
         id: songList
         anchors.fill: parent
         visible: root.album !== null
         clip: true
         leftMargin: 24; rightMargin: 24; bottomMargin: 24
-        model: root.songs
-        ScrollBar.vertical: ScrollBar {}
+        songs: root.songs
+        ScrollBar.vertical: Scroll { gutter: false }
         header: ColumnLayout {
             width: ListView.view.width - 48
             spacing: 0
@@ -66,7 +66,7 @@ AlbumData {
                         spacing: 8
                         Button { text: qsTr("Çal"); icon.name: "media-playback-start"; highlighted: true; enabled: Sync.canControl && root.songs.length > 0; onClicked: Player.play(root.songs, 0) }
                         Button { text: qsTr("Karıştır"); icon.name: "media-playlist-shuffle"; enabled: Sync.canControl && root.songs.length > 0; onClicked: Player.play(root.shuffled(root.songs), 0) }
-                        Button { text: qsTr("Sıraya ekle"); icon.name: "list-add"; enabled: Sync.canControl && root.songs.length > 0; onClicked: Player.add(root.songs, 2) }
+                        Button { text: qsTr("Sıraya ekle"); icon.name: "list-add"; enabled: Sync.canControl && root.songs.length > 0; onClicked: Util.queue(root.songs, root.w) }
                         Button {
                             id: addAll
                             text: qsTr("Tümünü playlist'e ekle"); icon.name: Util.icon("view-media-playlist"); enabled: root.songs.length > 0
@@ -83,21 +83,14 @@ AlbumData {
             }
             TrackHeader { Layout.fillWidth: true; hideAlbum: true }
         }
-        delegate: Column {
-            id: d
-            required property var modelData
-            required property int index
-            readonly property bool discStart: root.multiDisc && (index === 0 || (root.songs[index - 1].discNumber || 1) !== (modelData.discNumber || 1))
-            width: ListView.view.width - 48
-            Plain {
-                visible: d.discStart
-                topPadding: 16; bottomPadding: 4
-                text: qsTr("Disk %1").arg(d.modelData.discNumber || 1)
-                color: palette.placeholderText; font.weight: Font.DemiBold
-            }
-            TrackRow { song: d.modelData; index: d.index; list: root.songs; number: d.modelData.track || d.index + 1; hideAlbum: true }
-
+        section.property: root.multiDisc ? "discNumber" : ""
+        section.delegate: Plain {
+            required property string section
+            topPadding: 16; bottomPadding: 4
+            text: qsTr("Disk %1").arg(section || 1)
+            color: palette.placeholderText; font.weight: Font.DemiBold
         }
+        delegate: TrackRow { required property var modelData; song: modelData; list: root.songs; number: modelData.track || index + 1; hideAlbum: true }
     }
     Loading { loading: root.loading; failed: root.failed; onRetry: root.load() }
 }

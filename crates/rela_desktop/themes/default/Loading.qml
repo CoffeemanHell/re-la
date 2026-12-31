@@ -10,7 +10,11 @@ Item {
     signal retry()
     anchors.fill: parent
     visible: loading || failed
-    BusyIndicator { anchors.centerIn: parent; running: l.loading; visible: l.loading }
+    // not at once: most answers are quicker than a spinner that only flashes
+    property bool late: false
+    onLoadingChanged: late = false
+    Timer { interval: 250; running: l.loading; onTriggered: l.late = true }
+    BusyIndicator { anchors.centerIn: parent; running: visible; visible: l.loading && l.late }
     ColumnLayout {
         anchors.centerIn: parent
         visible: l.failed && !l.loading

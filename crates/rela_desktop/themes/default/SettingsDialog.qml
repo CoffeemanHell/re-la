@@ -164,7 +164,7 @@ Dialog {
     contentItem: RowLayout {
         spacing: 0
         ListView {
-            Layout.preferredWidth: 190; Layout.fillHeight: true
+            Layout.preferredWidth: 190; Layout.fillHeight: true; interactive: contentHeight > height; acceptedButtons: Qt.NoButton
             Layout.topMargin: 16
             model: d.pages
             delegate: ItemDelegate {
@@ -185,14 +185,14 @@ Dialog {
             Layout.fillWidth: true; Layout.fillHeight: true
             contentHeight: sc.implicitHeight + 48
             clip: true
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: Scroll { gutter: false }
             ColumnLayout {
                 id: sc
                 x: 24; y: 16; width: settingsFlick.width - 48
                 spacing: 10
                 RowLayout {
                     PageTitle { text: (d.pages.find(p => p.key === d.cat) || { title: "" }).title; Layout.fillWidth: true }
-                    ToolButton { icon.name: "window-close"; onClicked: d.close() }
+                    ToolButton { icon.name: "window-close"; display: AbstractButton.IconOnly; text: qsTr("Kapat"); onClicked: d.close(); ToolTip.visible: hovered; ToolTip.text: text; ToolTip.delay: 500 }
                 }
                 ColumnLayout {
                     id: ownRows

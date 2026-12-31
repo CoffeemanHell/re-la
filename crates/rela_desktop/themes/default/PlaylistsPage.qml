@@ -40,8 +40,8 @@ PlaylistsData {
                         Plain {
                             Layout.fillWidth: true; elide: Text.ElideRight; color: palette.placeholderText
                             text: !row.modelData.mine // someone else's: their name too
-                                  ? qsTr("%n şarkı · %1 · %2", "", row.modelData.songCount).arg(root.w.fmt(row.modelData.duration)).arg(row.modelData.owner)
-                                  : qsTr("%n şarkı · %1", "", row.modelData.songCount).arg(root.w.fmt(row.modelData.duration))
+                                  ? qsTr("%n şarkı · %1 · %2", "", row.modelData.songCount).arg(Util.length(row.modelData.duration || 0)).arg(row.modelData.owner)
+                                  : qsTr("%n şarkı · %1", "", row.modelData.songCount).arg(Util.length(row.modelData.duration || 0))
                         }
                     }
                 }

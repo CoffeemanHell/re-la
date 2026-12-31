@@ -8,6 +8,7 @@ QtObject {
     property var item: ({})
     property var w     // the window: notify()
     property var owner // the menu or page asking: a reply after it is gone is dropped
+    property int queueIndex: -1 // the song's row in the queue, when that is where it was picked
 
     function fail(r) { if (!r) w.notify(qsTr("İşlem başarısız")); return !r }
     // what the core needs of it: a song goes along whole (it is what plays), of the others the id and the name
@@ -15,7 +16,20 @@ QtObject {
     function ask(what, args) { Player.ask(owner, what, args, r => fail(r)) }
     // Plays what is behind the item (an artist: all albums, by year). how: "" in place of the queue, "shuffle" the same
     // in random order; "now", "next" and "end" into the queue.
-    function play(how) { ask("play", { kind: kind, item: ref, how: how }) }
+    function play(how) {
+        const i = row()
+        // a song picked in the queue is there already: it plays, or moves if it is still to come
+        if (i >= 0 && how === "now") return Player.jump(i)
+        if (i > Player.index && (how === "next" || how === "end")) return Player.move(i, how === "next" ? Player.index + 1 : Player.queueLength - 1)
+        Player.ask(owner, "play", { kind: kind, item: ref, how: how }, r => {
+            if (fail(r)) return
+            if (how === "next") w.notify(qsTr("Sıradaki olarak eklendi"))
+            else if (how === "end") w.notify(qsTr("Sıraya eklendi"))
+        })
+    }
+    // the song's row now: -1 when the queue has changed under the open menu and another song is there
+    function row() { return queueIndex >= 0 && queueIndex < Player.queueLength && Player.queue[queueIndex].id === item.id ? queueIndex : -1 }
+    function dequeue() { const i = row(); if (i >= 0) Player.remove(i) }
     function playAll(shuffle) { play(shuffle ? "shuffle" : "") }
     // Songs like this one (after it), or like this artist's.
     function radio() { ask("play", { kind: kind === "song" ? "songRadio" : "artistRadio", item: ref }) }

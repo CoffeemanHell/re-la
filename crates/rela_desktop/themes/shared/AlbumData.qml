@@ -22,11 +22,12 @@ Item {
         failed = false
         Player.ask(root, "album", { id: args.id }, r => {
             loading = false
-            if (r) res = r
-            else failed = true
+            if (!r) return failed = true
+            if (r.multiDisc) r.songs.forEach(s => s.discNumber = s.discNumber || 1) // as the core counts them: one title for the first disc
+            res = r
         })
     }
-    function length(d) { return d >= 3600 ? qsTr("%1 sa %2 dk").arg(Math.floor(d / 3600)).arg(Math.floor(d % 3600 / 60)) : qsTr("%1 dk").arg(Math.round(d / 60)) }
+    function length(d) { return Util.length(d) }
     function shuffled(a) { return Util.shuffled(a) }
     function saveState() { return { res: res, row: scroller.indexAt(30, scroller.contentY) } } // -1: header
     Component.onCompleted: {

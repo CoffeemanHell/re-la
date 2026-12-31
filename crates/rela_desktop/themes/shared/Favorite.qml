@@ -10,18 +10,20 @@ QtObject {
     property var owner // the button: a reply after it is gone is dropped
     property bool on: false
     property string setId: "" // flipped here: keep ours over the (stale) item object until the item changes
-    function sync() { if (!item || item.id !== setId) { setId = ""; on = !!(item && item.starred) } }
+    property var taps // on this item: how many were made and wait for an answer, the last one the server took and what it set
+    function sync() { if (!item || item.id !== setId) { setId = ""; on = !!(item && item.starred); taps = { made: 0, waiting: 0, last: 0, kept: on } } }
     onItemChanged: sync()
     Component.onCompleted: sync()
     function toggle() {
-        const was = on
-        const id = item.id
-        on = !was
-        setId = id
-        Player.ask(owner, "star", { kind: kind, id: id, on: !was }, r => {
-            if (r) return
-            if (item && item.id === id) on = was // the button may show another item by now
-            w.notify(qsTr("İşlem başarısız"))
+        const t = taps, n = ++t.made, to = !on
+        on = to
+        setId = item.id
+        t.waiting++
+        Player.ask(owner, "star", { kind: kind, id: item.id, on: to }, r => {
+            t.waiting--
+            if (r && n > t.last) { t.last = n; t.kept = to } // the answers may come in another order
+            if (!t.waiting && t === taps) on = t.kept // the button may show another item by now
+            if (!r) w.notify(qsTr("İşlem başarısız"))
         })
     }
 }

@@ -9,18 +9,21 @@ import Rela
 
 LyricsData {
     id: ly
+    moving: view.moving || bar.pressed
 
     ListView {
+        id: view
         anchors.fill: parent
         clip: true
         spacing: 10
         model: ly.lines
         currentIndex: ly.line
-        highlightRangeMode: ly.synced ? ListView.ApplyRange : ListView.NoHighlightRange
+        highlightRangeMode: ly.synced && !ly.browsing ? ListView.ApplyRange : ListView.NoHighlightRange
+        highlightFollowsCurrentItem: !ly.browsing
         preferredHighlightBegin: height / 2 - 24; preferredHighlightEnd: height / 2 + 24
         highlightMoveDuration: 450; highlightMoveVelocity: -1 // glide to the line at a fixed pace
         topMargin: 16; bottomMargin: 16
-        ScrollBar.vertical: Scroll {}
+        ScrollBar.vertical: Scroll { id: bar }
         delegate: Text {
             required property var modelData
             required property int index
@@ -48,11 +51,13 @@ LyricsData {
                 origin.y: lyricLine.height / 2
                 xScale: lyricLine.shrink; yScale: lyricLine.shrink
             }
-            opacity: on ? 1 : 0.4
+            opacity: on ? 1 : hov.hovered ? 0.8 : 0.4
             Behavior on shrink { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
             Behavior on opacity { NumberAnimation { duration: 300 } }
 
+            HoverHandler { id: hov; enabled: tap.enabled; cursorShape: Qt.PointingHandCursor } // a click plays from this line
             TapHandler {
+                id: tap
                 enabled: ly.synced && !ly.live && Sync.canControl
                 onTapped: Player.seek(Math.max(0, (lyricLine.modelData.start - ly.offset) / 1000))
             }

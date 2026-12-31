@@ -14,6 +14,7 @@ QtObject {
         if (t && t.textFormat !== undefined) t.textFormat = Text.PlainText
     }
     readonly property var cacheSizes: [0, 1, 2, 5, 10, 20, 50] // song cache limits in GB; 0: off
+    function length(d) { return d >= 3600 ? qsTr("%1 sa %2 dk").arg(Math.floor(d / 3600)).arg(Math.floor(d % 3600 / 60)) : qsTr("%1 dk").arg(Math.round(d / 60)) }
     function dataSize(bytes) { return Qt.locale().formattedDataSize(bytes, 1, Locale.DataSizeTraditionalFormat) }
     // The output devices to pick from, as {name, description}.
     function outputs() { return [{ name: "auto", description: qsTr("Sistem varsayılanı") }].concat(Player.audioDevices) }
@@ -24,6 +25,21 @@ QtObject {
         w.askName(qsTr("Kuyruğu playlist olarak kaydet"), "", name => Player.ask(owner, "playlistNew", { name: name, kind: "queue" },
             r => w.notify(r ? qsTr("Playlist oluşturuldu: %1").arg(name) : qsTr("İşlem başarısız"))))
     }
+    // Adds an open page's songs to the end of the queue. A refusal (a full queue) comes after this and says why in its place.
+    function queue(songs, w) { Player.add(songs, 2); w.notify(qsTr("Sıraya eklendi")) }
+    // Empties what comes after the playing song; the message can bring back what went, in its old place.
+    function clearUpcoming(w) {
+        Player.ask(w.contentItem, "clearUpcoming", {}, gone => {
+            if (gone && gone.length) w.notify(qsTr("Sıradakiler temizlendi"), qsTr("Geri al"), () => Player.add(gone, 1))
+        })
+    }
+    // The playing song's place, s seconds on; a station has none.
+    function seekBy(s) {
+        if (Sync.canControl && !Player.station.id && Player.duration > 0) Player.seek(Math.max(0, Math.min(Player.duration - 1, Player.position + s)))
+    }
+    function volumeBy(n) { Player.volume = Math.max(0, Math.min(100, Player.volume + n)) }
+    property real loud: 100 // the volume before it was muted
+    function mute() { if (Player.volume > 0) { loud = Player.volume; Player.volume = 0 } else Player.volume = loud }
     // File name a download is saved under. kind: song (original file), album / playlist (zip).
     function fileName(item, kind) { return Player.downloadNameJson(JSON.stringify(item), kind) }
 }

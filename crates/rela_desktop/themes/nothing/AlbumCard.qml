@@ -15,9 +15,8 @@ Item {
     HoverHandler { id: hov; cursorShape: Qt.PointingHandCursor }
     TapHandler { onTapped: card.w.go("album", { id: card.album.id }) }
     TapHandler { acceptedButtons: Qt.RightButton; onTapped: card.w.menu("album", card.album) }
-    function play() {
-        act.playAll(false)
-    }
+    readonly property bool current: !Player.station.id && !!album.id && Player.current.albumId === album.id // the playing song is on it
+    function play() { current ? Player.toggle() : act.playAll(false) }
     ItemActions { id: act; kind: "album"; item: card.album; w: card.w; owner: card }
     ColumnLayout {
         anchors.fill: parent
@@ -27,7 +26,7 @@ Item {
             Circle {
                 objectName: "cardPlay"
                 anchors.centerIn: parent
-                size: 48; filled: true; text: "▶"
+                size: 48; filled: true; text: card.current && Player.playing ? "⏸" : "▶"
                 visible: hov.hovered && Sync.canControl
                 onClicked: card.play()
             }
@@ -47,7 +46,7 @@ Item {
         }
 
         Item { Layout.preferredHeight: 4 }
-        Mono { Layout.fillWidth: true; text: card.up(card.album.name); font.bold: true }
+        Mono { Layout.fillWidth: true; text: (card.current ? "● " : "") + card.up(card.album.name); font.bold: true }
         Mono {
             Layout.fillWidth: true
             text: card.up(card.album.artist) + (card.album.year ? " · " + card.album.year : "")

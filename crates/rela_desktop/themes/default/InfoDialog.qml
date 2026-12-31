@@ -20,7 +20,7 @@ Dialog {
     contentItem: Flickable {
         clip: true
         contentHeight: list.implicitHeight
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: Scroll { gutter: false }
         ColumnLayout {
             id: list
             objectName: "infoRows"

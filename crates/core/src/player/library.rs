@@ -17,10 +17,10 @@ pub fn askable(what: &str) -> bool {
     NAMES.contains(&what)
 }
 
-const NAMES: [&str; 24] = [
+const NAMES: [&str; 25] = [
     "albums", "tracks", "album", "artist", "topSongs", "artistInfo", "artists", "genres", "favorites", "playlists", "playlist", "stations",
     "search", "lyrics", "songInfo", "star", "rate", "share", "playlistNew", "playlistAdd", "playlistRemove", "playlistRename",
-    "playlistDelete", "play",
+    "playlistDelete", "play", "clearUpcoming",
 ];
 
 fn query(pairs: &[(&str, &str)]) -> Query {
@@ -303,9 +303,43 @@ impl PlayerCore {
                     c.answer(id, true.into());
                 });
             }
+            "clearUpcoming" => self.ask_clear(id),
             _ => unreachable!("askable: {what}"),
         }
         true
+    }
+
+    /// Clears what comes after the playing song and answers with the songs that went, so they can be put back.
+    fn ask_clear(&mut self, id: u64) {
+        let gone = self.queue.get((self.idx + 1).max(0) as usize..).unwrap_or_default().to_vec();
+        self.clear_upcoming();
+        if !self.following() || gone.is_empty() {
+            return self.answer(id, gone.into());
+        }
+        // the root may be at another song by now: its queue tells
+        self.cleared(None); // an earlier one still waiting
+        self.clearing = Some(id);
+        self.timer(10_000, move |c| {
+            if c.clearing == Some(id) {
+                c.cleared(None);
+            }
+        });
+    }
+
+    /// While following, before the root's new queue is taken: our clear was carried out when it is the start of the one
+    /// before it and ends with the playing song.
+    pub(super) fn root_queue(&mut self, q: &[Value], index: i64) {
+        let ends = q.len() < self.queue.len() && q.len() as i64 == index + 1;
+        if ends && q.iter().zip(self.queue.iter()).all(|(a, b)| id_of(a) == id_of(b)) {
+            self.cleared(Some(self.queue[q.len()..].to_vec()));
+        }
+    }
+
+    /// Answers the clear that waits for the root, if one does; None: it was not carried out.
+    pub(super) fn cleared(&mut self, gone: Option<Vec<Value>>) {
+        if let Some(id) = self.clearing.take() {
+            self.replies.push((id, gone.map(Value::from), true));
+        }
     }
 
     fn answer(&mut self, id: u64, v: Value) {

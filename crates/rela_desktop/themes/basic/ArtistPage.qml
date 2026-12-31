@@ -21,7 +21,7 @@ ArtistData {
         visible: root.artist !== null
         contentHeight: col.implicitHeight + 48
         clip: true
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: Scroll { gutter: false }
         ColumnLayout {
             id: col
             x: 24; y: 24; width: parent.width - 48
@@ -32,8 +32,8 @@ ArtistData {
             RowLayout {
                 spacing: 24
                 Cover {
-                    Layout.preferredWidth: col.narrow ? 120 : 200; Layout.preferredHeight: Layout.preferredWidth; Layout.alignment: Qt.AlignTop
-                    art: root.artist ? root.artist.coverArt || "" : ""; radius: 8
+                    Layout.preferredWidth: col.narrow ? 120 : 220; Layout.preferredHeight: Layout.preferredWidth; Layout.alignment: Qt.AlignTop
+                    art: root.artist ? root.artist.coverArt || "" : ""; radius: width / 2
                 }
                 ColumnLayout {
                     Layout.fillWidth: true; Layout.alignment: Qt.AlignTop

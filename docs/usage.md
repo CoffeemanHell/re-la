@@ -63,6 +63,16 @@ With a size limit set (settings, **Önbellek**; on Android **Veri ve depolama**)
 - **Queue:** drag a row by its handle, past the edge too; swipe it aside to remove it.
 - **Tabs:** each keeps its place. Tap the open one again to go back to its first page, then to its top; back from another tab leads to the library.
 
+## Mouse and keyboard (desktop)
+
+- **A song row:** a click selects it, a double click plays the list from it. Under the pointer its number becomes a play button, or pause when it is the song that plays. Right-click it for its menu.
+- **The selected row:** ↑ and ↓, Page Up / Page Down and Home / End move the selection, Enter plays, Delete takes the song out of the queue or out of your own playlist, the Menu key (or Shift+F10) opens the menu.
+- **Queue:** drag a row to its new place, past the edge too, or move the selected one with Alt+↑ / Alt+↓. After the coming songs were cleared, **Geri al** in the message brings them back.
+- **Seek bar:** it shows the time under the pointer. In Default and Basic ← and → move it by 5 seconds once it was clicked.
+- **Lyrics:** a click on a synced line plays from there. Scroll them and they wait a few seconds before they follow the song again.
+- **Cover in the player bar:** opens Now Playing, and closes it again.
+- **Search:** Esc or ✕ ends it and goes back to the page it started from.
+
 ## Transcoding (Android)
 
 **Veri ve depolama** has a choice for Wi-Fi and for mobile data. With re-with (and its Navidrome account, see `relay/README.md`) it lists Navidrome's own transcoding profiles with their bitrates. Without it, it lists the formats the server says it can make (OpenSubsonic `transcoding`, recent Navidrome versions), with a slider for the bitrate; Navidrome also counts its built-in formats there, even when their profile was deleted. A server that can't tell leaves only **Orijinal**. A change applies from the next song on, and a song that is already at or under the bitrate comes as it is.
@@ -73,6 +83,9 @@ With a size limit set (settings, **Önbellek**; on Android **Veri ve depolama**)
 |---|---|
 | Space | Play / pause |
 | Ctrl+→ / Ctrl+← | Next / previous |
+| Shift+→ / Shift+← | 5 seconds forward / back |
+| Ctrl+↑ / Ctrl+↓ | Volume up / down |
+| M | Mute |
 | Ctrl+F | Search |
 | Alt+← / Alt+→ | Back / forward |
 

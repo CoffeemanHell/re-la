@@ -437,6 +437,7 @@ fn flush(core: &mut PlayerCore, tx: &mpsc::UnboundedSender<Msg>, listener: &dyn 
             }
         }
     }
+    // before the changes: a page's "added" gives way to the reason of a refusal
     for (id, reply, call) in core.take_replies() {
         listener.on_reply(id, reply, call);
     }
