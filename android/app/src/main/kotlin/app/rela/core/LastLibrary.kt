@@ -2,6 +2,7 @@ package app.rela.core
 
 import app.rela.RelaApp
 import java.io.File
+import java.nio.file.Files
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -35,7 +36,7 @@ object LastLibrary {
 
     @Synchronized
     fun forget(at: File = file) {
-        at.delete()
+        runCatching { Files.deleteIfExists(at.toPath()) } // one that stays is still shown to its own account only
     }
 
     fun pack(who: String, lists: List<List<JsonObject>?>): String =
