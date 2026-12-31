@@ -15,7 +15,7 @@ tar = { version = "0.4", default-features = false }
 zstd = { version = "0.14", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Win32_UI_WindowsAndMessaging"] } # the error box
+windows = { version = "0.101", features = ["Win32_UI_WindowsAndMessaging"] } # the error box
 
 [lints]
 workspace = true

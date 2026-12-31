@@ -18,6 +18,9 @@ updates:
       interval: monthly
     cooldown:
       default-days: 7
+    ignore: # moves with axum, which uses it too (relay/Cargo.toml); security updates still come
+      - dependency-name: tokio-tungstenite
+        update-types: ['version-update:semver-minor', 'version-update:semver-major']
     groups:
       crates:
         patterns: ['*']
