@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -13,6 +14,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.unveilIn
+import androidx.compose.animation.veilOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -52,6 +55,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -175,16 +179,33 @@ fun rememberBack(): () -> Unit {
     }
 }
 
+/** A page under a back swipe: as far as the finger says until it lifts ([release]), then slower and slower to the end. */
+class BackEasing : Easing {
+    private var at = 0f
+    private var from = Float.NaN // where the finger let go
+
+    fun release() {
+        from = at
+    }
+
+    override fun transform(fraction: Float): Float {
+        if (from.isNaN()) return fraction.also { at = it }
+        return if (from >= 1f) 1f else from + (1f - from) * EaseOut.transform(((fraction - from) / (1f - from)).coerceIn(0f, 1f))
+    }
+}
+
 /**
  * Pages move sideways: a new one slides in from the right over the old, which drifts a quarter to the left; back
- * slides it out to the right ([out] = -1: to the left, for a back swipe from the right edge). Both stay opaque. Under a
- * finger the [easing] is linear: the page moves as far as the finger says.
+ * slides it out to the right ([out] = -1: to the left, for a back swipe from the right edge). Both stay opaque, the one
+ * below in shade: they have the same background, so the edge between them would not show.
  */
 private fun slide(forward: Boolean, out: Int = 1, easing: Easing = FastOutSlowInEasing): ContentTransform {
     val spec = tween<IntOffset>(350, easing = easing)
-    return if (forward) slideInHorizontally(spec) { it } togetherWith slideOutHorizontally(spec) { -it / 4 }
+    val light = tween<Color>(350, easing = easing)
+    val shade = Color.Black.copy(alpha = 0.3f)
+    return if (forward) slideInHorizontally(spec) { it } togetherWith slideOutHorizontally(spec) { -it / 4 } + veilOut(light, shade)
     // going back the leaving page stays on top, or the one coming back covers it and it seems to vanish
-    else (slideInHorizontally(spec) { -out * it / 4 } togetherWith slideOutHorizontally(spec) { out * it }).apply { targetContentZIndex = -1f }
+    else (slideInHorizontally(spec) { -out * it / 4 } + unveilIn(light, shade) togetherWith slideOutHorizontally(spec) { out * it }).apply { targetContentZIndex = -1f }
 }
 
 /**
@@ -196,7 +217,10 @@ private val coverPage = run {
     NavDisplay.transitionSpec { (fadeIn(tween(220, delayMillis = 60)) + slideInHorizontally(tween(300)) { it / 12 }) togetherWith fadeOut(tween(120)) } +
         NavDisplay.popTransitionSpec { pop() } +
         // under the finger one after the other, or both pages show through each other for as long as it rests
-        NavDisplay.predictivePopTransitionSpec { fadeIn(tween(150, 150, LinearEasing)) togetherWith fadeOut(tween(150, easing = LinearEasing)) }
+        NavDisplay.predictivePopTransitionSpec { edge ->
+            if (edge == NavigationEvent.EDGE_NONE) pop() // ←: no finger
+            else fadeIn(tween(150, 150, LinearEasing)) togetherWith fadeOut(tween(150, easing = LinearEasing))
+        }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -307,13 +331,21 @@ private fun Tabs(places: Places, modifier: Modifier) {
     }
     AnimatedContent(places.tab, modifier, transitionSpec = { fadeIn(tween(200, delayMillis = 60)) togetherWith fadeOut(tween(90)) }, label = "tab") { id ->
         val nav = places.stack(id)
+        val swiped = remember { mutableListOf<BackEasing>() } // the page moves under the finger
         SharedTransitionLayout { CompositionLocalProvider(LocalNav provides nav, LocalShared provides this, LocalTop provides places.top(id)) { NavDisplay(
             entries = entries.getValue(id),
-            onBack = { if (nav.size > 1) nav.removeAt(nav.lastIndex) },
+            onBack = {
+                swiped.forEach { it.release() }
+                swiped.clear()
+                if (nav.size > 1) nav.removeAt(nav.lastIndex)
+            },
             transitionSpec = { slide(forward = true) },
             popTransitionSpec = { slide(forward = false) },
-            // the back swipe moves the page with the finger, away from the edge it started at (1 = EDGE_RIGHT)
-            predictivePopTransitionSpec = { edge -> slide(forward = false, out = if (edge == 1) -1 else 1, easing = LinearEasing) },
+            // the back swipe moves the page with the finger, away from the edge it started at; ← has no finger
+            predictivePopTransitionSpec = { edge ->
+                if (edge == NavigationEvent.EDGE_NONE) slide(forward = false)
+                else slide(forward = false, out = if (edge == NavigationEvent.EDGE_RIGHT) -1 else 1, easing = BackEasing().also { swiped += it })
+            },
         ) } }
     }
 }
