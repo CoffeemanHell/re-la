@@ -17,10 +17,10 @@ pub fn askable(what: &str) -> bool {
     NAMES.contains(&what)
 }
 
-const NAMES: [&str; 24] = [
+const NAMES: [&str; 25] = [
     "albums", "tracks", "album", "artist", "topSongs", "artistInfo", "artists", "genres", "favorites", "playlists", "playlist", "stations",
     "search", "lyrics", "songInfo", "star", "rate", "share", "playlistNew", "playlistAdd", "playlistRemove", "playlistRename",
-    "playlistDelete", "play",
+    "playlistDelete", "play", "clearUpcoming",
 ];
 
 fn query(pairs: &[(&str, &str)]) -> Query {
@@ -302,6 +302,12 @@ impl PlayerCore {
                     }
                     c.answer(id, true.into());
                 });
+            }
+            // answers with the songs that went, so they can be put back; of a leader's queue those of our copy
+            "clearUpcoming" => {
+                let gone = self.queue.get((self.idx + 1).max(0) as usize..).unwrap_or_default().to_vec();
+                self.clear_upcoming();
+                self.answer(id, gone.into());
             }
             _ => unreachable!("askable: {what}"),
         }

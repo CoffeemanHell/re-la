@@ -108,7 +108,8 @@ ApplicationWindow {
         itemMenu.item = item
         itemMenu.queueIndex = opts.queueIndex === undefined ? -1 : opts.queueIndex
         itemMenu.removeFn = opts.onRemove || null
-        opts.at ? itemMenu.popup(opts.at, 24, opts.at.height) : itemMenu.popup()
+        const p = opts.at ? opts.at.mapToItem(contentItem, 24, opts.at.height) : null // in the window: a menu whose parent item goes with its page opens no more
+        p ? itemMenu.popup(contentItem, p.x, p.y) : itemMenu.popup()
     }
     function info(id) { infoDialog.show(id) }
     function download(item, kind) {

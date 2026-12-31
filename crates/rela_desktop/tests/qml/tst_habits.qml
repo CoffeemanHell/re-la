@@ -134,6 +134,8 @@ Item {
             verify(rows[2].selected)
             keyClick(Qt.Key_Return)
             compare(Player.called("play").map(x => x[2]), [2])
+            keyClick(Qt.Key_Home); verify(rows[0].selected)
+            keyClick(Qt.Key_End); verify(rows[2].selected)
         }
         function test_row_button_data() { return themes(dTracks, nTracks, bTracks) }
         function test_row_button(d) {
@@ -209,6 +211,21 @@ Item {
             compare(Player.called("move").length, 1)
             tryVerify(() => l.dragFrom === -1, 2500)
             compare(l.itemAtIndex(2).opacity, 1)
+        }
+        function test_queue_one_drag_at_a_time() { // the first one waits for the queue: the numbers on the screen are not the queue's yet
+            const l = queue({ make: dQueue }), p = drag(l, 2, 60)
+            mouseRelease(l, p.x, p.y + 60)
+            const first = l.copy, from = l.dragFrom
+            const q = drag(l, 8, 60)
+            verify(l.copy === first); compare(l.dragFrom, from)
+            mouseRelease(l, q.x, q.y + 60)
+            compare(Player.called("move").length, 1)
+            Player.queue = songs.slice(1, 20)
+            compare(l.dragFrom, -1)
+            const n = drag(l, 8, 60) // and then the next one
+            compare(l.dragFrom, 8)
+            mouseRelease(l, n.x, n.y + 60)
+            compare(Player.called("move").length, 2)
         }
         function test_queue_drag_back_does_nothing() {
             const l = queue({ make: dQueue }), p = drag(l, 2, 60)
@@ -290,27 +307,47 @@ Item {
             a.play("now")
             wait(50)
             compare(win.notices.length, 1) // what starts to play needs no words
-            Player.refused() // the queue is full: the window says that instead
-            a.play("end"); Util.queue(songs, win)
-            wait(50)
-            compare(win.notices.length, 1)
+            Player.refused() // of something else, a moment ago
+            Util.queue(songs, win)
+            compare(win.notices.length, 2)
         }
         function test_toast_data() { return themes(dMain, nMain, bMain) }
         function test_toast(d) {
             const m = window(d.make)
+            Player.replies = { clearUpcoming: songs.slice(3, 5) } // the core went on to s2 meanwhile: it says what went
             Player.queue = songs.slice(0, 5); Player.index = 1
             Util.clearUpcoming(m)
-            compare(Player.called("clearUpcoming").length, 1)
             tryVerify(() => named(m.contentItem, "toast"))
             const t = named(m.contentItem, "toast")
             verify(text(t, "Sıradakiler temizlendi"))
             waitForRendering(t)
-            mouseClick(named(t, "toastAction"))
-            compare(Player.called("add").map(c => [c[1].map(s => s.id), c[2]]), [[["s2", "s3", "s4"], 2]])
+            const undo = named(t, "toastAction")
+            mouseClick(undo); mouseClick(undo) // the second one while it fades
+            compare(Player.called("add").map(c => [c[1].map(s => s.id), c[2]]), [[["s3", "s4"], 1]])
             compare(m.notice, "")
             Player.status = "Çevrimdışı: bu şarkı inmemiş"
             Player.refused()
             compare(m.notice, "Çevrimdışı: bu şarkı inmemiş")
+            Util.queue(songs, m); Player.status = "Kuyruk dolu"; Player.refused() // in the core's order: the reason stays
+            compare(m.notice, "Kuyruk dolu")
+        }
+        function test_menu_opens_after_its_row_is_gone_data() { return themes(dMain, nMain, bMain) }
+        function test_menu_opens_after_its_row_is_gone(d) {
+            Player.replies = { playlist: { playlist: { id: "p1", name: "P", owner: "me", duration: 5000 }, songs: songs, mine: true } }
+            const m = window(d.make)
+            m.go("playlist", { id: "p1" })
+            const lists = () => F.all(m.contentItem, it => it.songs !== undefined && it.itemAtIndex && it.visible && it.count === 60)
+            tryVerify(() => lists().length === 1)
+            waitForRendering(m.contentItem)
+            mouseClick(lists()[0].itemAtIndex(1), 200, 15)
+            keyClick(Qt.Key_Menu)
+            const items = () => F.all(m.Overlay.overlay, it => it.visible && it.subMenu !== undefined).length // the open menu's
+            tryVerify(() => items() > 3)
+            keyClick(Qt.Key_Escape); tryVerify(() => items() === 0)
+            m.go("genres"); wait(50) // the row is gone
+            m.menu("song", song(1))
+            tryVerify(() => items() > 3)
+            keyClick(Qt.Key_Escape)
         }
 
         // ------------------------------------------------------------ pages
@@ -342,6 +379,15 @@ Item {
             waitForRendering(l); wait(50)
             verify(Math.abs(l.contentY - l.originY) < 1, "opens at its top: " + l.contentY + " " + l.originY)
             verify(text(l, d.tag === "nothing" ? "Disk 01" : "Disk 1"), "the first disc has its title")
+        }
+        function test_a_song_without_a_disc_is_on_the_first_data() { return themes(dAlbum, nAlbum, bAlbum) }
+        function test_a_song_without_a_disc_is_on_the_first(d) {
+            Player.replies = { album: { album: { id: "al1", name: "A" }, genres: [], multiDisc: true, songs: [1, undefined, 1, 2].map((n, i) => Object.assign({ discNumber: n }, song(i))) } }
+            const p = show(d.make)
+            tryVerify(() => p.songs.length === 4)
+            waitForRendering(p)
+            const titles = F.all(p.scroller, it => it.visible && typeof it.text === "string" && /^d[iİ]sk /i.test(it.text)).map(it => Number(it.text.slice(5)))
+            compare(titles.sort(), [1, 2])
         }
         function test_playing_album_pauses_data() { return themes(dCard, nCard, bCard) }
         function test_playing_album_pauses(d) {
@@ -385,9 +431,26 @@ Item {
             Player.position = 32
             wait(600)
             verify(Math.abs(l.contentY - y) < 40, "stays where the listener looks: " + y + " -> " + l.contentY)
-            p.browsing = false
+            p.linger = 50
+            mouseWheel(l, 100, 100, 0, 1) // the wait starts again
+            tryVerify(() => !p.browsing)
             Player.position = 34
             tryVerify(() => l.contentY > y + 40)
+        }
+        function test_lyrics_wait_for_the_scroll_bar_data() { return themes(dLyrics, nLyrics, bLyrics) }
+        function test_lyrics_wait_for_the_scroll_bar(d) {
+            Player.replies = { lyrics: { synced: true, offset: 0, lines: Array.from({ length: 60 }, (x, i) => ({ start: i * 1000, value: "line " + i, side: 0 })) } }
+            const p = show(d.make, { song: { id: "s1" } }, 400, 300)
+            tryVerify(() => p.lines.length === 60)
+            const bar = F.all(p, it => it instanceof ListView)[0].ScrollBar.vertical
+            p.linger = 100
+            mousePress(bar, bar.width / 2, 10)
+            verify(p.browsing)
+            wait(250)
+            verify(p.browsing, "as long as it is held")
+            mouseRelease(bar, bar.width / 2, 10)
+            verify(p.browsing, "and a little longer")
+            tryVerify(() => !p.browsing, 1000)
         }
         function test_loading_does_not_flash_data() { return themes(dLoading, nLoading, bLoading) }
         function test_loading_does_not_flash(d) {
@@ -403,12 +466,12 @@ Item {
             const p = show(d.make, { args: { query: "so" } })
             tryVerify(() => text(p, "Song 1"))
             Player.hold = true
+            Player.replies = { search: { artists: [], albums: [], songs: [song(2)] } }
             p.args = { query: "son" }
             wait(50)
             verify(text(p, "Song 1"), "until the new ones come")
-            Player.replies = { search: { artists: [], albums: [], songs: [song(2)] } }
             Player.release()
-            tryVerify(() => text(p, "Song 1") && Player.called("ask", "search").length === 2)
+            tryVerify(() => text(p, "Song 2") && !text(p, "Song 1"))
         }
 
         // ------------------------------------------------------------ the stars and the heart
@@ -430,6 +493,23 @@ Item {
             tryVerify(() => win.notices.length === 4)
             compare(s.rating, 2) // what the server has, not the first refused tap
             compare(h.on, false)
+        }
+
+        function test_answers_out_of_order() { // the later tap is refused first, then the earlier one is taken
+            Player.replies = { rate: true, star: true }; Player.hold = true
+            const s = show(dStars, { item: { id: "a", userRating: 2 } }), h = show(dHeart, { item: { id: "a" } })
+            s.rate(4); h.fav.toggle()
+            Player.replies = {}
+            s.rate(5); h.fav.toggle()
+            Player.held = Player.held.slice().reverse()
+            Player.release()
+            tryVerify(() => win.notices.length === 2)
+            compare([s.rating, h.on], [4, true])
+            Player.replies = { rate: true }; Player.hold = true // both taken: the later one is what was meant
+            s.rate(1); s.rate(3)
+            Player.held = Player.held.slice().reverse()
+            Player.release()
+            compare(s.rating, 3)
         }
 
         // ------------------------------------------------------------ the window

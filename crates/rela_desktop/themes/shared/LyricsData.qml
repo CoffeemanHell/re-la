@@ -32,10 +32,12 @@ Item {
         return l && l.gap ? Math.max(0, Math.min(1, (ms - (l.start - offset)) / Math.max(1, l.until - l.start))) : 0
     }
     readonly property string lyState: live ? Subwave.lyricsState : ""
-    // the listener scrolled the lines: they stay there for a while before they follow the song again
+    // the listener moves the lines (set by the theme): they stay there for a while after it before they follow the song again
+    property bool moving: false
     property bool browsing: false
-    function browse() { browsing = true; _browsed.restart() }
-    readonly property Timer _browsed: Timer { interval: 4000; onTriggered: ly.browsing = false }
+    property int linger: 4000 // ms
+    onMovingChanged: { if (moving) { _browsed.stop(); browsing = true } else _browsed.restart() }
+    readonly property Timer _browsed: Timer { interval: ly.linger; onTriggered: ly.browsing = false }
     function lineAt(ms) {
         let k = -1
         for (let i = 0; i < lines.length && lines[i].start - offset <= ms; i++) k = i

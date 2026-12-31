@@ -44,14 +44,15 @@ FocusScope {
         if (view) view.currentIndex = index
         forceActiveFocus(Qt.MouseFocusReason)
     }
-    // the row n further; in a list it is brought into view, among plain siblings only the next ones are looked for
+    // the row n further, at most the first or last one; in a list it is brought into view
     function step(n) {
         if (view) {
             view.currentIndex = Math.max(0, Math.min(view.count - 1, index + n))
             view.positionViewAtIndex(view.currentIndex, ListView.Contain)
             return
         }
-        const next = Array.from(parent.children).find(c => c.song !== undefined && c.index === index + Math.sign(n))
+        const rows = Array.from(parent.children).filter(c => c.song !== undefined)
+        const to = Math.max(0, Math.min(rows.length - 1, index + n)), next = rows.find(c => c.index === to)
         if (next) next.forceActiveFocus(Qt.TabFocusReason)
     }
 
@@ -69,7 +70,7 @@ FocusScope {
             if (!(e.modifiers & Qt.AltModifier)) step(n)
             else if (inQueue && Sync.canControl && index + n >= 0 && index + n < Player.queueLength) { step(n); Player.move(index, index + n) }
         } else if (e.key === Qt.Key_PageUp || e.key === Qt.Key_PageDown) step(e.key === Qt.Key_PageUp ? -page : page)
-        else if (e.key === Qt.Key_Home || e.key === Qt.Key_End) step(e.key === Qt.Key_Home ? -index : view ? view.count : 1)
+        else if (e.key === Qt.Key_Home || e.key === Qt.Key_End) step(e.key === Qt.Key_Home ? -index : Infinity)
         else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) play()
         else if (e.key === Qt.Key_Delete && (removable || inQueue)) takeOut()
         else if (e.key === Qt.Key_Menu || e.key === Qt.Key_F10 && e.modifiers & Qt.ShiftModifier) openMenu(row)

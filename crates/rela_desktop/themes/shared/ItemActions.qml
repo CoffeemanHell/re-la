@@ -23,8 +23,8 @@ QtObject {
         if (i > Player.index && (how === "next" || how === "end")) return Player.move(i, how === "next" ? Player.index + 1 : Player.queueLength - 1)
         Player.ask(owner, "play", { kind: kind, item: ref, how: how }, r => {
             if (fail(r)) return
-            if (how === "next") Util.added(qsTr("Sıradaki olarak eklendi"), w)
-            else if (how === "end") Util.added(qsTr("Sıraya eklendi"), w)
+            if (how === "next") w.notify(qsTr("Sıradaki olarak eklendi"))
+            else if (how === "end") w.notify(qsTr("Sıraya eklendi"))
         })
     }
     // the song's row now: -1 when the queue has changed under the open menu and another song is there

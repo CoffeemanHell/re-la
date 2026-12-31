@@ -4,7 +4,6 @@ import QtQuick
 import Rela
 
 QtObject {
-    id: util
     // The name to give icon.name. Plain theme names everywhere: the Windows build ships the Breeze icon theme.
     function icon(name) { return name }
     // Tool tips as plain text (they carry song names: never markup). The text item is the tip's content item, or its
@@ -26,17 +25,13 @@ QtObject {
         w.askName(qsTr("Kuyruğu playlist olarak kaydet"), "", name => Player.ask(owner, "playlistNew", { name: name, kind: "queue" },
             r => w.notify(r ? qsTr("Playlist oluşturuldu: %1").arg(name) : qsTr("İşlem başarısız"))))
     }
-    // Adds an open page's songs to the end of the queue.
-    function queue(songs, w) { Player.add(songs, 2); added(qsTr("Sıraya eklendi"), w) }
-    // Says that songs were added, but not over the reason why they were not (a full queue), which the window has just shown.
-    function added(text, w) { if (Date.now() - _refusedAt > 500) w.notify(text) }
-    property real _refusedAt: 0
-    readonly property Connections _refusals: Connections { target: Player; function onRefused() { util._refusedAt = Date.now() } }
-    // Empties what comes after the playing song; the message can bring it back.
+    // Adds an open page's songs to the end of the queue. A refusal (a full queue) comes after this and says why in its place.
+    function queue(songs, w) { Player.add(songs, 2); w.notify(qsTr("Sıraya eklendi")) }
+    // Empties what comes after the playing song; the message can bring back what went, in its old place.
     function clearUpcoming(w) {
-        const gone = Array.from(Player.queue).slice(Player.index + 1)
-        Player.clearUpcoming()
-        w.notify(qsTr("Sıradakiler temizlendi"), qsTr("Geri al"), () => Player.add(gone, 2))
+        Player.ask(w.contentItem, "clearUpcoming", {}, gone => {
+            if (gone && gone.length) w.notify(qsTr("Sıradakiler temizlendi"), qsTr("Geri al"), () => Player.add(gone, 1))
+        })
     }
     // The playing song's place, s seconds on; a station has none.
     function seekBy(s) {

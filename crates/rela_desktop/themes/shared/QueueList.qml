@@ -50,7 +50,7 @@ SongList {
     Timer { id: settled; interval: 1500; onTriggered: q.rest() }
     DragHandler {
         id: drag
-        enabled: Sync.canControl && q.count > 1
+        enabled: Sync.canControl && q.count > 1 && !settled.running // until then the rows are not where the queue has them
         acceptedDevices: PointerDevice.Mouse
         target: null
         dragThreshold: 6

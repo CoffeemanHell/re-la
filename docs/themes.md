@@ -64,7 +64,7 @@ The app is the `Rela` module: `import Rela` gives the singletons `Player`, `Sync
   - `Player.play(songs, i)`, `Player.add(songs, where)` (`0` now, `1` next, `2` last).
   - `Player.shuffle`, `Player.repeat` (`0` off, `1` all, `2` one), `Player.dj`, `Player.bitrate`. `Player.waveform` and `Player.waveformRms` (0..1) are the current song's levels from the relay, empty until they come or when the relay has none.
   - `Player.options` and `Player.setOption(name, value)`: the names `Player.options` has, except `relayUrl` (the login goes to that address: it is set in the settings file) and `autoUpdate` (see below).
-  - `Player.onRefused`: the last command was not carried out (`Player.status` says why).
+  - `Player.onRefused`: the last command was not carried out, or not in full: a full queue takes the songs that still fit (`Player.status` says why).
   - `Player.online`; `Player.offline`: no server, but songs of the queue are on disk: show the player, not the login page.
   - `Player.audioDevices` (`[{name, description}]`, after `Player.refreshAudioDevices()`), `Player.cacheBytes`, `Player.clearSongCache()`.
 - `Sync`: the relay connection (online users, following, listeners).
@@ -106,6 +106,7 @@ The Rust core knows the server; themes and the Android app ask it by name (`crat
 | `lyrics` | `id` | `{synced, offset, lines}` (see `crates/core/src/lyrics.rs`) |
 | `songInfo` | `id` | `{key, value}` rows, those the song has |
 | `play` | `kind`, `item`, `how` | `true` |
+| `clearUpcoming` | | the songs that went: all after the playing one |
 | `star` | `kind` (`song`, `album`, `artist`), `id`, `on` | `true` |
 | `rate` | `id`, `rating` (0 to 5) | `true` |
 | `share` | `id` | `{url}` |

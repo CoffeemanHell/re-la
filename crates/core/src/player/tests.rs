@@ -2097,6 +2097,18 @@ fn signed_in(name: &str) -> T {
 }
 
 #[test]
+fn a_clear_answers_with_the_songs_that_went() {
+    let mut t = T::new("clear-ask");
+    t.c.play(songs(4), 0);
+    t.c.next(); // while the page still shows the first song
+    let (_, r) = asked(&mut t, "clearUpcoming", json!({}), |_, _| None);
+    let gone: Vec<Value> = r.unwrap().as_array().unwrap().iter().map(|s| s["id"].clone()).collect();
+    assert_eq!((t.ids().join(" "), gone), ("s0 s1".into(), vec![json!("s2"), json!("s3")]));
+    let (_, r) = asked(&mut t, "clearUpcoming", json!({}), |_, _| None);
+    assert_eq!(r, Some(json!([])), "nothing left to clear");
+}
+
+#[test]
 fn only_named_questions_are_asked_and_an_old_logins_answer_is_dropped() {
     let mut t = T::new("ask");
     for what in ["getAlbum", "savePlayQueue", "deleteUser", "", "album/../star"] {

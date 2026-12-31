@@ -9,8 +9,10 @@ import Rela
 
 LyricsData {
     id: ly
+    moving: view.moving || bar.pressed
 
     ListView {
+        id: view
         anchors.fill: parent
         clip: true
         spacing: 10
@@ -18,12 +20,10 @@ LyricsData {
         currentIndex: ly.line
         highlightRangeMode: ly.synced && !ly.browsing ? ListView.ApplyRange : ListView.NoHighlightRange
         highlightFollowsCurrentItem: !ly.browsing
-        onMovementStarted: ly.browse()
-        onMovementEnded: ly.browse()
         preferredHighlightBegin: height / 2 - 24; preferredHighlightEnd: height / 2 + 24
         highlightMoveDuration: 450; highlightMoveVelocity: -1 // glide to the line at a fixed pace
         topMargin: 16; bottomMargin: 16
-        ScrollBar.vertical: Scroll {}
+        ScrollBar.vertical: Scroll { id: bar }
         delegate: Text {
             required property var modelData
             required property int index

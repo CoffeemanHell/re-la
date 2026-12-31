@@ -18,6 +18,7 @@ Rectangle {
         gone.interval = t.action ? 7000 : 3000 // time to read it and to reach the button
         gone.restart()
     }
+    function act() { const f = run; run = null; shown = false; if (f) f() } // once: the button is there while it fades
     property bool shown: false
     Timer { id: gone; running: false; onTriggered: hov.hovered ? restart() : t.shown = false }
     HoverHandler { id: hov }
@@ -36,6 +37,6 @@ Rectangle {
         x: 20
         spacing: 16
         Mono { Layout.maximumWidth: 480; text: DjKnobs.upper(t.text); Accessible.role: Accessible.AlertMessage; Accessible.name: t.text }
-        Pill { objectName: "toastAction"; visible: t.action !== ""; text: DjKnobs.upper(t.action); on: true; onClicked: { t.shown = false; if (t.run) t.run() } }
+        Pill { objectName: "toastAction"; visible: t.action !== ""; text: DjKnobs.upper(t.action); on: true; onClicked: t.act() }
     }
 }
